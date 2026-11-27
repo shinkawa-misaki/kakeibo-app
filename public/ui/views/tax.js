@@ -1,0 +1,86 @@
+// 税金タブ: 年別の所得税・年末調整・翌年度の住民税・ふるさと納税の上限目安、自治体の設定
+import { app } from "../app.js";
+import { $, yen, sgn } from "../format.js";
+import { cell, acell, rcell } from "../cells.js";
+import { computeAll } from "../../domain/payroll/payrollYear.js";
+
+export function renderTax(){
+  const D = app.store.doc, S = app.services, R = computeAll(D), T = D.tax, ys = R.years;
+  const now = new Date().getFullYear(), t = R.tax[now] || R.tax[ys.at(-1)];
+  const inp = (y, k) => T.years[y]?.[k];
+  const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td>${ys.map(y => { const r = R.tax[y]; return `<td class="${y === now ? "cur" : ""}">${r ? f(r, y) : ""}</td>`; }).join("")}</tr>`;
+  const irow = (label, k, autoK) => `<tr><td class="t sticky">${label}</td>${ys.map(y => `<td class="${y === now ? "cur" : ""}">${acell(`tax|years|${y}|${k}`, inp(y, k), autoK && R.auto[y] ? R.auto[y][autoK] : (autoK ? "" : 0))}</td>`).join("")}</tr>`;
+  const sec = s => `<tr class="sec"><td class="sticky">${s}</td><td colspan="${ys.length}"></td></tr>`;
+  const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
+  $("#view").innerHTML = `
+  <div class="kpis">
+    <div class="kpi"><div class="l">${t?.year}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
+    <div class="kpi"><div class="l">${t?.year}年分 年末調整の見込み</div><div class="v ${t ? sgn(t.yearEnd) : ""}">${t ? (t.yearEnd >= 0 ? "還付 " : "徴収 ") + yen(Math.abs(t.yearEnd)) : ""}</div></div>
+    <div class="kpi"><div class="l">${t ? t.fiscal : ""}年度 住民税（6月〜翌5月）</div><div class="v">${yen(t?.resident)}</div><div class="hint">月 ${yen(t?.residentMonthly)}（6月 ${yen(t?.residentFirst)}）</div></div>
+    <div class="kpi"><div class="l">${t?.year}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
+  </div>
+  <div class="card">
+    <h2>年別の税金計算 <span class="hint">列は所得の年。住民税はその翌年度（6月〜翌5月）に引かれる分</span></h2>
+    <div class="scroll"><table id="taxt">
+      <thead><tr><th class="t sticky">項目</th>${ys.map(y => `<th class="${y === now ? "cur" : ""}">${y}年<br><span style="font-weight:400">R${y - 2018}${R.auto[y] && R.auto[y].months < 12 && inp(y, "salary") == null ? `<br><span class="neg" title="給与タブにこの年の明細が ${R.auto[y].months} 件しかないので、年額として不完全">${R.auto[y].months}件のみ</span>` : ""}</span></th>`).join("")}</tr></thead>
+      <tbody>
+      ${sec("入力（薄い数字は給与タブから自動）")}
+      ${irow("給与収入", "salary", "salary")}
+      ${irow("社会保険料", "social", "social")}
+      ${irow("源泉徴収された所得税", "withheld", "withheld")}
+      ${irow("生命保険料（一般）", "lifeGeneral")}
+      ${irow("介護医療保険料", "lifeKaigo")}
+      ${irow("個人年金保険料", "lifePension")}
+      ${irow("地震保険料", "quake")}
+      ${irow("その他の所得控除", "otherDed")}
+      ${irow("ふるさと納税の寄附額", "furusato")}
+      ${sec("所得税（その年の分）")}
+      ${row("給与所得（控除後）", r => yen(r.gIT))}
+      ${row("基礎控除", r => yen(r.basicIT))}
+      ${row("生命保険料控除", r => yen(r.lifeIT))}
+      ${row("所得控除の合計", r => yen(r.dedIT))}
+      ${row("課税所得", r => yen(r.taxableIT))}
+      ${row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum")}
+      ${row("年末調整（＋還付／−徴収）", r => `<span class="${sgn(r.yearEnd)}">${yen(r.yearEnd)}</span>`)}
+      ${sec("住民税（翌年度）")}
+      ${row("年度", r => `${r.fiscal}年度`)}
+      ${row("所得控除の合計", r => yen(r.dedRT))}
+      ${row("課税所得", r => yen(r.taxableRT))}
+      ${row("所得割（控除前）市／県", r => `${yen(r.preCity)}<br><span class="muted">${yen(r.prePref)}</span>`)}
+      ${row("調整控除 市／県", r => `${yen(r.adjCity)}<br><span class="muted">${yen(r.adjPref)}</span>`)}
+      ${row("ふるさと納税の控除 市／県", r => `${yen(r.furuCity)}<br><span class="muted">${yen(r.furuPref)}</span>`)}
+      ${row("所得割 市／県", r => `${yen(r.wariCity)}<br><span class="muted">${yen(r.wariPref)}</span>`)}
+      ${row("均等割 市／県", r => `${yen(r.flatCity)}<br><span class="muted">${yen(r.flatPref)}</span>`)}
+      ${row("住民税の合計", r => `<b>${yen(r.resident)}</b>`, "sum")}
+      ${row("月額（6月／7月〜翌5月）", r => `${yen(r.residentFirst)}<br><span class="muted">${yen(r.residentMonthly)}</span>`)}
+      ${sec("ふるさと納税")}
+      ${row("控除上限の目安", r => `<span class="${(Number(inp(r.year, "furusato")) || 0) > r.furusatoLimit ? "neg" : ""}">${yen(r.furusatoLimit)}</span>`)}
+      </tbody></table></div>
+  </div>
+  <div class="grid2">
+  <div class="card">
+    <h2>住民税の自治体設定 <span class="sp"></span><button class="b" id="addRs">＋ 行</button></h2>
+    <div class="scroll"><table id="rst">
+      <thead><tr><th>適用年度〜</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
+      <tbody>${T.resident.map((s, i) => `<tr>
+        <td>${rcell(`tax|resident|${i}|from`, s.from)}</td><td>${rcell(`tax|resident|${i}|cityRate`, s.cityRate)}</td><td>${rcell(`tax|resident|${i}|prefRate`, s.prefRate)}</td>
+        <td class="t"><input type="checkbox" data-des="${i}" ${s.designated ? "checked" : ""}></td>
+        <td>${cell(`tax|resident|${i}|flatCity`, s.flatCity)}</td><td>${cell(`tax|resident|${i}|flatPref`, s.flatPref)}</td>
+        <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}</tbody></table></div>
+    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
+  </div>
+  <div class="card">
+    <h2>計算の前提</h2>
+    <div class="note">
+      <b>所得税</b>: 2025年分は基礎控除の特例（所得 489万以下 68万 など）と給与所得控除の最低 65万。2026・2027年分は基礎控除 104万（所得 489万以下）／67万（655万以下）／62万、給与所得控除の最低 74万。<br>
+      <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円。生命保険料控除は新制度で計算。<br>
+      <b>ふるさと納税</b>: ワンストップ特例（確定申告なし）を前提に、基本分・特例分・申告特例分を住民税から控除。上限目安は特例分が所得割の 2 割に収まる寄附額。<br>
+      <b>源泉徴収</b>: 2026年の支払分までは令和8年分、2027年1月の支払分からは令和9年分の月額表（甲欄）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
+      配偶者・扶養・医療費・iDeCo などは「その他の所得控除」に合計で入れてください。
+    </div>
+  </div></div>`;
+  $("#addRs").onclick = () => S.addResidentSetting(now);
+  $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
+  $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
+  const sc = $("#taxt").closest(".scroll"); const cur = $("#taxt th.cur"); if (cur) sc.scrollLeft = cur.offsetLeft - 260;
+}

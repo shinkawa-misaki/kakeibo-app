@@ -1,7 +1,7 @@
 // 明細 CSV の取り込みのテスト:  node tests/csv.test.js
 // CSV はいろいろな銀行・カードの形を真似た架空のもの
 var path = require("path");
-var X = require(path.join(__dirname, "..", "public", "csvimport.js"));
+var X = require(path.join(__dirname, "..", "public", "infrastructure", "bankCsv.js"));
 var ok = 0, ng = 0;
 function eq(name, got, want) {
   var g = JSON.stringify(got), w = JSON.stringify(want);

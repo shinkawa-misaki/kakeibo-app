@@ -2,7 +2,9 @@
 // 期待値は国税庁・地方税法・日本年金機構の規定から手計算したもの。
 // 給与・税金の金額は tests/fixture.json の架空データ（ref は公開されている表）
 var path = require("path"), fs = require("fs");
-var C = require(path.join(__dirname, "..", "public", "calc.js"));
+var P = function (m) { return require(path.join(__dirname, "..", "public", m)); };
+var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"),
+  P("domain/payroll/socialInsurance.js"), P("domain/payroll/withholding.js"), P("domain/payroll/payslip.js"), P("domain/payroll/payrollYear.js"));
 var D = JSON.parse(fs.readFileSync(path.join(__dirname, "fixture.json"), "utf8"));
 var ok = 0, ng = 0;
 function eq(name, got, want) {

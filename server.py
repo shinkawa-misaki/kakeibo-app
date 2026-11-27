@@ -3,10 +3,8 @@
     python3 server.py          # http://127.0.0.1:8765 を開く
     python3 server.py 9000     # ポートを変える
 
-データは同じフォルダの data.json に保存する。保存のたびに直前の内容を backups/ に残す（最新 30 件）。
+HTTP の受け口だけを持つ。データの読み書きは data_repository.py、シートの取り込みは import_sheet.py。
 """
-import datetime
-import glob
 import json
 import os
 import subprocess
@@ -14,30 +12,16 @@ import sys
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-DATA = os.path.join(HERE, "data.json")
-BACKUPS = os.path.join(HERE, "backups")
-KEEP = 30
+sys.path.insert(0, HERE)  # python3 -I でも同じフォルダのモジュールを読む
+from data_repository import JsonFileRepository  # noqa: E402
+
+REPO = JsonFileRepository(os.path.join(HERE, "data.json"), os.path.join(HERE, "backups"))
 
 
 def load():
-    if not os.path.exists(DATA):
+    if not REPO.exists():
         subprocess.run([sys.executable, "-I", os.path.join(HERE, "import_sheet.py")], check=True)
-    with open(DATA, encoding="utf-8") as f:
-        return f.read()
-
-
-def save(body: bytes):
-    data = json.loads(body)  # 壊れた JSON は保存しない
-    os.makedirs(BACKUPS, exist_ok=True)
-    if os.path.exists(DATA):
-        stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-        os.replace(DATA, os.path.join(BACKUPS, f"data-{stamp}.json"))
-        for old in sorted(glob.glob(os.path.join(BACKUPS, "data-*.json")))[:-KEEP]:
-            os.remove(old)
-    tmp = DATA + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, DATA)
+    return REPO.read_text()
 
 
 class Handler(SimpleHTTPRequestHandler):
@@ -63,7 +47,7 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(404, '{"error":"not found"}')
         n = int(self.headers.get("Content-Length", 0))
         try:
-            save(self.rfile.read(n))
+            REPO.save(self.rfile.read(n))
         except ValueError as e:
             return self._json(400, json.dumps({"error": str(e)}))
         return self._json(200, '{"ok":true}')

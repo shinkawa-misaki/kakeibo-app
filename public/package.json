@@ -1,0 +1,5 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "public/ 以下は ES モジュール（ブラウザでそのまま読み込む。node のテストからも require できる）"
+}

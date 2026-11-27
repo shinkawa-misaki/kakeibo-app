@@ -1,0 +1,75 @@
+// 給与明細の全体から、各月の控除・手取りと、年ごとの税金を計算するドメインサービス
+//   - 標準報酬月額は定時決定（4〜6月の平均 → 10月支給分から 1 年）
+//   - 賞与の源泉徴収は前月の給与で算出率を引く
+//   - 住民税は前年の所得から（同じ年度に実額があればそれを優先）
+//   - 12月の給与で年末調整を精算する
+import { nz, pick } from "../shared/rounding.js";
+import { addMonths } from "../shared/calendar.js";
+import { stdMonthly } from "./socialInsurance.js";
+import { salaryRow, BONUS } from "./payslip.js";
+import { taxYear } from "../tax/annualTax.js";
+import { residentSetting } from "../tax/residentTax.js";
+
+export function computeAll(D) {
+  const S = D.salary.settings, ref = D.ref, rows = D.salary.rows;
+  const calc = {}, auto = {};
+  // 定時決定: その年の 4〜6月の報酬の平均で標準報酬月額を決め、10月支給分（9月分の保険料）から翌年9月支給分まで使う。
+  // 4〜6月の給与が無い年は、その月の報酬で決める（随時改定は扱わない）
+  const pay = {};
+  rows.forEach(r => { if (r.kind !== BONUS) pay[r.ym] = pick(r.gross, 0) + pick(r.commute, 0); });
+  const teiji = {};
+  const stdOf = y => {
+    if (!(y in teiji)) {
+      const ms = [y + "-04", y + "-05", y + "-06"].filter(k => k in pay);
+      teiji[y] = ms.length ? stdMonthly(ref.stdTable, ms.reduce((a, k) => a + pay[k], 0) / ms.length) : null;
+    }
+    return teiji[y];
+  };
+  // 給与を先に計算し、賞与はその前月の給与（社会保険料控除後）で算出率を引く
+  const prevTaxable = {};
+  const ordered = rows.filter(r => r.kind !== BONUS).concat(rows.filter(r => r.kind === BONUS));
+  ordered.forEach(r => {
+    const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), bonus = r.kind === BONUS;
+    const c = salaryRow(r, S, ref, bonus ? null : stdOf(m >= 10 ? y : y - 1), bonus ? prevTaxable[addMonths(r.ym, -1)] : null); calc[r.id] = c;
+    if (!bonus) prevTaxable[r.ym] = c.taxable;
+    auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0 };
+    auto[y].salary += c.gross; auto[y].social += c.social; auto[y].withheld += c.incomeTax; auto[y].months++;
+  });
+  const ys = {};
+  Object.keys(D.tax.years).forEach(y => { ys[y] = 1; });
+  Object.keys(auto).forEach(y => { ys[y] = 1; });
+  const years = Object.keys(ys).map(Number).sort();
+  const tax = {};
+  years.forEach(y => {
+    tax[y] = taxYear(y, D.tax.years[y] || {}, auto[y], residentSetting(D.tax.resident, y + 1));
+  });
+  // 住民税（給与天引き）: 6月〜翌5月が 1 年度。前年の所得で決まる。
+  // 同じ年度の 7月以降に実額（手入力）があれば、その年度の残りの月もその額にする（決定通知の額が正）
+  const known = {};
+  rows.slice().sort((a, b) => a.ym < b.ym ? -1 : 1).forEach(r => {
+    const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), n = nz(r.residentTax);
+    if (r.kind !== BONUS && m !== 6 && n !== null && n > 0) known[m >= 6 ? y : y - 1] = n;
+  });
+  rows.forEach(r => {
+    const c = calc[r.id], y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5));
+    let v = 0;
+    if (r.kind !== BONUS) {
+      const fiscal = m >= 6 ? y : y - 1, t = tax[fiscal - 1];
+      if (fiscal in known && m !== 6) v = known[fiscal];
+      else if (t) v = m === 6 ? t.residentFirst : t.residentMonthly;
+      else c.residentUnknown = true;
+    }
+    const n = nz(r.residentTax);
+    c.residentTax = n === null ? v : n;
+    if (n === null) c.auto.residentTax = true;
+    // 年末調整は 12月の給与で精算する（＋還付／−徴収）
+    c.yearEnd = 0;
+    if (r.kind !== BONUS && m === 12) {
+      const ye = nz(r.yearEnd), ty = tax[y];
+      c.yearEnd = ye !== null ? ye : (ty ? ty.yearEnd : 0);
+      if (ye === null) c.auto.yearEnd = true;
+    }
+    c.net = c.gross + c.commute - c.social - c.incomeTax - c.residentTax + c.yearEnd;
+  });
+  return { rows: calc, tax, years, auto };
+}
