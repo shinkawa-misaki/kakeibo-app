@@ -1,0 +1,20 @@
+{
+ "sheetId": "スプレッドシートの URL の /d/ と /edit の間の文字列",
+ "stdTableSheet": "標準月額報酬",
+ "resident": [
+  {
+   "from": 2024,
+   "cityRate": 6,
+   "prefRate": 4,
+   "designated": false,
+   "flatCity": 4000,
+   "flatPref": 1000
+  }
+ ],
+ "salarySettings": {
+  "healthRate": 5.0,
+  "pensionRate": 9.15,
+  "employRate": 0.5,
+  "dependents": 0
+ }
+}

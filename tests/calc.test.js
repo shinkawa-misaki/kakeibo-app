@@ -1,0 +1,157 @@
+// 計算ロジックのテスト:  node tests/calc.test.js
+// 期待値は国税庁・地方税法・日本年金機構の規定から手計算したもの。
+// 給与・税金の金額は tests/fixture.json の架空データ（ref は公開されている表）
+var path = require("path"), fs = require("fs");
+var C = require(path.join(__dirname, "..", "public", "calc.js"));
+var D = JSON.parse(fs.readFileSync(path.join(__dirname, "fixture.json"), "utf8"));
+var ok = 0, ng = 0;
+function eq(name, got, want) {
+  if (got === want) ok++;
+  else { ng++; console.log("NG " + name + ": got " + got + ", want " + want); }
+}
+
+// --- 給与所得控除後の金額（所得税法 別表第五の 4,000円刻みを含む） ---
+eq("給与所得 2024 1,618,000", C.kyuyoShotoku(1618000, 2024), 1068000);
+eq("給与所得 2024 1,625,000（別表第五）", C.kyuyoShotoku(1625000, 2024), 1074000);
+eq("給与所得 2024 1,628,000", C.kyuyoShotoku(1628000, 2024), 1076800);
+eq("給与所得 2024 1,800,000", C.kyuyoShotoku(1800000, 2024), 1180000);
+eq("給与所得 2024 3,600,000", C.kyuyoShotoku(3600000, 2024), 2440000);
+eq("給与所得 2024 6,600,000", C.kyuyoShotoku(6600000, 2024), 4840000);
+eq("給与所得 2024 8,500,000", C.kyuyoShotoku(8500000, 2024), 6550000);
+eq("給与所得 2024 10,000,000", C.kyuyoShotoku(10000000, 2024), 8050000);
+eq("給与所得 2025 1,900,000（最低65万）", C.kyuyoShotoku(1900000, 2025), 1250000);
+eq("給与所得 2026 1,000,000（最低74万）", C.kyuyoShotoku(1000000, 2026), 260000);
+eq("給与所得 2026 2,200,000（74万と30%+8万が一致）", C.kyuyoShotoku(2200000, 2026), 1460000);
+eq("給与所得 2026 5,000,000", C.kyuyoShotoku(5000000, 2026), 3560000);
+eq("給与所得 2025 6,000,000", C.kyuyoShotoku(6000000, 2025), 4360000);
+
+// --- 基礎控除（所得税） ---
+eq("基礎控除 2024", C.basicIT(2024, 4000000), 480000);
+eq("基礎控除 2025 132万以下", C.basicIT(2025, 1000000), 950000);
+eq("基礎控除 2025 336万以下", C.basicIT(2025, 3000000), 880000);
+eq("基礎控除 2025 489万以下", C.basicIT(2025, 4360000), 680000);
+eq("基礎控除 2025 655万以下", C.basicIT(2025, 6000000), 630000);
+eq("基礎控除 2025 655万超", C.basicIT(2025, 7000000), 580000);
+eq("基礎控除 2026 489万以下", C.basicIT(2026, 3560000), 1040000);
+eq("基礎控除 2026 655万以下", C.basicIT(2026, 5000000), 670000);
+eq("基礎控除 2026 655万超", C.basicIT(2026, 7000000), 620000);
+
+// --- 生命保険料控除（新制度） ---
+eq("生保 所得税 2万", C.lifeIT(20000), 20000);
+eq("生保 所得税 3万", C.lifeIT(30000), 25000);
+eq("生保 所得税 6万", C.lifeIT(60000), 35000);
+eq("生保 所得税 10万", C.lifeIT(100000), 40000);
+eq("生保 住民税 1.2万", C.lifeRT(12000), 12000);
+eq("生保 住民税 2万", C.lifeRT(20000), 16000);
+eq("生保 住民税 4万", C.lifeRT(40000), 24000);
+eq("生保 住民税 6万", C.lifeRT(60000), 28000);
+
+// --- 所得税額（復興特別所得税 2.1% 込み、100円未満切り捨て） ---
+eq("所得税 1,949,000", C.incomeTax(1949000), 99400);
+eq("所得税 3,000,000", C.incomeTax(3000000), 206700);
+// 2,500,000×10% − 97,500 = 152,500 × 1.021 = 155,702 → 155,700
+eq("所得税 2,500,000", C.incomeTax(2500000), 155700);
+// 7,000,000×23% − 636,000 = 974,000 × 1.021 = 994,454 → 994,400
+eq("所得税 7,000,000", C.incomeTax(7000000), 994400);
+
+// --- 源泉徴収（月額表 甲欄、令和8年分） ---
+eq("源泉 R8 104,999 は 0", C.withholding(D.ref.withholding, 104999, 0), 0);
+eq("源泉 R8 299,000 は 7,930", C.withholding(D.ref.withholding, 299000, 0), 7930);
+eq("源泉 800,000 扶養0（78万超は 23.483%）", C.withholding(D.ref.withholding, 800000, 0), 86256);
+
+// --- 社会保険（実績の明細と同じ料率で再計算） ---
+var S = { healthRate: 5, pensionRate: 9.15, employRate: 0.5, dependents: 0, bonusTaxRate: 20.42, childRate: 0 };
+var a = C.salaryRow({ ym: "2026-11", kind: "給与", gross: 400000, commute: 0 }, S, D.ref);
+eq("標準報酬 400,000（395,000〜425,000）", a.std, 410000);
+eq("健保 410,000×5%", a.health, 20500);
+eq("厚年 410,000×9.15%", a.pension, 37515);
+eq("雇用 400,000×0.5%", a.employ, 2000);
+eq("雇用 451,000×0.55%（2,480.5 → 50銭以下切り捨て）", C.salaryRow({ ym: "2026-01", kind: "給与", gross: 451000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.55, childRate: 0 }, D.ref).employ, 2480);
+eq("厚年の上限 2027-09 支給は 65万", C.pensionCap("2027-09"), 650000);
+eq("厚年の上限 2027-10 支給は 68万", C.pensionCap("2027-10"), 680000);
+eq("厚年の上限 2029-10 支給は 75万", C.pensionCap("2029-10"), 750000);
+var b = C.salaryRow({ ym: "2026-06", kind: "賞与", gross: 300000 }, S, D.ref);
+eq("賞与 健保", b.health, 15000);
+eq("賞与 厚年", b.pension, 27450);
+var ch = C.salaryRow({ ym: "2026-05", kind: "給与", gross: 400000 }, { healthRate: 4.885, pensionRate: 9.15, employRate: 0.5, childRate: 0.115, childFrom: "2026-05" }, D.ref);
+eq("子ども・子育て支援金 410,000×0.115%（471.5 → 471）", ch.child, 471);
+eq("健保は（健保＋支援金）410,000×5% − 支援金", ch.health, 20500 - 471);
+var ch2 = C.salaryRow({ ym: "2026-04", kind: "給与", gross: 400000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.5, childRate: 0.115, childFrom: "2026-05" }, D.ref);
+eq("支援金は開始月より前は 0", ch2.child, 0);
+
+// --- 定時決定（4〜6月の平均で 10月支給分から） ---
+var R = C.computeAll(D);
+var byYm2 = function (ym, kind) { var r = D.salary.rows.filter(function (x) { return x.ym === ym && x.kind === kind; })[0]; return R.rows[r.id]; };
+var byYm = function (ym) { var r = D.salary.rows.filter(function (x) { return x.ym === ym && x.kind === "給与"; })[0]; return R.rows[r.id]; };
+eq("定時決定 2027-01 は 2026年4〜6月（400,000）から", byYm("2027-01").std, 410000);
+eq("定時決定 2027-09 は 4月に昇給しても同じ", byYm("2027-09").std, 410000);
+eq("定時決定 2027-10 は 2027年4〜6月（500,000）から", byYm("2027-10").std, 500000);
+
+// --- 住民税（2025年の所得 → 2026年度）。手計算 ---
+var rs = { cityRate: 8, prefRate: 2, designated: true, flatCity: 3500, flatPref: 1500 };
+var inp = { salary: 6000000, social: 900000, lifeKaigo: 40000, furusato: 0 };
+var withF = function (f) { var o = {}; for (var k in inp) o[k] = inp[k]; o.furusato = f; return o; };
+var t = C.taxYear(2025, inp, null, rs);
+// 給与所得 4,360,000 − (900,000 + 24,000 + 430,000) = 3,006,000
+eq("住民税 課税所得", t.taxableRT, 3006000);
+eq("住民税 市 所得割前 8%", t.preCity, 240480);
+eq("住民税 県 所得割前 2%", t.prePref, 60120);
+eq("調整控除 市（指定都市 4%）", t.adjCity, 2000);
+eq("調整控除 県（1%）", t.adjPref, 500);
+// 238,480 → 238,400、59,620 → 59,600、均等割 5,000
+eq("住民税 合計（寄附なし）", t.resident, 238400 + 59600 + 5000);
+// ふるさと納税 70,000（ワンストップ）: 所得税率 10% → 控除合計は 寄附−2,000 にほぼ一致
+var t2 = C.taxYear(2025, withF(70000), null, rs);
+var credited = (t.wariCity + t.wariPref) - (t2.wariCity + t2.wariPref);
+eq("ふるさと 70,000 の控除が 68,000 ±200 に収まる", Math.abs(credited - 68000) <= 200, true);
+eq("ふるさと 基本分 市（8%）", Math.floor(68000 * 0.08), 5440);
+// 上限目安ちょうどなら特例分が 2 割の上限に届かない、上限 + 1 万円なら届く
+var lim = t.furusatoLimit;
+var t3 = C.taxYear(2025, withF(lim), null, rs);
+eq("上限目安までは全額控除", Math.abs((t.wariCity + t.wariPref) - (t3.wariCity + t3.wariPref) - (lim - 2000)) <= 200, true);
+var t4 = C.taxYear(2025, withF(lim + 10000), null, rs);
+eq("上限目安を超えると全額は控除されない", (t.wariCity + t.wariPref) - (t4.wariCity + t4.wariPref) < lim + 10000 - 2000 - 1000, true);
+// 月額: 100円未満は 6月にまとめる
+// 303,000 ÷ 12 = 25,250 → 月 25,200、6月は残り 303,000 − 25,200×11 = 25,800
+eq("住民税 月額", t.residentMonthly, 25200);
+eq("住民税 6月", t.residentFirst, 25800);
+var t5 = C.taxYear(2025, withF(70000), null, rs);
+eq("住民税 月額（端数あり）", t5.residentMonthly, Math.floor(t5.resident / 12 / 100) * 100);
+eq("住民税 6月（端数あり）", t5.residentFirst + t5.residentMonthly * 11, t5.resident);
+
+// --- 住民税: 同じ年度の実額を残りの月に引き継ぐ ---
+eq("2027-01 の住民税は 2026年度の実額（2026-07 に入れた 20,000）", byYm("2027-01").residentTax, 20000);
+eq("2027-05 も 20,000", byYm("2027-05").residentTax, 20000);
+eq("2027-06 は 2027年度（2026年の所得から計算）の初月", byYm("2027-06").residentTax, R.tax[2026].residentFirst);
+
+// --- 令和9年分の月額表（2027年1月の支払分から。国税庁の表の値） ---
+var W9 = D.ref.withholding2027;
+eq("R9 切替: 2026-12 は令和8年分", C.whTable(D.ref, "2026-12"), D.ref.withholding);
+eq("R9 切替: 2027-01 は令和9年分", C.whTable(D.ref, "2027-01"), W9);
+eq("R9 110,999 は 0", C.withholding(W9, 110999, 0), 0);
+eq("R9 111,000 は 140", C.withholding(W9, 111000, 0), 140);
+eq("R9 299,000 は 7,760（令和8年分は 7,930）", C.withholding(W9, 299000, 0), 7760);
+eq("R9 401,000 は 15,560", C.withholding(W9, 401000, 0), 15560);
+eq("R9 740,000 は 71,000", C.withholding(W9, 740000, 0), 71000);
+// 790,000 の行 81,210 ＋ 10,000 × 23.483% = 83,558.3 → 83,558
+eq("R9 800,000 は 83,558", C.withholding(W9, 800000, 0), 83558);
+eq("R8 105,000 は 0 のまま", C.withholding(D.ref.withholding, 104999, 0), 0);
+
+// --- 賞与の算出率の表（甲欄） ---
+eq("賞与率 2026 前月 380,000（372〜402千円）", C.bonusTax(D.ref, "2026-05", 250000, 380000, 0).rate, 12.252);
+eq("賞与 2026 250,000 × 12.252%", C.bonusTax(D.ref, "2026-05", 250000, 380000, 0).tax, 30630);
+eq("賞与率 2026 前月 402,000 で次の段", C.bonusTax(D.ref, "2026-05", 256500, 402000, 0).rate, 14.294);
+eq("賞与率 2027 前月 404,999（375〜405千円）", C.bonusTax(D.ref, "2027-11", 300000, 404999, 0).rate, 12.252);
+eq("賞与率 2027 前月 405,000", C.bonusTax(D.ref, "2027-11", 300000, 405000, 0).rate, 14.294);
+eq("賞与率 2027 前月 86,999 は 0%", C.bonusTax(D.ref, "2027-11", 300000, 86999, 0).rate, 0);
+eq("賞与率 2027 扶養1 前月 300,000（292〜349千円）", C.bonusTax(D.ref, "2027-11", 300000, 300000, 1).rate, 6.126);
+// 前月の給与が無い: 賞与の 1/6 を月額表に当てて 6 倍。600,000/6 = 100,000 → 令和9年分は 0 円
+eq("賞与 前月なし 600,000 は 0", C.bonusTax(D.ref, "2027-11", 600000, null, 0).tax, 0);
+// 10 倍超: 前月 100,000、賞与 1,200,000 → (月額表[300,000] − 月額表[100,000]) × 6 = 7,760 × 6
+eq("賞与 10倍超は月額表で", C.bonusTax(D.ref, "2027-11", 1200000, 100000, 0).tax, 7760 * 6);
+eq("2027-07 賞与は前月（2027-06）の給与で率を引く", byYm2("2027-07", "賞与").bonusRate,
+   C.bonusTax(D.ref, "2027-07", 1, byYm("2027-06").taxable, 0).rate);
+eq("2027-01 給与は令和9年分の表", byYm("2027-01").incomeTax, C.withholding(W9, byYm("2027-01").taxable, 0));
+
+console.log("OK " + ok + " / NG " + ng);
+process.exit(ng ? 1 : 0);
