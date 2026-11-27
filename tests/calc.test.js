@@ -3,7 +3,7 @@
 // 給与・税金の金額は tests/fixture.json の架空データ（ref は公開されている表）
 var path = require("path"), fs = require("fs");
 var P = function (m) { return require(path.join(__dirname, "..", "public", m)); };
-var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"),
+var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"), P("domain/tax/disposableIncome.js"),
   P("domain/payroll/socialInsurance.js"), P("domain/payroll/withholding.js"), P("domain/payroll/payslip.js"), P("domain/payroll/payrollYear.js"));
 var D = JSON.parse(fs.readFileSync(path.join(__dirname, "fixture.json"), "utf8"));
 var ok = 0, ng = 0;
@@ -154,6 +154,24 @@ eq("賞与 10倍超は月額表で", C.bonusTax(D.ref, "2027-11", 1200000, 10000
 eq("2027-07 賞与は前月（2027-06）の給与で率を引く", byYm2("2027-07", "賞与").bonusRate,
    C.bonusTax(D.ref, "2027-07", 1, byYm("2027-06").taxable, 0).rate);
 eq("2027-01 給与は令和9年分の表", byYm("2027-01").incomeTax, C.withholding(W9, byYm("2027-01").taxable, 0));
+
+// --- 可処分所得 ---
+// 住民税は暦年で 2 つの年度にまたがる: 1〜5月は前年度（2 年前の所得）、6〜12月は今年度（前年の所得）
+var lv = { 2024: { residentFirst: 1500, residentMonthly: 1000 }, 2025: { residentFirst: 2600, residentMonthly: 2000 } };
+eq("住民税 明細なし 2026 = 1000×5 + 2600 + 2000×6", C.residentPaidInYear(2026, {}, lv).amount, 5000 + 2600 + 12000);
+eq("住民税 明細の月はその額", C.residentPaidInYear(2026, { "2026-03": 0, "2026-07": 3000 }, lv).amount, 4000 + 2600 + 3000 + 10000);
+eq("住民税 見込みの月数", C.residentPaidInYear(2026, { "2026-03": 0 }, lv).estimated, 11);
+eq("住民税 年度が分からない月", C.residentPaidInYear(2025, {}, lv).missing, 5);
+eq("住民税 fill=false は明細の月だけ", C.residentPaidInYear(2026, { "2026-01": 700 }, lv, false).amount, 700);
+var ty = { salary: 5000000, social: 700000, incomeTax: 120000 };
+eq("可処分所得 = 収入 − 社保 − 所得税 − 住民税", C.disposableIncome(ty, null, { amount: 200000, estimated: 0, missing: 0 }).disposable, 3980000);
+eq("可処分所得 手入力の住民税が優先", C.disposableIncome(ty, 250000, { amount: 0, estimated: 0, missing: 12 }).disposable, 3930000);
+eq("可処分所得 住民税が分からなければ null", C.disposableIncome(ty, "", { amount: 0, estimated: 0, missing: 1 }).disposable, null);
+eq("可処分所得 月平均", C.disposableIncome(ty, null, { amount: 200000, estimated: 0, missing: 0 }).disposableMonthly, 331666);
+// 明細が 12 か月そろった年は、手取りの合計（通勤手当を除く）と一致する
+var net2026 = 0;
+D.salary.rows.forEach(function (r) { if (r.ym.slice(0, 4) === "2026") net2026 += R.rows[r.id].net - R.rows[r.id].commute; });
+eq("2026 可処分所得 = 手取りの合計 − 通勤手当", R.tax[2026].disposable, net2026);
 
 console.log("OK " + ok + " / NG " + ng);
 process.exit(ng ? 1 : 0);

@@ -3,12 +3,14 @@
 //   - 賞与の源泉徴収は前月の給与で算出率を引く
 //   - 住民税は前年の所得から（同じ年度に実額があればそれを優先）
 //   - 12月の給与で年末調整を精算する
+//   - 年ごとの可処分所得（住民税は暦年に払った額）
 import { nz, pick } from "../shared/rounding.js";
 import { addMonths } from "../shared/calendar.js";
 import { stdMonthly } from "./socialInsurance.js";
 import { salaryRow, BONUS } from "./payslip.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
+import { residentPaidInYear, disposableIncome } from "../tax/disposableIncome.js";
 
 export function computeAll(D) {
   const S = D.salary.settings, ref = D.ref, rows = D.salary.rows;
@@ -70,6 +72,15 @@ export function computeAll(D) {
       if (ye === null) c.auto.yearEnd = true;
     }
     c.net = c.gross + c.commute - c.social - c.incomeTax - c.residentTax + c.yearEnd;
+  });
+  // 可処分所得: 住民税は明細の額を暦年で足す。給与収入を手入力した年は、明細の無い月を年度の見込みで埋める
+  // （給与収入が明細の集計なら、住民税も明細の月だけにして期間をそろえる）
+  const paid = {};
+  rows.forEach(r => { if (r.kind !== BONUS) paid[r.ym] = calc[r.id].residentTax; });
+  years.forEach(y => {
+    if (!tax[y]) return;
+    const inp = D.tax.years[y] || {}, fill = !auto[y] || nz(inp.salary) !== null;
+    Object.assign(tax[y], disposableIncome(tax[y], inp.residentPaid, residentPaidInYear(y, paid, tax, fill)));
   });
   return { rows: calc, tax, years, auto };
 }
