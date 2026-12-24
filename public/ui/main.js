@@ -59,6 +59,7 @@ document.addEventListener("change", e => {
     const raw = t.value;
     if (!app.services.edit(t.dataset.path, raw, t.classList.contains("w"))) { render(); setStatus(`「${raw}」は計算できないので、元の値のままにしました`); }
   }
+  else if (t.matches("select.c[data-path]")) app.services.edit(t.dataset.path, t.value, true);
 });
 document.addEventListener("keydown", e => {
   // 日本語入力の変換を確定する Enter（isComposing / keyCode 229）では欄を離れない
