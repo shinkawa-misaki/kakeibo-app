@@ -8,6 +8,7 @@ import { currentValue } from "../../domain/payroll/netPayReflection.js";
 export function renderSalary(){
   const D = app.store.doc, Svc = app.services, V = viewState, SL = D.salary, R = computeAll(D);
   const years = [...new Set(SL.rows.map(r => Number(r.ym.slice(0, 4))))].sort();
+  if (!years.length) years.push(new Date().getFullYear()); // まだ明細が無いときは今年
   if (!V.salYear || !years.includes(V.salYear)) V.salYear = years.includes(new Date().getFullYear()) ? new Date().getFullYear() : years.at(-1);
   const rows = SL.rows.filter(r => r.ym.startsWith(V.salYear + "-")).sort((a, b) => a.ym.localeCompare(b.ym) || (a.kind === "賞与") - (b.kind === "賞与"));
   const cs = rows.map(r => R.rows[r.id]);
@@ -21,7 +22,6 @@ export function renderSalary(){
     <div class="kpi"><div class="l">社会保険料</div><div class="v">${yen(tot("social"))}</div></div>
     <div class="kpi"><div class="l">所得税＋住民税</div><div class="v">${yen(tot("incomeTax") + tot("residentTax"))}</div></div>
   </div>
-  <div class="grid2">
   <div class="card">
     <h2>月別の内訳 <span class="sp"></span><span class="legend"><span><i style="background:var(--pos)"></i>手取り</span><span><i style="background:var(--out)"></i>社会保険</span><span><i style="background:var(--neg)"></i>税金</span></span></h2>
     <div class="chart">${rows.map((r, i) => { const c = cs[i], h = v => `${Math.max(0, v) / max * 85}%`; return `<div class="col" title="${r.ym} ${r.kind}: 手取り ${yen(c.net)} / 社保 ${yen(c.social)} / 税 ${yen(c.incomeTax + c.residentTax)}">
@@ -29,16 +29,6 @@ export function renderSalary(){
       <div class="stack" style="height:100%;justify-content:flex-start"><div style="height:${h(c.net)};background:var(--pos)"></div><div style="height:${h(c.social)};background:var(--out)"></div><div style="height:${h(c.incomeTax + c.residentTax)};background:var(--neg)"></div></div>
       <div class="lb">${ymLabel(r.ym)}${r.kind === "賞与" ? "賞" : ""}</div></div>`; }).join("")}</div>
   </div>
-  <div class="card">
-    <h2>計算の設定</h2>
-    <div class="scroll"><table>
-      <tr><td class="t">健康保険料率（本人負担 %）</td><td>${rcell("salary|settings|healthRate", S.healthRate)}</td><td class="t hint">支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す</td></tr>
-      <tr><td class="t">厚生年金保険料率（本人負担 %）</td><td>${rcell("salary|settings|pensionRate", S.pensionRate)}</td><td class="t hint">18.3% の半分</td></tr>
-      <tr><td class="t">雇用保険料率（本人負担 %）</td><td>${rcell("salary|settings|employRate", S.employRate)}</td><td class="t hint">総支給＋通勤手当にかける</td></tr>
-      <tr><td class="t">子ども・子育て支援金率（本人負担 %）</td><td>${rcell("salary|settings|childRate", S.childRate)}</td><td class="t hint"><input class="c w" style="width:110px" type="month" data-path="salary|settings|childFrom" value="${esc(S.childFrom || "2026-05")}"> 支給分から。2026年度は 0.115%</td></tr>
-      <tr><td class="t">扶養親族等の数</td><td>${rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列</td></tr>
-    </table></div>
-  </div></div>
   <div class="card">
     <h2>給与明細
       <select class="f" id="salYear">${years.map(y => `<option ${y === V.salYear ? "selected" : ""}>${y}</option>`).join("")}</select>
@@ -63,9 +53,20 @@ export function renderSalary(){
         <td><button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
-    <p class="note">斜体の薄い数字は自動計算です（標準報酬月額表・源泉徴収税額表・料率の設定から）。数字を入れるとその値で固定、消すと自動計算に戻ります。✓ で今の自動計算値を実績として固定します。
+  </div>
+  <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
+    <p class="note" style="margin:0">薄い色の数字は自動計算です（標準報酬月額表・源泉徴収税額表・料率の設定から）。数字を入れるとその値で固定、消すと自動計算に戻ります。✓ で今の自動計算値を実績として固定します。
       住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は空欄なら税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
-  </div>`;
+  </div></details>
+  <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
+    <div class="scroll"><table>
+      <tr><td class="t">健康保険料率（本人負担 %）</td><td>${rcell("salary|settings|healthRate", S.healthRate)}</td><td class="t hint">支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す</td></tr>
+      <tr><td class="t">厚生年金保険料率（本人負担 %）</td><td>${rcell("salary|settings|pensionRate", S.pensionRate)}</td><td class="t hint">18.3% の半分</td></tr>
+      <tr><td class="t">雇用保険料率（本人負担 %）</td><td>${rcell("salary|settings|employRate", S.employRate)}</td><td class="t hint">総支給＋通勤手当にかける</td></tr>
+      <tr><td class="t">子ども・子育て支援金率（本人負担 %）</td><td>${rcell("salary|settings|childRate", S.childRate)}</td><td class="t hint"><input class="c w" style="width:110px" type="month" data-path="salary|settings|childFrom" value="${esc(S.childFrom || "2026-05")}"> 支給分から。2026年度は 0.115%</td></tr>
+      <tr><td class="t">扶養親族等の数</td><td>${rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列</td></tr>
+    </table></div>
+  </div></details>`;
   $("#salYear").onchange = e => { V.salYear = Number(e.target.value); app.render(); };
   $("#addMonth").onclick = () => { V.salYear = Svc.addSalaryMonth(V.salYear); };
   $("#addBonus").onclick = () => Svc.addBonus(V.salYear);

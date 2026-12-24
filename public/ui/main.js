@@ -13,7 +13,10 @@ import { renderTax } from "./views/tax.js";
 
 const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, fixed: renderFixed, salary: renderSalary, tax: renderTax};
 
-function setStatus(t){ $("#status").textContent = t; }
+// 画面右上の表示。操作の結果のお知らせ（setStatus）は、直後の「保存済み」で消えないよう 6 秒は前に残す
+let notice = "", noticeAt = 0;
+function showSaveStatus(t){ $("#status").textContent = Date.now() - noticeAt < 6000 ? `${notice}・${t}` : t; }
+function setStatus(t){ notice = t; noticeAt = Date.now(); $("#status").textContent = t; }
 
 /* ---------- タブ ---------- */
 viewState.tab = (() => { try { return localStorage.getItem("kakeibo.tab") || "overview"; } catch { return "overview"; } })();
@@ -29,10 +32,16 @@ function render(){
   render.last = tab;
   VIEWS[tab]();
   document.querySelectorAll(".scroll").forEach((s, i) => { if (keepScroll[i]) [s.scrollLeft, s.scrollTop] = keepScroll[i]; });
+  // 畳んだ欄（<details data-fold>）は、開いた状態を描き直しても保つ
+  document.querySelectorAll("details[data-fold]").forEach(d => {
+    d.open = openFolds.has(d.dataset.fold);
+    d.addEventListener("toggle", () => { if (d.open) openFolds.add(d.dataset.fold); else openFolds.delete(d.dataset.fold); });
+  });
 }
+const openFolds = new Set();
 
 /* ---------- 保存と再描画 ---------- */
-const store = createStore(httpRepository, { onStatus: setStatus });
+const store = createStore(httpRepository, { onStatus: showSaveStatus });
 store.subscribe(() => setTimeout(() => {
   // Tab で次のセルへ移った場合もフォーカスを保つ
   const a = document.activeElement, p = a?.dataset?.path, sel = a?.select && a.selectionStart === 0 && a.selectionEnd === a.value.length;
@@ -46,10 +55,14 @@ Object.assign(app, { store, services: createServices(store), render, setStatus }
 /* 入力セル: data-path="a|b|c" で文書の中を書き換える */
 document.addEventListener("change", e => {
   const t = e.target;
-  if (t.matches("input.c[data-path]")) app.services.edit(t.dataset.path, t.value, t.classList.contains("w"));
+  if (t.matches("input.c[data-path]")) {
+    const raw = t.value;
+    if (!app.services.edit(t.dataset.path, raw, t.classList.contains("w"))) { render(); setStatus(`「${raw}」は計算できないので、元の値のままにしました`); }
+  }
 });
 document.addEventListener("keydown", e => {
-  if (e.key === "Enter" && e.target.matches("input.c")) { e.target.blur(); }
+  // 日本語入力の変換を確定する Enter（isComposing / keyCode 229）では欄を離れない
+  if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.matches("input.c")) { e.target.blur(); }
 });
 
 /* ---------- 起動 ---------- */
