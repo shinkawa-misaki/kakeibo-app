@@ -210,7 +210,14 @@ doc = await serverDoc();
 const added = doc.transactions.filter(t => t.date.startsWith(`${Y}-12`));
 eq("取り込むとラベル付きで 4 件増える（もう入っているものは除く）", [doc.transactions.length, added.map(t => t.label)], [8, ["食費", "外食費", "日用品", "日用品"]]);
 
-/* ---------- 7. サーバ ---------- */
+/* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
+await tab(6);
+const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
+await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+await waitSaved();
+eq("障害者控除を選ぶと保存される", (await serverDoc()).tax.years[String(Y)].disability, "一般");
+
+/* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");
 eq("画面のファイルは毎回新しいかを確かめさせる", head.headers.get("cache-control"), "no-cache");
 eq("別のデータではシートから取り込めない", (await fetch(BASE + "/api/reimport", { method: "POST" })).status, 400);
