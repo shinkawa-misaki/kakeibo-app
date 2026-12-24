@@ -3,6 +3,7 @@ import { app } from "../app.js";
 import { $, yen, sgn } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
+import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
 
 const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
 
@@ -13,6 +14,7 @@ export function renderTax(){
   const inp = (y, k) => T.years[y]?.[k];
   const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td>${ys.map(y => { const r = R.tax[y]; return `<td class="${y === now ? "cur" : ""}">${r ? f(r, y) : ""}</td>`; }).join("")}</tr>`;
   const irow = (label, k, autoK) => `<tr><td class="t sticky">${label}</td>${ys.map(y => `<td class="${y === now ? "cur" : ""}">${acell(`tax|years|${y}|${k}`, inp(y, k), typeof autoK === "function" ? (autoK(y) ?? "") : autoK && R.auto[y] ? R.auto[y][autoK] : (autoK ? "" : 0))}</td>`).join("")}</tr>`;
+  const srow = (label, k, opts) => `<tr><td class="t sticky">${label}</td>${ys.map(y => `<td class="${y === now ? "cur" : ""}"><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td>`).join("")}</tr>`;
   const sec = s => `<tr class="sec"><td class="sticky">${s}</td><td colspan="${ys.length}"></td></tr>`;
   const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
   $("#view").innerHTML = `
@@ -36,6 +38,7 @@ export function renderTax(){
       ${irow("介護医療保険料", "lifeKaigo")}
       ${irow("個人年金保険料", "lifePension")}
       ${irow("地震保険料", "quake")}
+      ${srow("障害者控除（本人）", "disability", DISABILITY_KINDS)}
       ${irow("その他の所得控除", "otherDed")}
       ${irow("ふるさと納税の寄附額", "furusato")}
       ${irow("住民税（その年に払った額）", "residentPaid", y => R.tax[y]?.residentPaidAuto)}
@@ -43,6 +46,7 @@ export function renderTax(){
       ${row("給与所得（控除後）", r => yen(r.gIT))}
       ${row("基礎控除", r => yen(r.basicIT))}
       ${row("生命保険料控除", r => yen(r.lifeIT))}
+      ${row("障害者控除", r => yen(r.disabIT))}
       ${row("所得控除の合計", r => yen(r.dedIT))}
       ${row("課税所得", r => yen(r.taxableIT))}
       ${row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum")}
@@ -84,7 +88,8 @@ export function renderTax(){
   <details class="fold" data-fold="tax-basis"><summary>📖 計算の前提</summary><div class="body">
     <div class="note">
       <b>所得税</b>: 2025年分は基礎控除の特例（所得 489万以下 68万 など）と給与所得控除の最低 65万。2026・2027年分は基礎控除 104万（所得 489万以下）／67万（655万以下）／62万、給与所得控除の最低 74万。<br>
-      <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円。生命保険料控除は新制度で計算。<br>
+      <b>障害者控除</b>: 本人が障害者なら、一般は所得税 27万・住民税 26万、特別障害者は所得税 40万・住民税 30万。住民税の調整控除の人的控除差にも、一般 1万・特別 10万を足す。<br>
+      <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円（障害者控除があればその差の分だけ増える）。生命保険料控除は新制度で計算。<br>
       <b>可処分所得</b>: 給与収入 − 社会保険料 − 所得税（年税額）− その年の 1〜12月に払った住民税。住民税は給与明細の額を使い、明細の無い月は年度の見込み（前年の所得から計算した額）で埋める。通勤手当は含めず、ふるさと納税の寄附は引かない。<br>
       <b>ふるさと納税</b>: ワンストップ特例（確定申告なし）を前提に、基本分・特例分・申告特例分を住民税から控除。上限目安は特例分が所得割の 2 割に収まる寄附額。<br>
       <b>源泉徴収</b>: 2026年の支払分までは令和8年分、2027年1月の支払分からは令和9年分の月額表（甲欄）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
