@@ -51,4 +51,5 @@ import_sheet.py           スプレッドシート → data.json の変換（外
 - `node tests/calc.test.js`: 架空のデータ（`tests/fixture.json`）で規則どおりか確かめる（給与所得控除・基礎控除・生命保険料控除・所得税・源泉徴収（令和8年分・令和9年分の月額表、賞与の算出率の表）・社会保険・定時決定・住民税・ふるさと納税の上限）
 - `node tests/ledger.test.js`: 家計のルール（明細の重複・ラベルの推測・月の収支差・予算と実績・固定費の残高・手取りの反映・貼り付けの読み取り）
 - `node tests/csv.test.js`: 明細 CSV の読み取り（引用符・前置きの行・見出し・± の金額列・返品・Shift_JIS）
+- `node tests/e2e.test.mjs`: 画面の E2E テスト。使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する（収支の年月の選択・金額欄の計算・明細のラベルの反映と自動振り分け・二重の明細・CSV の取り込み）。Node 22 以上と Chrome が要る。いつもの `data.json` には触れない
 - `node tests/local.test.js`: 自分の `data.json` と実際の給与明細で照合する（git には入れない）
