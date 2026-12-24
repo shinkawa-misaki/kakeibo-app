@@ -11,3 +11,5 @@ config.json
 tests/local.test.js
 __pycache__/
 .DS_Store
+# 別のデータで動かすときのデータ（python3 server.py 8766 --data sandbox）
+sandbox/
