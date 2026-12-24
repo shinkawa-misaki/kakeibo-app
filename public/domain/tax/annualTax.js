@@ -3,6 +3,7 @@
 import { floor, f100, f1000, pick } from "../shared/rounding.js";
 import { kyuyoShotoku, basicIT, lifeIT, bracket, incomeTax } from "./incomeTax.js";
 import { basicRT, lifeRT } from "./residentTax.js";
+import { disabilityDeduction } from "./disability.js";
 
 // inp: 税金タブの入力、auto: 給与タブから集計した年額（無ければ null）、rs: 翌年度の自治体の設定
 export function taxYear(y, inp, auto, rs) {
@@ -12,13 +13,15 @@ export function taxYear(y, inp, auto, rs) {
   r.social = pick(inp.social, auto ? auto.social : 0);
   r.withheld = pick(inp.withheld, auto ? auto.withheld : 0);
   const other = pick(inp.otherDed, 0);
+  const dis = disabilityDeduction(inp.disability);
   r.gIT = kyuyoShotoku(r.salary, y, false);
   r.gRT = kyuyoShotoku(r.salary, y, true);
   // 所得税
   r.lifeIT = Math.min(120000, lifeIT(inp.lifeGeneral) + lifeIT(inp.lifeKaigo) + lifeIT(inp.lifePension));
   r.quakeIT = Math.min(50000, pick(inp.quake, 0));
   r.basicIT = basicIT(y, r.gIT);
-  r.dedIT = r.social + r.lifeIT + r.quakeIT + r.basicIT + other;
+  r.disabIT = dis.it;
+  r.dedIT = r.social + r.lifeIT + r.quakeIT + r.basicIT + r.disabIT + other;
   r.taxableIT = f1000(Math.max(0, r.gIT - r.dedIT));
   r.incomeTax = incomeTax(r.taxableIT);
   r.yearEnd = r.withheld - r.incomeTax; // プラスなら還付
@@ -26,13 +29,14 @@ export function taxYear(y, inp, auto, rs) {
   r.lifeRT = Math.min(70000, lifeRT(inp.lifeGeneral) + lifeRT(inp.lifeKaigo) + lifeRT(inp.lifePension));
   r.quakeRT = Math.min(25000, floor(pick(inp.quake, 0) / 2));
   r.basicRT = basicRT(r.gRT);
-  r.dedRT = r.social + r.lifeRT + r.quakeRT + r.basicRT + other;
+  r.disabRT = dis.rt;
+  r.dedRT = r.social + r.lifeRT + r.quakeRT + r.basicRT + r.disabRT + other;
   r.taxableRT = f1000(Math.max(0, r.gRT - r.dedRT));
   const cr = rs.cityRate / 100, pr = rs.prefRate / 100;
   r.preCity = floor(r.taxableRT * cr);
   r.prePref = floor(r.taxableRT * pr);
-  // 調整控除（単身：人的控除差 5万円）
-  const diff = 50000;
+  // 調整控除（人的控除差: 基礎控除の差 5万円 ＋ 障害者控除の差）
+  const diff = 50000 + dis.diff;
   const adj = r.taxableRT <= 2000000 ? Math.min(diff, r.taxableRT) * 0.05 : Math.max(diff - (r.taxableRT - 2000000), 50000) * 0.05;
   const cShare = rs.designated ? 0.8 : 0.6; // 市の取り分（指定都市 8:2、一般 6:4）
   r.adjCity = Math.min(r.preCity, floor(adj * cShare));

@@ -3,7 +3,7 @@
 // 給与・税金の金額は tests/fixture.json の架空データ（ref は公開されている表）
 var path = require("path"), fs = require("fs");
 var P = function (m) { return require(path.join(__dirname, "..", "public", m)); };
-var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"), P("domain/tax/disposableIncome.js"),
+var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"), P("domain/tax/disposableIncome.js"), P("domain/tax/disability.js"),
   P("domain/payroll/socialInsurance.js"), P("domain/payroll/withholding.js"), P("domain/payroll/payslip.js"), P("domain/payroll/payrollYear.js"));
 var D = JSON.parse(fs.readFileSync(path.join(__dirname, "fixture.json"), "utf8"));
 var ok = 0, ng = 0;
@@ -172,6 +172,25 @@ eq("可処分所得 月平均", C.disposableIncome(ty, null, { amount: 200000, e
 var net2026 = 0;
 D.salary.rows.forEach(function (r) { if (r.ym.slice(0, 4) === "2026") net2026 += R.rows[r.id].net - R.rows[r.id].commute; });
 eq("2026 可処分所得 = 手取りの合計 − 通勤手当", R.tax[2026].disposable, net2026);
+
+// --- 障害者控除（本人） ---
+eq("障害者控除 一般 所得税", C.disabilityDeduction("一般").it, 270000);
+eq("障害者控除 一般 住民税", C.disabilityDeduction("一般").rt, 260000);
+eq("障害者控除 特別 所得税", C.disabilityDeduction("特別").it, 400000);
+eq("障害者控除 特別 住民税", C.disabilityDeduction("特別").rt, 300000);
+eq("障害者控除 なし", C.disabilityDeduction("").it, 0);
+// 給与 5,000,000（給与所得 3,560,000）・社保 700,000・2026年分（基礎控除 104万）
+// 所得控除 700,000 + 1,040,000 + 270,000 = 2,010,000 → 課税所得 1,550,000 → 77,500 × 1.021 → 79,100
+var dis = function (k) { return C.taxYear(2026, { salary: 5000000, social: 700000, withheld: 0, disability: k }, null, rs); };
+eq("障害者控除あり 所得控除の合計", dis("一般").dedIT, 2010000);
+eq("障害者控除あり 所得税", dis("一般").incomeTax, 79100);
+eq("障害者控除なし 所得税（1,820,000 × 5% × 1.021）", dis("").incomeTax, 92900);
+eq("住民税の所得控除は 26万増える", dis("一般").dedRT - dis("").dedRT, 260000);
+// 給与 4,500,000・社保 700,000: 住民税の課税所得 = 3,160,000 − 700,000 − 430,000 − 260,000 = 1,770,000（200万以下）
+// 調整控除 = min(5万 + 1万, 1,770,000) × 5% = 3,000（市 8:県 2）。障害者控除なしなら 200万超で最低の 2,500
+var dis2 = function (k) { var r = C.taxYear(2026, { salary: 4500000, social: 700000, withheld: 0, disability: k }, null, rs); return r.adjCity + r.adjPref; };
+eq("調整控除 障害者控除ありは人的控除差 6万", dis2("一般"), 3000);
+eq("調整控除 障害者控除なし", dis2(""), 2500);
 
 console.log("OK " + ok + " / NG " + ng);
 process.exit(ng ? 1 : 0);
