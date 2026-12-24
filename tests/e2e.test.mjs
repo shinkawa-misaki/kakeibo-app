@@ -1,0 +1,223 @@
+// 画面の E2E テスト: 使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作して確かめる
+//
+//   node tests/e2e.test.mjs            （Node 22 以上。追加のパッケージは要らない）
+//   CHROME=/path/to/chrome node tests/e2e.test.mjs   （Chrome の場所を変えるとき）
+//
+// いつもの data.json には触れない（server.py --data で一時フォルダを使う）。明細などは架空のデータ。
+import { spawn } from "node:child_process";
+import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join, dirname } from "node:path";
+import { fileURLToPath } from "node:url";
+import { createServer } from "node:net";
+import { payDates } from "../public/domain/shared/calendar.js";
+
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const CHROME = process.env.CHROME || [
+  "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
+  "/Applications/Chromium.app/Contents/MacOS/Chromium",
+  "/usr/bin/google-chrome", "/usr/bin/chromium",
+].find(existsSync);
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+const freePort = () => new Promise(res => { const s = createServer().listen(0, "127.0.0.1", () => { const p = s.address().port; s.close(() => res(p)); }); });
+
+let ok = 0, ng = 0;
+function eq(name, got, want) {
+  const a = JSON.stringify(got), b = JSON.stringify(want);
+  if (a === b) ok++; else { ng++; console.log(`NG ${name}:\n   got  ${a}\n   want ${b}`); }
+}
+
+/* ---------- 準備: サーバ・Chrome ---------- */
+const dataDir = mkdtempSync(join(tmpdir(), "kakeibo-e2e-"));
+const port = await freePort(), cdpPort = await freePort();
+const BASE = `http://127.0.0.1:${port}`;
+const procs = [];
+// 片付け: サーバと Chrome が終わるのを待ってから一時フォルダを消す（先に消すと Chrome が書き戻して残る）
+async function cleanup() {
+  await Promise.all(procs.map(p => p.exitCode !== null ? null : new Promise(r => { p.once("exit", r); try { p.kill(); } catch { r(); } setTimeout(r, 3000); })));
+  for (let i = 0; i < 5; i++) { try { rmSync(dataDir, { recursive: true, force: true }); break; } catch { await sleep(200); } }
+}
+process.on("uncaughtException", async e => { console.log("NG 途中で止まりました:", e.message); await cleanup(); process.exit(1); });
+
+procs.push(spawn("python3", [join(ROOT, "server.py"), String(port), "--data", dataDir], { stdio: "ignore" }));
+for (let i = 0; i < 50; i++) { try { await fetch(BASE + "/"); break; } catch { await sleep(100); } }
+
+if (!CHROME) { console.log("Chrome が見つかりません（CHROME=... で場所を指定してください）"); process.exit(1); }
+procs.push(spawn(CHROME, ["--headless=new", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${join(dataDir, "chrome")}`,
+  "--no-first-run", "--no-default-browser-check", "--window-size=1280,900", "about:blank"], { stdio: "ignore" }));
+let target;
+for (let i = 0; i < 100 && !target; i++) {
+  try { target = (await (await fetch(`http://127.0.0.1:${cdpPort}/json/list`)).json()).find(t => t.type === "page"); } catch {}
+  if (!target) await sleep(100);
+}
+
+/* ---------- Chrome DevTools Protocol の小さなクライアント ---------- */
+const ws = new WebSocket(target.webSocketDebuggerUrl);
+await new Promise(r => ws.addEventListener("open", r, { once: true }));
+let seq = 0; const pending = new Map(), pageErrors = [];
+ws.addEventListener("message", ev => {
+  const m = JSON.parse(ev.data);
+  if (m.id && pending.has(m.id)) { const { res, rej } = pending.get(m.id); pending.delete(m.id); m.error ? rej(new Error(m.error.message)) : res(m.result); }
+  if (m.method === "Runtime.exceptionThrown") pageErrors.push(m.params.exceptionDetails.exception?.description || m.params.exceptionDetails.text);
+  if (m.method === "Runtime.consoleAPICalled" && m.params.type === "error") pageErrors.push(m.params.args.map(a => a.value ?? a.description).join(" "));
+});
+const cdp = (method, params = {}) => new Promise((res, rej) => { const id = ++seq; pending.set(id, { res, rej }); ws.send(JSON.stringify({ id, method, params })); });
+// ページの中で式を評価して値を返す（await も使える）
+async function js(expr) {
+  const r = await cdp("Runtime.evaluate", { expression: `(async () => { ${expr} })()`, awaitPromise: true, returnByValue: true });
+  if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
+  return r.result.value;
+}
+await cdp("Runtime.enable"); await cdp("Page.enable");
+// 本物のキー入力: 欄にフォーカスして文字を打ち、Enter を押す
+async function typeInto(selector, text, enter = true) {
+  await js(`const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); return true;`);
+  await cdp("Input.insertText", { text });
+  if (enter) for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 });
+}
+const serverDoc = async () => (await fetch(BASE + "/api/data")).json();
+const waitSaved = () => sleep(900); // 画面は変更から 500ms 後に保存する
+const tab = async i => { await js(`document.querySelector("nav button:nth-child(${i})").click(); return true;`); await sleep(150); };
+async function load() {
+  await cdp("Page.navigate", { url: BASE + "/" });
+  for (let i = 0; i < 50; i++) { if (await js(`return document.querySelector("#status")?.textContent || ""`).catch(() => "") !== "読み込み中…" && await js(`return !!document.querySelector("#view").children.length`).catch(() => false)) break; await sleep(100); }
+}
+
+/* ---------- 架空のデータを入れる ---------- */
+const now = new Date(), Y = now.getFullYear();
+const D0 = await serverDoc();
+const dates = payDates(Y);
+D0.overview.year = Y;
+D0.overview.incomes = [{ id: "in1", name: "給与", account: "A銀行", values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 300000])) }];
+D0.overview.expenses = [{ id: "ex1", group: "住居", name: "家賃", budget: 80000, values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 80000])) },
+                        { id: "ex2", group: "通信", name: "スマホ", budget: null, values: {} }];
+const T = (id, date, amount, description, label = "", deposit = 0) => ({ id, date, amount, deposit, description, balance: null, memo: "", label });
+D0.transactions = [
+  T("t1", `${Y}-11-20`, 1200, "V100001 SUPER MARKET", "食費"),
+  T("t2", `${Y}-11-21`, 980, "V100002 SUPER MARKET"),
+  T("t3", `${Y}-11-22`, 5000, "V100003 MOBILE SUICA", "交通費"),
+  T("t4", `${Y}-11-22`, 5000, "V100003　モバイルＳｕｉｃａ"), // カードの明細と銀行の明細の二重
+  T("t5", `${Y}-11-23`, 640, "V100004 CAFE BLUE"),
+];
+D0.salary.rows = [{ id: "s1", ym: `${Y}-01`, kind: "給与", gross: 300000, commute: 0, note: "見込み" }];
+await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D0) });
+
+/* ---------- 1. どのタブも表示でき、undefined・NaN が出ない ---------- */
+await load();
+const tabs = await js(`
+  const out = [];
+  for (let i = 1; i <= 6; i++) { document.querySelector("nav button:nth-child(" + i + ")").click(); await new Promise(r => setTimeout(r, 120));
+    const t = document.querySelector("#view").innerText; out.push(t.length > 50 && !/undefined|NaN/.test(t)); }
+  return out;`);
+eq("6 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, true, true, true, true, true]);
+
+/* ---------- 2. 収支: 年月の選択 ---------- */
+await tab(1);
+const nowM = now.getDate() >= 27 ? now.getMonth() + 1 : now.getMonth(); // 0 は前の年の 12 月
+const pv = () => js(`return { y: +document.querySelector("#pvYear").value, m: +document.querySelector("#pvMonth").value,
+  th: document.querySelector("#ovt thead th.cur")?.textContent, kpi: document.querySelector(".kpi .l").textContent,
+  // 選んだ月の列が、予算の列のすぐ右（横に送れる限り）に見えているか
+  shown: (() => { const th = document.querySelector("#ovt thead th.cur").getBoundingClientRect(), left = document.querySelector("#ovt thead th.sticky3").getBoundingClientRect(),
+    sc = document.querySelector("#ovt").closest(".scroll"), view = sc.getBoundingClientRect();
+    const atMax = sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1;
+    return th.left >= left.right - 1 && th.right <= view.right + 1 && (Math.abs(th.left - left.right) < 1 || atMax); })() }`);
+let p = await pv();
+if (nowM) eq("開いたときは今の期間の月", [p.y, p.m, p.th, p.kpi], [Y, nowM, `${nowM}/27`, `${nowM}月の収入`]);
+await js(`const s = document.querySelector("#pvMonth"); s.value = "5"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
+p = await pv(); eq("月を選ぶと KPI・表の列が変わり、その列が予算の右に来る", [p.m, p.th, p.kpi, p.shown], [5, "5/27", "5月の収入", true]);
+await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(200);
+p = await pv(); eq("› で次の月", [p.m, p.shown], [6, true]);
+await js(`const s = document.querySelector("#pvMonth"); s.value = "1"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150);
+await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(500);
+p = await pv(); eq("1月で ‹ を押すと前の年の 12 月", [p.y, p.m, p.th, p.shown], [Y - 1, 12, "12/27", true]);
+eq("年の切り替えは保存される", (await (await sleep(600), serverDoc())).overview.year, Y - 1);
+await js(`document.querySelector("#pvNow").click(); return 1;`); await sleep(500);
+p = await pv(); if (nowM) eq("今月へで今の期間に戻る", [p.y, p.m], [Y, nowM]);
+await js(`document.querySelector('.chart [data-m="3"]').click(); return 1;`); await sleep(200);
+p = await pv(); eq("グラフの棒を押すとその月", [p.m, p.th], [3, "3/27"]);
+const kpi3 = await js(`return [...document.querySelectorAll(".kpi .v")].slice(0, 3).map(e => e.textContent)`);
+eq("選んだ月の収入・支出・収支差", kpi3, ["300,000", "80,000", "220,000"]);
+
+/* ---------- 3. 金額の欄で計算できる・読めない式は元の値のまま・変換の Enter では離れない ---------- */
+const smaPath = `overview|expenses|1|values|${Y}-03-27`;
+await typeInto(`[data-path="${smaPath}"]`, "1000+234");
+await waitSaved();
+eq("式を入れて Enter → 計算した値が保存される", (await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], 1234);
+await typeInto(`[data-path="${smaPath}"]`, "1234+");
+await waitSaved();
+eq("読めない式は元の値のまま", [(await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], await js(`return document.querySelector('[data-path="${smaPath}"]').value`)], [1234, "1,234"]);
+eq("読めない式はお知らせを出す", await js(`return document.querySelector("#status").textContent.includes("計算できない")`), true);
+const ime = await js(`const e = document.querySelector('[data-path="${smaPath}"]'); e.focus();
+  e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", isComposing: true, bubbles: true }));
+  const kept = document.activeElement === e;
+  e.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }));
+  return [kept, document.activeElement === e];`);
+eq("日本語変換の Enter では欄を離れず、ふつうの Enter で離れる", ime, [true, false]);
+await typeInto(`[data-path="${smaPath}"]`, "３．５万");
+await waitSaved();
+eq("全角・万も読める", (await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], 35000);
+
+/* ---------- 4. 収支表の枠・固定列 ---------- */
+const frame = await js(`
+  const sc = document.querySelector("#ovt").closest(".scroll"); sc.scrollLeft = 500; await new Promise(r => setTimeout(r, 50));
+  const b = document.querySelector("#ovt thead th.sticky3").getBoundingClientRect().left, s2 = document.querySelector("#ovt thead th.sticky2").getBoundingClientRect().right;
+  return { fixed: Math.abs(b - s2) < 1, gaps: document.querySelectorAll("#ovt tr.gap").length, labels: [...document.querySelectorAll(".ovlabel")].map(e => e.textContent),
+           colhead: document.querySelector("#ovt tr.colhead")?.textContent.slice(0, 7), noTotals: !/日程別|月の収支差/.test(document.querySelector("#ovt").textContent) };`);
+eq("予算の列は横に送っても動かない・収入と支出は別の枠・見出しと合計", frame, { fixed: true, gaps: 1, labels: ["収入", "支出"], colhead: "分類小分類予算", noTotals: true });
+
+/* ---------- 5. 明細: ラベルの反映・自動ラベル・二重の明細 ---------- */
+await tab(2);
+await js(`const s = document.querySelector("#txMonth"); s.value = "all"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
+const idxOf = id => js(`return [...document.querySelectorAll("#txt select[data-label]")].find(s => s.closest("tr").querySelector('[data-path$="|description"]').value.includes(${JSON.stringify(id)}))?.dataset.label`);
+const cafe = await idxOf("CAFE BLUE");
+await js(`const s = document.querySelector('#txt select[data-label="${cafe}"]'); s.value = "外食費"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+await waitSaved();
+let doc = await serverDoc();
+eq("ラベルを選ぶとその明細に付く", doc.transactions.find(t => t.id === "t5").label, "外食費");
+await js(`document.querySelector("#autoLabelBtn").click(); return 1;`); await waitSaved();
+doc = await serverDoc();
+eq("未分類にラベルを自動で付ける（似た内容・カードの番号）", [doc.transactions.find(t => t.id === "t2").label, doc.transactions.find(t => t.id === "t4").label], ["食費", "交通費"]);
+await js(`document.querySelector("#dupBtn").click(); return 1;`); await sleep(200);
+const dupRows = await js(`return document.querySelectorAll("#dlgForm input[data-i]").length`);
+eq("二重の明細（カードと銀行）が見つかる", dupRows, 1);
+await js(`document.querySelector("#dupGo").click(); return 1;`); await waitSaved();
+doc = await serverDoc();
+eq("二重の明細を消すと、前に入れたほうが残る", doc.transactions.map(t => t.id), ["t1", "t2", "t3", "t5"]);
+
+/* ---------- 6. CSV の取り込み: 前後の重複を除く・ラベルの自動振り分け・選び直し ---------- */
+const csv = [
+  "年月日,お引出し,お預入れ,お取り扱い内容,残高",
+  `${Y}/12/01,700,,"V200001　ＳＵＰＥＲ　ＭＡＲＫＥＴ",10000`,
+  `${Y}/12/01,300,,"V200002　ＣＡＦＥ　ＢＬＵＥ／ｉＤ",9700`,
+  `${Y}/12/01,700,,"V200001　ＳＵＰＥＲ　ＭＡＲＫＥＴ",9000`,   // 1 件はさんだ前後が同じ → 除く
+  `${Y}/12/02,400,,"NEW SHOP",8600`,
+  `${Y}/12/02,400,,"NEW SHOP",8200`,                             // 続けて同じ → 除く
+  `${Y}/12/03,150,,"NEW SHOP",8050`,
+  `${Y}/11/20,1200,,"V100001 SUPER MARKET",7000`,               // もう入っている → 取り込まない
+].join("\n");
+await js(`document.querySelector("#csvBtn").click(); await new Promise(r => setTimeout(r, 100));
+  const dt = new DataTransfer(); dt.items.add(new File([${JSON.stringify(csv)}], "bank.csv", { type: "text/csv" }));
+  const inp = document.querySelector("#csvFile"); inp.files = dt.files; inp.dispatchEvent(new Event("change")); return 1;`);
+await sleep(400);
+const prev = await js(`return { text: document.querySelector("#csvPrev").innerText, labels: [...document.querySelectorAll("#csvPrev select")].map(s => s.value), dup: document.querySelectorAll("#csvPrev tr.dup").length }`);
+eq("前後が同じ 2 件を除き、5 件を表示", prev.labels.length, 5);
+eq("過去の明細からラベルを自動で振り分ける（全角・／ｉＤ も同じ店）", prev.labels, ["食費", "外食費", "", "", "食費"]);
+eq("重複のお知らせ", [prev.text.includes("前後で同じ明細 2 件"), prev.text.includes("1 件はもう入っている"), prev.dup], [true, true, 1]);
+await js(`const s = document.querySelectorAll("#csvPrev select")[2]; s.value = "日用品"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
+eq("ラベルを選び直すと同じ内容の未分類の行にも付く", await js(`return [...document.querySelectorAll("#csvPrev select")].map(s => s.value)`), ["食費", "外食費", "日用品", "日用品", "食費"]);
+await js(`document.querySelector("#csvGo").click(); return 1;`); await waitSaved();
+doc = await serverDoc();
+const added = doc.transactions.filter(t => t.date.startsWith(`${Y}-12`));
+eq("取り込むとラベル付きで 4 件増える（もう入っているものは除く）", [doc.transactions.length, added.map(t => t.label)], [8, ["食費", "外食費", "日用品", "日用品"]]);
+
+/* ---------- 7. サーバ ---------- */
+const head = await fetch(BASE + "/ui/main.js");
+eq("画面のファイルは毎回新しいかを確かめさせる", head.headers.get("cache-control"), "no-cache");
+eq("別のデータではシートから取り込めない", (await fetch(BASE + "/api/reimport", { method: "POST" })).status, 400);
+
+eq("画面でエラーが起きていない", pageErrors, []);
+
+ws.close();
+console.log("OK " + ok + " / NG " + ng);
+await cleanup();
+process.exit(ng ? 1 : 0);
