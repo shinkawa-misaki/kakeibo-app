@@ -2,7 +2,7 @@
 import { setPath } from "./editing.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
-import { guessLabel, isDuplicate, newTransaction, halve } from "../domain/ledger/transaction.js";
+import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction, halve } from "../domain/ledger/transaction.js";
 import { parseLabelList, newBudgetItem } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
 import { confirmAsActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
@@ -16,7 +16,8 @@ export function createServices(store) {
 
   return {
     // 入力セルの値を書き込む
-    edit(path, raw, isText) { setPath(D(), path, raw, isText); commit(); },
+    // 読めない入力なら false（元の値のまま描き直す）
+    edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) commit(); return ok; },
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(); },
@@ -28,8 +29,10 @@ export function createServices(store) {
     guessLabel(desc) { return guessLabel(D().transactions, desc); },
     isDuplicate(p) { return isDuplicate(D().transactions, p); },
     addTransaction(input) { D().transactions.push(newTransaction(newId("tx"), input)); commit(); },
+    // 同じ日で前後がまったく同じ明細を除く（{ kept, dropped }）
+    dropAdjacentDuplicates(list) { return dropAdjacentDuplicates(list); },
     // 取り込む明細にラベルの推測を付ける（貼り付け・CSV 共通）
-    withGuessedLabels(list) { return list.map(p => ({...p, label: guessLabel(D().transactions, p.description)})); },
+    withGuessedLabels(list) { return list.map(p => ({...p, label: p.label || guessLabel(D().transactions, p)})); },
     parsePasted(text) { return this.withGuessedLabels(parsePastedText(text)); },
     // 重複を除いて取り込む。取り込んだ明細を返す
     importTransactions(list) {
@@ -38,7 +41,21 @@ export function createServices(store) {
       commit();
       return add;
     },
-    setTransactionLabel(i, label) { D().transactions[i].label = label; commit(); },
+    // ラベルの無い明細に、過去の明細から推測したラベルを付ける。付けた件数を返す
+    autoLabelTransactions() { const n = autoLabel(D().transactions); if (n) commit(); return n; },
+    // 二重に入っている明細の組 [{ keep, drop }]
+    findDuplicateTransactions() { return findDuplicates(D().transactions); },
+    // 組の drop を消す。残すほうにラベル・メモが無ければ、消すほうのものを引き継ぐ
+    removeDuplicateTransactions(pairs) {
+      for (const { keep, drop } of pairs) {
+        if (!keep.label && drop.label) keep.label = drop.label;
+        if (!keep.memo && drop.memo) keep.memo = drop.memo;
+        const i = D().transactions.indexOf(drop); if (i >= 0) D().transactions.splice(i, 1);
+      }
+      commit();
+    },
+    // ラベルを付け、同じ内容でラベルの無い明細にも反映する。反映した件数を返す
+    setTransactionLabel(i, label) { const n = applyLabel(D().transactions, D().transactions[i], label); commit(); return n; },
     halveTransaction(i) { halve(D().transactions[i]); commit(); },
     removeTransaction(i) { D().transactions.splice(i, 1); commit(); },
     setLabels(labels) { D().labels = labels; commit(); },
