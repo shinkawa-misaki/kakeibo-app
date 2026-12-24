@@ -3,6 +3,8 @@ import { app, viewState } from "../app.js";
 import { $, yen, esc } from "../format.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import * as X from "../../infrastructure/bankCsv.js";
+import { applyLabel } from "../../domain/ledger/transaction.js";
+import { labelOptions } from "../cells.js";
 
 export function openPaste(){
   const S = app.services;
@@ -16,9 +18,10 @@ export function openPaste(){
   const ta = $("#pasteText"), prev = $("#pastePrev");
   let parsed = [];
   ta.oninput = () => {
-    parsed = S.parsePasted(ta.value);
+    const d = S.dropAdjacentDuplicates(S.parsePasted(ta.value));
+    parsed = d.kept;
     const dup = parsed.filter(S.isDuplicate).length;
-    prev.innerHTML = parsed.length ? `${parsed.length} 件を認識（うち重複 ${dup} 件はスキップ）<br>` +
+    prev.innerHTML = parsed.length ? `${parsed.length + d.dropped.length} 件を認識（うち重複 ${dup + d.dropped.length} 件はスキップ）<br>` +
       parsed.slice(0, 5).map(p => `${p.date} 出金${yen(p.amount)} 入金${yen(p.deposit)} ${esc(p.description)} → ${esc(p.label || "未分類")}`).join("<br>") : "";
   };
   $("#dlg").onclose = () => {
@@ -66,16 +69,37 @@ export function openCsv(){
       ${ROLES.map(([r, l]) => sel(r, l)).join("")}</div>`;
     preview();
   };
+  let adj = 0;
+  // 列の割り当てから明細を作り直す（前後の重複を除き、過去の明細からラベルを自動で付ける）
   const preview = () => {
-    tx = S.withGuessedLabels(X.toTransactions(rows, map));
+    const d = S.dropAdjacentDuplicates(S.withGuessedLabels(X.toTransactions(rows, map)));
+    tx = d.kept; adj = d.dropped.length;
+    renderPreview();
+  };
+  const renderPreview = () => {
     const dup = tx.filter(S.isDuplicate).length, dates = tx.map(t => t.date).sort();
+    const auto = tx.filter(t => t.label).length;
     const warn = map.date < 0 ? "日付の列を選んでください" : (map.out < 0 && map.in < 0 && map.signed < 0) ? "出金・入金・金額のどれかの列を選んでください" : "";
+    const notes = [
+      adj ? `同じ日に前後で同じ明細 ${adj} 件を重複として除きました` : "",
+      dup ? `${dup} 件はもう入っているので取り込みません` : "",
+    ].filter(Boolean).join("。");
     $("#csvPrev").innerHTML = (warn ? `<p class="hint" style="color:var(--neg)">${warn}</p>` : "") +
-      `<p class="hint">${tx.length} 件を認識${dup ? `（うち ${dup} 件はもう入っているので取り込みません）` : ""}${dates.length ? `　${dates[0]} 〜 ${dates.at(-1)}` : ""}</p>` +
-      (tx.length ? `<div class="scroll" style="max-height:40vh"><table><thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th><th class="t">ラベル（推測）</th></tr></thead><tbody>${
-        tx.slice(0, 50).map(t => `<tr class="${S.isDuplicate(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td><td class="t">${esc(t.label || "未分類")}</td></tr>`).join("")
-      }</tbody></table></div>${tx.length > 50 ? `<p class="hint">ほか ${tx.length - 50} 件</p>` : ""}` : "");
+      `<p class="hint">${tx.length + adj} 件を認識${dates.length ? `（${dates[0]} 〜 ${dates.at(-1)}）` : ""}${notes ? `。${notes}` : ""}</p>` +
+      (tx.length ? `<p class="hint">🏷️ 過去の明細から <b>${auto} 件</b>にラベルを自動で付けました（未分類 ${tx.length - auto} 件）。ラベルを選び直すと、同じ内容で未分類の行にも付きます。</p>` +
+      `<div class="scroll" style="max-height:40vh"><table><thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th><th class="t">ラベル</th></tr></thead><tbody>${
+        tx.map((t, i) => `<tr class="${S.isDuplicate(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td><td class="t"><select class="f" data-i="${i}" aria-label="${esc(t.description)} のラベル">${labelOpts(t.label)}</select></td></tr>`).join("")
+      }</tbody></table></div>` : "");
     $("#csvGo").disabled = !tx.filter(t => !S.isDuplicate(t)).length;
+  };
+
+  const labelOpts = l => labelOptions(app.store.doc.labels, l);
+  // 取り込む前にラベルを選び直す（同じ内容で未分類の行にも反映）
+  $("#csvPrev").onchange = e => {
+    const i = e.target.dataset.i; if (i == null) return;
+    applyLabel(tx, tx[i], e.target.value);
+    const keep = $("#csvPrev .scroll")?.scrollTop || 0;
+    renderPreview(); const sc = $("#csvPrev .scroll"); if (sc) sc.scrollTop = keep;
   };
   f.onkeydown = e => { if (e.key === "Enter" && e.target.tagName === "INPUT") e.preventDefault(); }; // Enter でダイアログが閉じないように
   $("#csvFile").onchange = e => load(e.target.files[0]);
@@ -114,4 +138,34 @@ export function openLabels(){
     app.services.setLabels([...new Set($("#lblText").value.split("\n").map(s => s.trim()).filter(Boolean))]);
   };
   $("#dlg").showModal();
+}
+
+// 二重に入っている明細を一覧にして、選んだものを消す（前に入れたほうを残す）
+export function openDuplicates(){
+  const S = app.services, f = $("#dlgForm"), dlg = $("#dlg");
+  const pairs = S.findDuplicateTransactions();
+  dlg.classList.add("wide");
+  const line = t => `${esc(t.description)}${t.label ? ` <span class="hint">[${esc(t.label)}]</span>` : ""}`;
+  f.innerHTML = `<h3 style="margin-top:0">二重の明細</h3>` + (pairs.length
+    ? `<p class="hint">日付・金額が同じで、カードの番号（V123456）か内容が同じ明細です。カードの明細と銀行の明細の両方から取り込むとこうなります。
+        チェックした行の「消す明細」を削除し、「残す明細」にラベルが無ければ引き継ぎます。</p>
+      <div class="scroll" style="max-height:50vh"><table><thead><tr><th><input type="checkbox" id="dupAll" checked aria-label="すべて選ぶ"></th><th class="t">日付</th><th>金額</th><th class="t">残す明細</th><th class="t">消す明細</th></tr></thead><tbody>${
+        pairs.map((p, i) => `<tr><td><input type="checkbox" data-i="${i}" checked aria-label="${p.keep.date} ${esc(p.drop.description)} を消す"></td><td class="t">${p.keep.date}</td><td>${yen(p.keep.amount || p.keep.deposit)}${Number(p.drop.amount) !== Number(p.keep.amount) ? `<br><span class="hint">（${yen(p.drop.amount)}）</span>` : ""}</td><td class="t">${line(p.keep)}</td><td class="t">${line(p.drop)}</td></tr>`).join("")
+      }</tbody></table></div>
+      <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" value="ok" id="dupGo">チェックした ${pairs.length} 件を消す</button></div>`
+    : `<p>二重に入っている明細は見つかりませんでした。</p><div class="row" style="justify-content:flex-end"><button class="b" value="cancel">閉じる</button></div>`);
+  const checked = () => [...f.querySelectorAll("input[data-i]:checked")].map(c => pairs[c.dataset.i]);
+  f.onchange = e => {
+    if (e.target.id === "dupAll") f.querySelectorAll("input[data-i]").forEach(c => c.checked = e.target.checked);
+    const go = $("#dupGo"); if (go) { const n = checked().length; go.textContent = `チェックした ${n} 件を消す`; go.disabled = !n; }
+  };
+  dlg.onclose = () => {
+    dlg.classList.remove("wide"); f.onchange = null;
+    if (dlg.returnValue !== "ok") return;
+    const sel = checked(); if (!sel.length) return;
+    S.removeDuplicateTransactions(sel);
+    app.setStatus(`二重の明細 ${sel.length} 件を消しました`);
+  };
+  dlg.returnValue = "";
+  dlg.showModal();
 }
