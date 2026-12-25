@@ -125,6 +125,7 @@ async function joinPage() {
 
 // カメラの映像から QR コードを探す。found が true を返すまで続ける
 async function scan(found) {
+  stopCamera(); // もう一度押されたら、前の映像を止めてから始める
   const video = $("#cam");
   let stream;
   try { stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment" } }); }
@@ -152,7 +153,7 @@ async function scan(found) {
 function stopPage() {
   page("同期をやめる", `
     <p>どちらでも、それぞれの端末の家計簿は残ります。</p>
-    <div class="row">${button("spHere", "この端末だけやめる")}<span class="hint">ほかの端末は同期を続けます</span></div>
+    <div class="row">${button("spHere", "この端末だけやめる")}<span class="hint">ほかの端末は同期を続けます。最後の 1 台なら、下の「すべての端末でやめる」を選んでください（サーバに暗号文が残りません）</span></div>
     <div class="row" style="margin-top:8px">${button("spAll", "すべての端末でやめる")}<span class="hint">サーバの暗号文も消します。端末をなくしたとき・QR コードを人に見られたときは、こちら。そのあと共有し直すと新しい鍵になります</span></div>
     <div class="row" style="justify-content:flex-end;margin-top:16px">${button("spBack", "戻る")}</div>`);
   on("spHere", async () => { await app.sync.stop(false); await home(); });

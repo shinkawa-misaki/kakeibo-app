@@ -95,6 +95,27 @@ await A.load(); eq("開き直しても残っている", (await budget(A))[0], 50
 { const A2 = await open(ctxA); await A2.load(); await A2.until(`document.querySelector("#reopen")`);
   eq("同じ端末の 2 つ目の画面では使わせない", await A2.js(`return document.querySelector("#view h2").textContent`), "家計簿は、別の画面で開いています"); await A2.close(); }
 
+{ // 端末の中の保存の決まりを、日付を変えられる別の置き場で確かめる
+  const r = await A.js(`const { createDeviceRepository } = await import("./infrastructure/deviceRepository.js"), { newLedger } = await import("./domain/ledger/document.js");
+    let t = new Date(2026, 10, 1).getTime(); const DAY = 864e5, blank = await (await fetch("blank.json")).json();
+    const repo = createDeviceRepository({ name: "test", loadBlank: async () => blank, now: () => new Date(t) }), out = {};
+    const doc = await repo.load(), tx = d => ({ id: d, date: d, amount: 1, deposit: 0, description: "", label: "" });
+    doc.transactions.push(tx("2026-11-01")); await repo.save(doc); const e = (await repo.info()).editedAt;
+    t += DAY; await repo.save(doc, { edited: false }); out.auto = (await repo.info()).editedAt === e;
+    const n = (await repo.backups()).recent.length; for (let i = 0; i < 5; i++) { t += DAY; await repo.load(); } out.opens = (await repo.backups()).recent.length - n;
+    const sync = { code: "c", rev: 1, base: doc }; await repo.saveSynced(doc, sync, 5e12); out.at = (await repo.info()).editedAt;
+    await repo.save(doc); out.after = (await repo.info()).editedAt > 5e12;
+    const count = async () => (await repo.readBackup("yearly", 2026))?.transactions.length ?? null;
+    t = new Date(2027, 0, 3).getTime(); await repo.load(); out.draft = await count();
+    doc.transactions.push(tx("2026-12-20")); await repo.saveSynced(doc, sync); out.confirmed = await count();
+    doc.transactions.push(tx("2026-12-21")); await repo.saveSynced(doc, sync); out.fixed = await count();
+    const bad = structuredClone(doc); bad.transactions = []; bad.fixed.items = [null]; bad.fixed.refunds = { "2028-01": 1 }; t = new Date(2028, 11, 31).getTime();
+    out.refused = await repo.replace(bad).then(() => false, () => true); t = new Date(2027, 0, 4).getTime(); out.kept = (await repo.load()).transactions.length; return out;`);
+  eq("自動の調整は「直した」に数えない・開くだけではバックアップが増えない", [r.auto, r.opens], [true, 0]);
+  eq("届いた変更の時刻を引き継ぎ、次の入力はそれより後になる", [r.at, r.after], [5e12, true]);
+  eq("年末の 1 年分は、同期できたときに仕上げ、そのあとは変えない", [r.draft, r.confirmed, r.fixed], [1, 2, 2]);
+  eq("途中で失敗した入れ替えは、何も書かない", [r.refused, r.kept], [true, 3]); }
+
 /* ---------- 3. QR コードでつなぐ ---------- */
 await A.click("#dataBtn"); await A.until(`document.querySelector("#syStart")`); await A.shot("data.png");
 await A.click("#syStart"); await A.until(`document.querySelector(".qr svg path")`); await A.shot("qr.png");
@@ -108,9 +129,14 @@ const code = (await A.db("main", "sync")).code;
 await A.js(`document.querySelector("#dlg").close()`);
 const B = await open(ctxB, { mobile: true }); await B.load();
 await B.click("#dataBtn"); await B.click("#syJoin"); await B.until(`document.querySelector("#jnCam")`); await B.shot("join.png");
-await B.click("#jnCam");
+await B.js(`const g = navigator.mediaDevices.getUserMedia.bind(navigator.mediaDevices); window.cams = []; window.jsQRreal = null;
+  navigator.mediaDevices.getUserMedia = async o => { const s = await g(o); cams.push(s); return s; };`);
+await B.js(`Object.defineProperty(window, "jsQR", { configurable: true, value: () => null })`); // 1 回目は読み取れなかったことにする
+await B.click("#jnCam"); await B.until(`cams.length === 1 && !document.querySelector("#jnCam").disabled`);
+await B.js(`delete window.jsQR`); await B.click("#jnCam");
 eq("カメラで QR コードを読み取ってつながる", await B.until(`/つなぎました/.test(document.querySelector("#dataMsg").textContent)`, 15000), true);
 await B.shot("joined.png");
+eq("2 回押しても、カメラは全部止まる", await B.js(`return [cams.length, cams.flatMap(s => s.getTracks()).every(t => t.readyState === "ended")]`), [2, true]);
 eq("つないだ先の家計簿に入れ替わり、前の内容はバックアップに残る", [(await budget(B))[0], (await B.db("backups")).length >= 1], [50000, true]);
 await B.js(`document.querySelector("#dlg").close()`);
 await B.tab(3); eq("画面にも出る", await B.js(`return document.querySelector('${normal(0)}').value`), "50,000");
@@ -128,6 +154,16 @@ await A.type(normal(5), "7000"); await A.settle(); await B.js(`document.dispatch
 eq("入力の途中は、届いた変更を待たせる", [await B.js(`return document.querySelector('${normal(4)}').value`), await B.js(`return document.querySelector('${normal(5)}').value === "7,000"`)], ["999", false]);
 await B.type(normal(4), "999"); await B.settle(); await A.settle();
 eq("入力が終わると両方そろう", [(await budget(A)).slice(4, 6), (await budget(B)).slice(4, 6)], [[999, 7000], [999, 7000]]);
+
+/* カーソルがあるだけの欄は、同期を止めない */
+await B.js(`document.querySelector('${normal(7)}').focus()`); await A.type(normal(8), "8000"); await A.settle(); await B.settle();
+eq("カーソルを置いたままでも届き、カーソルは残る", [(await budget(B))[8], await B.js(`return document.activeElement.dataset.path`)], [8000, "budget|items|7|normal"]);
+await B.js(`const e = document.querySelector('${normal(7)}'); e.select();`); await B.cdp("Input.insertText", { text: "4321" });
+await B.js(`const { app } = await import("./ui/app.js"); window.idle = 0; app.whenIdle(() => idle++);`);
+eq("税率の取得が終わっても、書きかけの欄は描き直さない", await B.js(`return [idle, document.querySelector('${normal(7)}').value]`), [0, "4321"]);
+await B.type(normal(7), "4321");
+eq("書き終わると反映する", [await B.until(`idle === 1`), await B.js(`return document.querySelector('${normal(7)}').value`)], [true, "4,321"]);
+await B.settle(); await A.settle();
 
 /* ---------- 5. 通信できないとき ---------- */
 await A.tab(1); await A.tab(3); server.kill(); await sleep(300);

@@ -30,7 +30,7 @@ Google スプレッドシートの家計簿をもとにしたローカルアプ�
 3. 出てきた住所を、スマホと PC で開いてインストールする
 
 直したあとは `aws/deploy.sh` をもう一度実行すると更新になり、開いている端末に「新しい版に更新」が出る。
-使うもの: CloudFront・S3（ファイルと暗号文）・Lambda（同期と税率）・DynamoDB（版の番号）。住所を知っている人は誰でもアプリを入れられるが、見られるのは空の家計簿だけ。同期できる組の数は 5 つまで（`aws/template.yaml` の `MaxRooms`）。
+使うもの: CloudFront・S3（ファイルと暗号文）・Lambda（同期と税率）・DynamoDB（版の番号）。住所を知っている人は誰でもアプリを入れられるが、見られるのは空の家計簿だけ。同期できる組の数は 5 つまで（`aws/template.yaml` の `MaxRooms`）。いっぱいのときに新しく共有すると、30 日以上使われていない組を片付ける（それぞれの端末の家計簿は残る）。
 やめるときは CloudFormation の `kakeibo` を消す。S3 と DynamoDB は残るので、要らなければ手で消す。
 
 手元で試す: `python3 build_app.py && python3 tests/app_server.py 8790`（この PC だけ。同期の置き場は止めると消える）

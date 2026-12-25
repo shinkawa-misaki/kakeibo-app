@@ -53,16 +53,29 @@ const openFolds = new Set();
 // インストールして使う版はデータを端末の中に置き、server.py で動かすときはサーバの data.json に置く
 const repository = onDevice ? deviceRepository() : httpRepository;
 const store = createStore(repository, { onStatus: showSaveStatus, onSaved: () => app.sync?.edited() });
-store.subscribe(() => setTimeout(() => {
-  // Tab で次のセルへ移った場合もフォーカスを保つ
-  const a = document.activeElement, p = a?.dataset?.path, sel = a?.select && a.selectionStart === 0 && a.selectionEnd === a.value.length;
+// 描き直しても、カーソルのある欄を保つ（Tab で次のセルへ移った場合など）
+function refresh(){
+  const a = document.activeElement, p = a?.dataset?.path ? `[data-path="${CSS.escape(a.dataset.path)}"]`
+    : a?.id ? "#" + CSS.escape(a.id) : a?.name && a.form?.id ? `#${CSS.escape(a.form.id)} [name="${CSS.escape(a.name)}"]` : "", sel = a?.select && a.selectionStart === 0 && a.selectionEnd === a.value.length;
   render();
-  if (p) { const n = document.querySelector(`[data-path="${CSS.escape(p)}"]`); if (n) { n.focus(); if (sel) n.select(); } }
-}));
-window.addEventListener("beforeunload", () => store.flush());
-document.addEventListener("visibilitychange", () => { if (document.hidden) store.flush(); }); // スマホはアプリを切り替えると、そのまま閉じられることがある
+  const n = p && document.querySelector(p); if (n && n !== document.activeElement) { n.focus(); if (sel) n.select?.(); }
+}
+store.subscribe(() => setTimeout(refresh));
+// 書きかけの欄があるか（書き換えたあと、まだ確定していない欄。カーソルがあるだけの欄は数えない）
+const typed = new Set();
+document.addEventListener("input", e => { if (e.target.matches("#view input:not([type=checkbox]),#view textarea")) typed.add(e.target); });
+function editing(){
+  for (const e of typed) if (!e.isConnected || e.value === e.defaultValue) typed.delete(e);
+  return typed.size > 0;
+}
+function whenIdle(f){
+  if (editing()) document.addEventListener("focusout", () => setTimeout(() => whenIdle(f)), { once: true });
+  else { f(); refresh(); }
+}
+window.addEventListener("beforeunload", () => store.flush({ closing: true }));
+document.addEventListener("visibilitychange", () => { if (document.hidden) store.flush({ closing: true }); }); // スマホはアプリを切り替えると、そのまま閉じられることがある
 
-Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(onDevice ? deductionRatesFile : deductionRatesApi), render, setStatus });
+Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(onDevice ? deductionRatesFile : deductionRatesApi), render, whenIdle, setStatus });
 
 /* 入力セル: data-path="a|b|c" で文書の中を書き換える */
 document.addEventListener("change", e => {
@@ -79,8 +92,9 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- インストールして使う版 ---------- */
-// 同期で届いた変更を画面に入れてよいか（入力の途中・ダイアログを開いている間は待つ）
-const canApply = () => !$("#dlg").open && !document.activeElement?.matches("input:not([type=checkbox]),textarea,select");
+// 同期で届いた変更を画面に入れてよいか（書きかけの欄がある間・選択肢やダイアログを開いている間は待つ）
+const choosing = () => { try { return !!document.querySelector("select:open"); } catch { return false; } }; // :open を知らないブラウザでは待たない
+const canApply = () => !$("#dlg").open && !editing() && !choosing();
 async function startDevice(){
   Object.assign(app, { device: repository, sync: createSync({ store, repository, openRoom, newCode, canApply,
     onStatus: (t, ok) => { if (t) showSaveStatus(ok === false ? "⚠️ " + t : t); } }) });

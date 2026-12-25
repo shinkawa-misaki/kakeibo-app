@@ -166,18 +166,18 @@ export function renderTax(){
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
   $("#ratesNow").onclick = async e => {
     e.target.disabled = true; e.target.textContent = "取得中…";
-    try { await app.rates.refresh(); S.syncResidentRates(now); app.setStatus(fetchedMessage()); }
+    try { await app.rates.refresh(); app.setStatus(fetchedMessage()); }
     catch (err) { app.setStatus("税率・控除の金額を取れませんでした: " + err.message); }
-    app.render();
+    app.whenIdle(() => S.syncResidentRates(now));
   };
   // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
   const place = async () => {
     const city = $("#rsCity").value;
     if (!S.applyMunicipality(ri, $("#rsPref").value, city, fy)) return;
     app.setStatus(`${city}の税率を入れました。今年の税率を確かめています…`);
-    try { await app.rates.ensureThisYear(); S.syncResidentRates(fy); app.setStatus(`${city}の税率を入れました。${fetchedMessage()}`); }
+    try { await app.rates.ensureThisYear(); app.setStatus(`${city}の税率を入れました。${fetchedMessage()}`); }
     catch (err) { app.setStatus(`${city}の税率を入れました（今年の税率は取れなかったので、組み込みの値で計算します: ${err.message}）`); }
-    app.render();
+    app.whenIdle(() => S.syncResidentRates(fy)); // 取っている間に、ほかの欄へ書き始めていることがある
   };
   $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
   $("#rsCity").onchange = place;

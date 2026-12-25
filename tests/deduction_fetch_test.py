@@ -160,7 +160,10 @@ class Update(unittest.TestCase):
         d.update(self.path, self.get, today=t + datetime.timedelta(days=5), this_year=True)
         self.assertEqual(self.calls, n)
         d.update(self.path, self.fail, today=datetime.datetime(2027, 1, 5), this_year=True)
-        d.update(self.path, self.get, today=datetime.datetime(2027, 1, 5), this_year=True)  # 失敗した日でも、選び直せば取りにいく
+        n = self.calls
+        d.update(self.path, self.get, today=datetime.datetime(2027, 1, 5, 0, 5), this_year=True)
+        self.assertEqual(self.calls, n)  # 試した直後は、選び直しても待たせない
+        d.update(self.path, self.get, today=datetime.datetime(2027, 1, 5, 0, 30), this_year=True)  # 失敗した日でも、少したてば取りにいく
         with open(self.path, encoding="utf-8") as f:
             self.assertEqual(json.load(f)["fetchedAt"][:4], "2027")
 

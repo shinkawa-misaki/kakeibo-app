@@ -5,6 +5,7 @@
 import os
 import sys
 import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from urllib.parse import parse_qs, urlsplit
 
@@ -27,7 +28,7 @@ class MemoryStore:
         with self.lock:
             if room in self.rooms or len(self.rooms) >= self.max_rooms:
                 return False
-            self.rooms[room] = {"auth": digest, "rev": 1, "key": key}
+            self.rooms[room] = {"auth": digest, "rev": 1, "key": key, "used": time.time()}
             return True
 
     def advance(self, room, rev, key):
@@ -35,11 +36,27 @@ class MemoryStore:
             m = self.rooms.get(room)
             if not m or m["rev"] != rev:
                 return False
-            m.update(rev=rev + 1, key=key)
+            m.update(rev=rev + 1, key=key, used=time.time())
             return True
 
-    def remove(self, room):
-        self.rooms.pop(room, None)
+    def touch(self, room):
+        with self.lock:
+            if room in self.rooms:
+                self.rooms[room]["used"] = time.time()
+
+    def expire(self, before):
+        old = [(k, m["rev"], m["key"]) for k, m in list(self.rooms.items()) if m["used"] < before]
+        gone = [key for room, rev, key in old if self.remove(room, rev)]
+        for key in gone:
+            self.delete(key)
+        return len(gone)
+
+    def remove(self, room, rev):
+        with self.lock:
+            if self.rooms.get(room, {}).get("rev") != rev:
+                return False
+            del self.rooms[room]
+            return True
 
     def put(self, key, body):
         self.blobs[key] = body

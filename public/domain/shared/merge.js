@@ -17,27 +17,30 @@ export function equal(a, b) {
 const KEYS = [x => isObj(x) ? x.id : undefined, x => isObj(x) ? x.from : undefined, x => typeof x === "string" ? x : undefined];
 const keyFor = lists => KEYS.find(key => lists.every(l => {
   const ks = l.map(key);
-  return ks.every(k => k !== undefined && k !== null && k !== "") && new Set(ks).size === ks.length;
+  return ks.every(k => k !== undefined && k !== null && k !== "") && (key !== KEYS[1] || new Set(ks).size === ks.length);
 }));
+// 並びを [鍵, 要素] にする。同じ鍵が 2 回目以降に出たら何番目かを付けて、別の行として扱う（ID が重なっても行を失わないように）
+function keyed(list, key) {
+  const seen = new Map();
+  return list.map(x => { const k = key(x), c = (seen.get(k) || 0) + 1; seen.set(k, c); return [c === 1 ? k : JSON.stringify([k, c]), x]; });
+}
 
 function mergeList(b, l, r, localWins) {
   const key = keyFor([b, l, r]);
   if (!key) return localWins ? l : r; // 行を見分けられない表（税額表など）は丸ごと
-  const index = list => new Map(list.map(x => [key(x), x]));
-  const B = index(b), L = index(l), R = index(r), out = [];
-  for (const x of r) {
-    const k = key(x);
-    if (L.has(k)) out.push(merge(B.get(k), L.get(k), x, localWins));
-    else if (!B.has(k) || !equal(B.get(k), x)) out.push(x); // 向こうで足した行・こちらが消したが向こうで直した行
+  const kl = keyed(l, key), kr = keyed(r, key), B = new Map(keyed(b, key)), L = new Map(kl), R = new Map(kr), rows = [];
+  for (const [k, x] of kr) {
+    if (L.has(k)) rows.push([k, merge(B.get(k), L.get(k), x, localWins)]);
+    else if (!B.has(k) || !equal(B.get(k), x)) rows.push([k, x]); // 向こうで足した行・こちらが消したが向こうで直した行
   }
-  l.forEach((x, i) => {
-    const k = key(x);
+  kl.forEach(([k, x], i) => {
     if (R.has(k) || (B.has(k) && equal(B.get(k), x))) return;
     // こちらで足した行は、こちらで 1 つ前にあった行のうしろに入れる
     let at = -1;
-    for (let j = i - 1; j >= 0 && at < 0; j--) at = out.findIndex(o => key(o) === key(l[j]));
-    out.splice(at < 0 ? (i === 0 ? 0 : out.length) : at + 1, 0, x);
+    for (let j = i - 1; j >= 0 && at < 0; j--) at = rows.findIndex(o => o[0] === kl[j][0]);
+    rows.splice(at < 0 ? (i === 0 ? 0 : rows.length) : at + 1, 0, [k, x]);
   });
+  const out = rows.map(o => o[1]);
   if (out.every(x => typeof x === "string" && /^\d{4}-\d\d$/.test(x))) out.sort();
   if (key === KEYS[1]) out.sort((x, y) => x.from - y.from);
   return out;

@@ -17,11 +17,10 @@ export const deviceRepository = () => createDeviceRepository({ loadBlank: async 
 // アプリのファイルを端末に入れる。新しい版が届いたら onUpdate(切り替える関数) を呼ぶ
 export async function installFiles(onUpdate) {
   if (!("serviceWorker" in navigator)) return;
-  const had = !!navigator.serviceWorker.controller;
   let asked = false;
-  navigator.serviceWorker.addEventListener("controllerchange", () => { if (had && asked) location.reload(); });
+  navigator.serviceWorker.addEventListener("controllerchange", () => { if (asked) location.reload(); });
   const reg = await navigator.serviceWorker.register("sw.js", { updateViaCache: "none" });
-  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) onUpdate(() => { asked = true; reg.waiting.postMessage("update"); }); };
+  const offer = () => { if (reg.waiting && navigator.serviceWorker.controller) onUpdate(() => { asked = true; if (reg.waiting) reg.waiting.postMessage("update"); else location.reload(); }); };
   const watch = w => w?.addEventListener("statechange", offer);
   offer(); watch(reg.installing);
   reg.addEventListener("updatefound", () => watch(reg.installing));
@@ -30,7 +29,8 @@ export async function installFiles(onUpdate) {
 
 // 同じ端末で 2 つの画面を開くと、互いの入力を消し合うので、使えるのは 1 つだけにする
 export const claimWindow = () => !navigator.locks ? Promise.resolve(true) : new Promise(res => {
-  navigator.locks.request("kakeibo-window", { signal: AbortSignal.timeout(2000) }, () => { res(true); return new Promise(() => {}); }).catch(() => res(false));
+  const c = new AbortController(), timer = setTimeout(() => c.abort(), 2000); // AbortSignal.timeout は iOS 15 に無い
+  navigator.locks.request("kakeibo-window", { signal: c.signal }, () => { clearTimeout(timer); res(true); return new Promise(() => {}); }).catch(() => res(false));
 });
 
 const message = html => { $("#tabs").hidden = true; $("#status").textContent = ""; $("#view").innerHTML = `<div class="card guide">${html}</div>`; };

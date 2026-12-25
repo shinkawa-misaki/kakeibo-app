@@ -4,7 +4,9 @@ import os
 import re
 import sys
 import tempfile
+import time
 import unittest
+from unittest import mock
 
 ROOT = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..")
 sys.path[:0] = [ROOT, os.path.join(ROOT, "aws"), os.path.join(ROOT, "tests")]
@@ -52,6 +54,37 @@ class Rooms(unittest.TestCase):
         self.assertEqual(self.call("GET", room="1" * 32)[0], 404)
         self.assertEqual(self.call("PUT", 5, b"x", room="1" * 32)[0], 404)  # 終わった同期を勝手に作り直さない
         self.assertEqual(self.call("PUT", 0, b"x", room="3" * 32)[0], 200)
+
+    def test_unused_rooms_give_way_only_when_full(self):
+        rooms = [c * 32 for c in "123"]
+        self.call("PUT", 0, b"x", room=rooms[0]); self.call("PUT", 0, b"y", room=rooms[1])  # noqa: E702
+        later = time.time() + 40 * sync_api.DAY
+        with mock.patch("time.time", lambda: later):
+            self.assertEqual(self.call("GET", 1, room=rooms[1])[0], 204)  # 使っている組は、直していなくても残る
+            self.assertEqual(self.call("GET", 0, room=rooms[0])[0], 200)
+        with mock.patch("time.time", lambda: later + 10 * sync_api.DAY):
+            self.assertEqual(self.call("PUT", 0, b"z", room=rooms[2])[0], 507)  # どちらも最近使われている
+        with mock.patch("time.time", lambda: later + 20 * sync_api.DAY):
+            self.call("GET", 1, room=rooms[1])
+        with mock.patch("time.time", lambda: later + 35 * sync_api.DAY):
+            self.assertEqual(self.call("PUT", 0, b"z", room=rooms[2])[0], 200)
+            self.assertEqual([self.call("GET", room=r)[0] for r in rooms], [404, 200, 200])
+
+    def test_delete_racing_a_write_leaves_nothing(self):
+        self.call("PUT", 0, b"one")
+        real, raced = self.store.remove, []
+
+        def remove(room, rev):  # 版を読んだあと、消す直前に、もう一方の端末が書く
+            if not raced:
+                raced.append(1)
+                self.assertEqual(self.call("PUT", 1, b"two")[0], 200)
+            return real(room, rev)
+        self.store.remove = remove
+        self.assertEqual(self.call("DELETE")[0], 204)
+        self.assertEqual((self.call("GET")[0], self.blobs()), (404, []))
+
+    def blobs(self):
+        return list(self.store.blobs)
 
     def test_bad_requests(self):
         self.assertEqual([self.call("PUT", 0, b"x", room=r)[0] for r in ("", "count", "../x", "A" * 32)], [400] * 4)

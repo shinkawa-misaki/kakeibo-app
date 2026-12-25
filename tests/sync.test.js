@@ -23,9 +23,42 @@ import("../public/domain/shared/merge.js").then(async ({ merge }) => {
   eq("住民税の設定は適用年度ごと", merge([{ from: 2024, r: 6 }], [{ from: 2024, r: 7 }], [{ from: 2024, r: 6 }, { from: 2026, r: 8 }], true), [{ from: 2024, r: 7 }, { from: 2026, r: 8 }]);
   eq("同じ年度が 2 行あって見分けられない表は丸ごと", merge([[1]], [[2]], [[3]], false), [[3]]);
 
+  eq("ID が重なっていても、両方で足した行は残る", ids(merge([row("a"), row("d"), row("d")], [row("a"), row("d"), row("d"), row("L")], [row("a"), row("d"), row("d"), row("R")], true)).split("").sort().join(""), "LRadd");
+  const { newId } = await import("../public/application/ids.js");
+  eq("まとめて作っても ID は重ならない", new Set(Array.from({ length: 20000 }, () => newId("tx"))).size, 20000);
+
   const led = (o = {}) => ({ labels: [], transactions: [], overview: { year: 2026, incomes: [], expenses: [] }, budget: { items: [] }, fixed: { months: [], items: [], refunds: {}, halfAdjust: {} }, salary: { settings: {}, rows: [] }, tax: { years: {}, resident: [] }, ref: {}, ...o });
   const y = n => led({ overview: { year: n, incomes: [], expenses: [] } });
   eq("見ている年は同期しない", [sameLedger(y(2025), y(2026)), mergeLedgers(y(2024), y(2025), y(2026), false).overview.year], [true, 2025]);
+  { const pay = (id, ym, gross, kind = "給与") => ({ id, ym, kind, gross }), sal = (...rows) => led({ salary: { settings: {}, rows } }), old = pay("o", "2026-12", 1);
+    const m = mergeLedgers(sal(old), sal(old, pay("p", "2027-01", 2), pay("q", "2027-02", 3), pay("s", "2027-06", 4, "賞与")), sal(old, pay("r", "2027-01", 5), pay("t", "2027-06", 6, "賞与")), true).salary.rows;
+    eq("2 台で足した同じ月の給与は 1 行・賞与は両方残る", m.map(r => [r.id, r.gross]).sort(), [["o", 1], ["q", 3], ["r", 2], ["s", 4], ["t", 6]]); }
+
+  /* 保存（store） */
+  { const { createStore } = await import("../public/application/store.js"), log = [], hold = [];
+    const st = createStore({ load: async () => ({ v: 0 }), save: (d, o) => { log.push([d.v, o.edited]); return new Promise(r => hold.push(r)); } });
+    const tick = () => new Promise(r => setTimeout(r));
+    await st.load(); st.doc.v = 1; st.commit(); st.flush(); await tick(); st.doc.v = 2; st.commit(true, { auto: true }); st.flush({ closing: true });
+    eq("閉じるときは、前の保存を待たずに送る", log, [[1, true], [2, false]]);
+    hold.splice(0).forEach(r => r()); await tick(); hold.splice(0).forEach(r => r()); await tick();
+    eq("重なったら、最後は新しい内容で終わる", [log.at(-1), st.dirty], [[2, false], false]); }
+
+  /* 同期の流れ: 3 台で、まとめて送り直した端末の時刻が古くならない・始めるのに失敗した置き場を残さない */
+  { const { createSync } = await import("../public/application/sync.js");
+    let server = null, removed = 0;
+    const place = { pull: async rev => server && server.rev > rev ? structuredClone(server) : null, push: async (rev, value) => { if ((server?.rev || 0) !== rev) return null; server = { rev: rev + 1, value: structuredClone(value) }; return rev + 1; }, remove: async () => { removed++; } };
+    const device = () => { const d = { doc: led({ ref: { x: 0, y: 0 } }), info: {} };
+      d.repo = { info: async () => d.info, saveSynced: async (_, s, at = 0) => { d.info.editedAt = Math.max(d.info.editedAt || 0, at); }, replace: async (doc, s, at) => { d.info.editedAt = at; }, confirmYear: async () => {}, clearSync: async () => {} };
+      d.sync = createSync({ store: { get doc() { return d.doc; }, dirty: false, flush: async () => {}, replace: n => { d.doc = n; } }, repository: d.repo, openRoom: async () => d.room || place, newCode: () => "c" });
+      d.edit = (k, v, t) => { d.doc.ref[k] = v; d.info.editedAt = t; }; return d; };
+    const [a, b, c] = [device(), device(), device()];
+    await a.sync.start(); await b.sync.join("c"); await c.sync.join("c");
+    b.edit("y", 1, 10); c.edit("x", 50, 11); a.edit("x", 60, 12);
+    await a.sync.now(); await b.sync.now(); await c.sync.now(); await a.sync.now();
+    eq("3 台でも、後から直した値が残る", [a, c].map(d => [d.doc.ref.x, d.doc.ref.y]), [[60, 1], [60, 1]]);
+    const f = device(); f.room = { ...place, push: async () => { throw new Error("返事なし"); } };
+    eq("始めるのに失敗したら、置き場を消す", [await f.sync.start().catch(e => e.message), removed, f.sync.active], ["返事なし", 1, false]);
+    for (const d of [a, b, c]) await d.sync.stop(false); }
   eq("家計簿の形か", [isLedger(led()), isLedger({}), isLedger(null), isLedger([]), isLedger({ ...led(), transactions: {} })], [true, false, false, false, false]);
 
   // でたらめな操作をしても、2 台が同じ内容に落ち着き、片方だけが足した行は失われない

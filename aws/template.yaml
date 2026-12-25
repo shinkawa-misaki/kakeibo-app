@@ -57,7 +57,7 @@ Resources:
           PolicyDocument:
             Version: "2012-10-17"
             Statement:
-              - {Effect: Allow, Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], Resource: !GetAtt Table.Arn}
+              - {Effect: Allow, Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem", "dynamodb:Scan"], Resource: !GetAtt Table.Arn}
               - {Effect: Allow, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: !Sub "${Bucket.Arn}/sync/*"}
               # 無いファイルを「権限が無い」ではなく「無い」と返してもらうために要る
               - {Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Bucket.Arn}

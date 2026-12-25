@@ -18,6 +18,7 @@ import json
 import os
 import re
 import sys
+import time
 import unicodedata
 import urllib.request
 
@@ -31,6 +32,8 @@ VERSION = 2  # 取る項目を増やしたら上げる（前の版で取った�
 FILE = "deduction_rates.json"
 REFETCH_DAYS = 365  # 前に取ってからこれだけたったら取り直す
 RETRY_DAYS = 1      # 取れなかったときは翌日にもう一度
+RETRY_CHOICE_MINUTES = 10  # 自治体を選んだときも、試してからこれだけは取り直さない（選ぶたびに待たせない）
+FETCH_SECONDS = 60  # 全ページでこれだけかかったら、残りはあきらめる（答えないサイトを待ち続けない）
 RETRY_PART_DAYS = 7  # 一部の項目だけ読めなかったときは 1 週間後にもう一度
 
 
@@ -338,9 +341,11 @@ def download(no, timeout=20):
 
 def fetch(get=download, fetched_year=None):
     """全ページを取って読む。取れなかったページはその項目だけ errors に入る"""
-    pages, errors = {}, []
+    pages, errors, start = {}, [], time.monotonic()
     for no in SOURCES:
         try:
+            if time.monotonic() - start > FETCH_SECONDS:
+                raise TimeoutError("時間がかかりすぎるので、今回はやめました")
             pages[no] = get(no)
         except Exception as e:  # noqa: BLE001  通信の失敗はどれも「取れなかった」として残す
             errors.append(f"No.{no} を取れなかった: {e}")
@@ -355,11 +360,14 @@ def now():
 
 def due(saved, today=None, this_year=False):
     """取り直す時期か。前に取れた日から 1 年、失敗した日から 1 日（一部だけの失敗なら 1 週間）。
-    this_year（自治体を選んだとき）は、今年まだ取れていないか、読めなかった項目があれば、すぐ取り直す"""
+    this_year（自治体を選んだとき）は、今年まだ取れていないか、読めなかった項目があれば取り直す（試した直後は除く）"""
     today = today or now()
     if not saved or saved.get("version") != VERSION:
         return True
     if this_year:
+        tried = saved.get("triedAt")
+        if tried and datetime.timedelta(0) <= today - datetime.datetime.fromisoformat(tried) < datetime.timedelta(minutes=RETRY_CHOICE_MINUTES):
+            return False
         return (saved.get("fetchedAt") or "")[:4] != str(today.year) or bool(saved.get("errors"))
     def age(k):
         v = saved.get(k)

@@ -11,9 +11,12 @@ import hashlib
 import hmac
 import os
 import re
+import time
 import uuid
 
 MAX_BYTES = 4_000_000  # Lambda が一度に受け取れる大きさ（6MB、base64 で 3 割増える）に収める
+DAY = 86400
+UNUSED = 30 * DAY  # 数が上限のとき、これだけ使われていない置き場は片付けて、新しい組に譲る
 
 
 def handle(method, room, auth, rev, body, store):
@@ -30,7 +33,7 @@ def handle(method, room, auth, rev, body, store):
             return 409, 0, b""
         key = f"{room}/{uuid.uuid4().hex}"
         store.put(key, body)
-        if store.create(room, digest, key):
+        if store.create(room, digest, key) or (store.expire(time.time() - UNUSED) and store.create(room, digest, key)):
             return 200, 1, b""
         store.delete(key)
         return 507, 0, b""
@@ -42,6 +45,8 @@ def handle(method, room, auth, rev, body, store):
         if not hmac.compare_digest(meta["auth"], digest):
             return 403, 0, b""
         if method == "GET":
+            if time.time() - meta["used"] > DAY:
+                store.touch(room)  # 使っている印。書き込みを増やさないよう 1 日 1 回だけ
             if meta["rev"] == rev:
                 return 204, rev, b""
             data = store.get(meta["key"])
@@ -59,7 +64,8 @@ def handle(method, room, auth, rev, body, store):
             store.delete(meta["key"])
             return 200, rev + 1, b""
         if method == "DELETE":
-            store.remove(room)
+            if not store.remove(room, meta["rev"]):
+                continue  # 消す直前に別の端末が書いた。新しい暗号文も消せるよう、読み直してから消す
             store.delete(meta["key"])
             return 204, 0, b""
         return 405, 0, b""
@@ -79,7 +85,7 @@ class AwsStore:
 
     def meta(self, room):
         i = self.db.get_item(TableName=self.table, Key=self._key(room), ConsistentRead=True).get("Item")
-        return i and {"auth": i["auth"]["S"], "rev": int(i["rev"]["N"]), "key": i["key"]["S"]}
+        return i and {"auth": i["auth"]["S"], "rev": int(i["rev"]["N"]), "key": i["key"]["S"], "used": int(i.get("used", {}).get("N", 0))}
 
     def create(self, room, digest, key):
         """置き場を作る。数が上限なら False（住所を知った他人に、際限なく作られて費用がかからないように）"""
@@ -89,7 +95,7 @@ class AwsStore:
                             "ConditionExpression": "attribute_not_exists(n) OR n < :max",
                             "ExpressionAttributeValues": {":one": {"N": "1"}, ":max": {"N": str(self.max_rooms)}}}},
                 {"Put": {"TableName": self.table, "ConditionExpression": "attribute_not_exists(id)",
-                         "Item": {**self._key(room), "auth": {"S": digest}, "rev": {"N": "1"}, "key": {"S": key}}}}])
+                         "Item": {**self._key(room), "auth": {"S": digest}, "rev": {"N": "1"}, "key": {"S": key}, "used": {"N": str(int(time.time()))}}}}])
             return True
         except self.db.exceptions.TransactionCanceledException as e:
             if any(r.get("Code") == "ConditionalCheckFailed" for r in e.response.get("CancellationReasons", [])):
@@ -98,22 +104,43 @@ class AwsStore:
 
     def advance(self, room, rev, key):
         try:
-            self.db.update_item(TableName=self.table, Key=self._key(room), UpdateExpression="SET rev = :new, #k = :key",
+            self.db.update_item(TableName=self.table, Key=self._key(room), UpdateExpression="SET rev = :new, #k = :key, used = :now",
                                 ConditionExpression="rev = :old", ExpressionAttributeNames={"#k": "key"},
-                                ExpressionAttributeValues={":new": {"N": str(rev + 1)}, ":old": {"N": str(rev)}, ":key": {"S": key}})
+                                ExpressionAttributeValues={":new": {"N": str(rev + 1)}, ":old": {"N": str(rev)}, ":key": {"S": key},
+                                                           ":now": {"N": str(int(time.time()))}})
             return True
         except self.db.exceptions.ConditionalCheckFailedException:
             return False
 
-    def remove(self, room):
+    def touch(self, room):
+        try:
+            self.db.update_item(TableName=self.table, Key=self._key(room), UpdateExpression="SET used = :now", ConditionExpression="attribute_exists(id)",
+                                ExpressionAttributeValues={":now": {"N": str(int(time.time()))}})
+        except self.db.exceptions.ConditionalCheckFailedException:
+            pass  # ちょうど消された
+
+    def expire(self, before):
+        """before より前から使われていない置き場を消す。消した数を返す"""
+        n = 0
+        for i in self.db.scan(TableName=self.table, ConsistentRead=True).get("Items", []):  # 置き場は多くても MaxRooms 個
+            if "auth" in i and int(i.get("used", {}).get("N", 0)) < before and self.remove(i["id"]["S"], int(i["rev"]["N"])):
+                self.delete(i["key"]["S"])
+                n += 1
+        return n
+
+    def remove(self, room, rev):
+        """版が rev のままなら置き場を消す。進んでいたか、もう無ければ False"""
         try:
             self.db.transact_write_items(TransactItems=[
-                {"Delete": {"TableName": self.table, "Key": self._key(room), "ConditionExpression": "attribute_exists(id)"}},
+                {"Delete": {"TableName": self.table, "Key": self._key(room), "ConditionExpression": "rev = :rev",
+                            "ExpressionAttributeValues": {":rev": {"N": str(rev)}}}},
                 {"Update": {"TableName": self.table, "Key": self._key("count"), "UpdateExpression": "ADD n :less",
                             "ExpressionAttributeValues": {":less": {"N": "-1"}}}}])
+            return True
         except self.db.exceptions.TransactionCanceledException as e:
-            if not any(r.get("Code") == "ConditionalCheckFailed" for r in e.response.get("CancellationReasons", [])):
-                raise  # すでに消えていたときだけ、そのままでよい
+            if any(r.get("Code") == "ConditionalCheckFailed" for r in e.response.get("CancellationReasons", [])):
+                return False
+            raise
 
     def put(self, key, body):
         self.s3.put_object(Bucket=self.bucket, Key=self.prefix + key, Body=body)

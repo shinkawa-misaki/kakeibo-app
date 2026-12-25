@@ -24,10 +24,10 @@ export function createSync({ store, repository, openRoom, newCode, canApply = ()
         const merged = mergeLedgers(mine.base, store.doc, structuredClone(doc), editedAt >= at);
         if (!sameLedger(merged, store.doc)) store.replace(merged);
         Object.assign(mine, { rev: got.rev, base: doc });
-        await repository.saveSynced(store.doc, mine);
+        await repository.saveSynced(store.doc, mine, at); // 送り直すときに、届いた変更より古い時刻を付けないように at も残す
         if (!alive()) return;
       }
-      if (sameLedger(store.doc, mine.base)) return report(true, "同期済み");
+      if (sameLedger(store.doc, mine.base)) { if (!got) await repository.confirmYear(store.doc); return alive() && report(true, "同期済み"); }
       const snap = structuredClone(store.doc);
       const rev = await room.push(mine.rev, await pack(snap));
       if (!alive()) return;
@@ -60,19 +60,21 @@ export function createSync({ store, repository, openRoom, newCode, canApply = ()
     async start() {
       await store.flush();
       const code = newCode(), opened = await openRoom(code), snap = structuredClone(store.doc);
-      const rev = await opened.push(0, await pack(snap));
-      const next = { code, rev, base: snap };
-      await repository.saveSynced(store.doc, next);
+      let next;
+      try {
+        next = { code, rev: await opened.push(0, await pack(snap)), base: snap };
+        await repository.saveSynced(store.doc, next);
+      } catch (e) { await opened.remove().catch(() => {}); throw e; } // 返事だけ届かなかった置き場を、サーバに残さない
       await begin(next, opened); later(AFTER_EDIT);
       return code;
     },
     // 読み取ったコードの家計簿につなぐ。この端末の家計簿は、つないだ先の内容に入れ替わる（前の内容はバックアップに残る）
     async join(code) {
-      const opened = await openRoom(code), got = await opened.pull(0), { doc } = unpack(got.value);
+      const opened = await openRoom(code), got = await opened.pull(0), { at, doc } = unpack(got.value);
       await store.flush();
       const next = { code, rev: got.rev, base: doc };
       const local = {...structuredClone(doc), overview: {...structuredClone(doc.overview), year: store.doc.overview.year}};
-      await repository.replace(local, next);
+      await repository.replace(local, next, at);
       store.replace(local);
       await begin(next, opened);
     },

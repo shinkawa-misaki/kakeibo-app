@@ -6,6 +6,7 @@ export const app = {
   device: null,    // infrastructure/deviceRepository.js（インストールして使う版だけ）
   sync: null,      // application/sync.js（同上）
   render: () => {},
+  whenIdle: f => f(), // 入力の途中なら、終わるのを待ってから f を動かして描き直す
   setStatus: () => {},
 };
 
