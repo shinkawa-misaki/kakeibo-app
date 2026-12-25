@@ -15,7 +15,7 @@ import { parsePastedText } from "../infrastructure/pasteText.js";
 
 export function createServices(store) {
   const D = () => store.doc;
-  const commit = opt => store.commit(true, opt), AUTO = { auto: true };
+  const commit = () => store.commit();
 
   // 自治体の税率を手で直したら、年 1 回の自動更新の対象から外す
   const markManualRate = path => { const k = path.split("|"); if (k[0] === "tax" && k[1] === "resident") D().tax.resident[k[2]].auto = false; };
@@ -26,7 +26,7 @@ export function createServices(store) {
     edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
 
     /* ---------- 収支概要 ---------- */
-    setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
+    setOverviewYear(y) { D().overview.year = y; commit(); },
     addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
     addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
@@ -69,7 +69,7 @@ export function createServices(store) {
     setBudgetPattern(p) { D().budget.pattern = p; commit(); },
     fillAverageBudget() { if (fillAverageBudget(D(), () => newId("bg"))) commit(); },
     // 新しく作った空の家計簿なら、最初の 1 回だけ全国平均の予算を入れる
-    initBudget() { const B = D().budget; if (dropCopiedAverages(B)) commit(AUTO); if (!B.useAverage) return; delete B.useAverage; if (!fillAverageBudget(D(), () => newId("bg"))) return; commit(AUTO); },
+    initBudget() { const B = D().budget; if (dropCopiedAverages(B)) commit(); if (!B.useAverage) return; delete B.useAverage; if (!fillAverageBudget(D(), () => newId("bg"))) return; commit(); },
     setBudgetHousehold(h) { changeHousehold(D().budget, h); commit(); },
     resetBudgetDerived() { resetDerived(D().budget); commit(); },
     addBudgetItem() { D().budget.items.push(newBudgetItem(newId("bg"))); commit(); },
@@ -103,6 +103,6 @@ export function createServices(store) {
       Object.assign(rs, v, { auto: true }); commit(); return true;
     },
     // 取り直した税率を、fiscal 年度の自治体の設定に反映する。変わったら true
-    syncResidentRates(fiscal) { const c = syncResidentSetting(D().tax.resident, fiscal, municipalityPreset); if (c) commit(AUTO); return c; },
+    syncResidentRates(fiscal) { const c = syncResidentSetting(D().tax.resident, fiscal, municipalityPreset); if (c) commit(); return c; },
   };
 }

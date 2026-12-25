@@ -6,11 +6,6 @@ import { createServices } from "../application/services.js";
 import { httpRepository } from "../infrastructure/httpRepository.js";
 import { deductionRatesApi } from "../infrastructure/deductionRatesApi.js";
 import { createDeductionRates } from "../application/deductionRates.js";
-import { deductionRatesFile } from "../infrastructure/deductionRatesFile.js";
-import { openRoom, newCode, syncSupported } from "../infrastructure/syncRoom.js";
-import { createSync } from "../application/sync.js";
-import { onDevice, installed, deviceRepository, installFiles, claimWindow, showAlreadyOpen, showInstallGuide } from "./device.js";
-import { openData } from "./dialogs/dataDialog.js";
 import { currentPeriod } from "../domain/ledger/cashflow.js";
 import { renderOverview } from "./views/overview.js";
 import { renderTx } from "./views/transactions.js";
@@ -50,9 +45,7 @@ function render(){
 const openFolds = new Set();
 
 /* ---------- 保存と再描画 ---------- */
-// インストールして使う版はデータを端末の中に置き、server.py で動かすときはサーバの data.json に置く
-const repository = onDevice ? deviceRepository() : httpRepository;
-const store = createStore(repository, { onStatus: showSaveStatus, onSaved: () => app.sync?.edited() });
+const store = createStore(httpRepository, { onStatus: showSaveStatus });
 // 描き直しても、カーソルのある欄を保つ（Tab で次のセルへ移った場合など）
 function refresh(){
   const a = document.activeElement, p = a?.dataset?.path ? `[data-path="${CSS.escape(a.dataset.path)}"]`
@@ -72,10 +65,9 @@ function whenIdle(f){
   if (editing()) document.addEventListener("focusout", () => setTimeout(() => whenIdle(f)), { once: true });
   else { f(); refresh(); }
 }
-window.addEventListener("beforeunload", () => store.flush({ closing: true }));
-document.addEventListener("visibilitychange", () => { if (document.hidden) store.flush({ closing: true }); }); // スマホはアプリを切り替えると、そのまま閉じられることがある
+window.addEventListener("beforeunload", () => store.flush());
 
-Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(onDevice ? deductionRatesFile : deductionRatesApi), render, whenIdle, setStatus });
+Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(deductionRatesApi), render, whenIdle, setStatus });
 
 /* 入力セル: data-path="a|b|c" で文書の中を書き換える */
 document.addEventListener("change", e => {
@@ -91,38 +83,14 @@ document.addEventListener("keydown", e => {
   if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.matches("input.c")) { e.target.blur(); }
 });
 
-/* ---------- インストールして使う版 ---------- */
-// 同期で届いた変更を画面に入れてよいか（書きかけの欄がある間・選択肢やダイアログを開いている間は待つ）
-const choosing = () => { try { return !!document.querySelector("select:open"); } catch { return false; } }; // :open を知らないブラウザでは待たない
-const canApply = () => !$("#dlg").open && !editing() && !choosing();
-async function startDevice(){
-  Object.assign(app, { device: repository, sync: createSync({ store, repository, openRoom, newCode, canApply,
-    onStatus: (t, ok) => { if (t) showSaveStatus(ok === false ? "⚠️ " + t : t); } }) });
-  $("#dataBtn").hidden = false; $("#dataBtn").onclick = openData;
-  navigator.storage?.persist?.().catch(() => {}); // 空き容量が足りないときに、ブラウザがデータを消さないように頼む
-  if (syncSupported()) {
-    app.sync.resume().catch(e => setStatus("同期できません: " + e.message));
-    setInterval(() => { if (!document.hidden) app.sync.now(); }, 30000);
-    document.addEventListener("visibilitychange", () => { if (!document.hidden) app.sync.now(); });
-    window.addEventListener("online", () => app.sync.now());
-  }
-}
-const offerUpdate = go => { const b = $("#updateBtn"); b.hidden = false; b.onclick = async () => { await store.flush(); go(); }; };
-
 /* ---------- 起動 ---------- */
 (async () => {
   try {
-    if (onDevice) {
-      installFiles(offerUpdate).catch(() => {}); // 入れられなくても、通信できる間は動く
-      if (!installed()) return showInstallGuide();
-      if (!await claimWindow()) return showAlreadyOpen();
-    }
     await Promise.all([store.load(), app.rates.load()]);
     store.doc.overview.year = currentPeriod(new Date()).y; // 開いたときは、前に見ていた年ではなく今の期間を見せる
     app.services.initBudget();
     const year = new Date().getFullYear();
     if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
     render();
-    if (onDevice) await startDevice();
   } catch (e) { setStatus("読み込みに失敗しました: " + e.message); }
 })();
