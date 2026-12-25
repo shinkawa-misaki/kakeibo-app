@@ -252,6 +252,14 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   eq("税金タブ: 次の年では翌々年度に使う設定（前の年度からの引き続き）を見せる", [r3.summary.includes(`${Y + 2}年度`), r3.rows, r3.add], [true, 1, true]);
   await js(`document.querySelector("#tyNow").click(); return 1;`);
 }
+// 自治体を選ぶと、その自治体の税率と均等割が入る（表示中の年度の行）
+{ const pick = (id, v) => js(`const e = document.querySelector("#${id}"); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+  await pick("rsPref", "大阪府"); await waitSaved();
+  await pick("rsCity", "大阪市"); await waitSaved();
+  const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
+  eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
+  eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
+}
 
 /* ---------- 7b. 表の枠と見出し ---------- */
 // 明細・予算・固定費・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
