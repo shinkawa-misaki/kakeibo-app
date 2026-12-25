@@ -87,10 +87,11 @@ export function createServices(store) {
     /* ---------- 税金 ---------- */
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; commit(); },
-    // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）
+    // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
+    // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
     applyMunicipality(i, pref, city, fiscal) {
-      const rs = D().tax.resident[i], v = municipalityPreset(pref, city, fiscal);
-      if (!v) { rs.pref = pref || ""; rs.city = (city || "").trim(); commit(); return false; }
+      const rs = D().tax.resident[i], name = (city || "").trim(), v = name && municipalityPreset(pref, name, fiscal);
+      if (!v) { rs.pref = pref || ""; rs.city = name; commit(); return false; }
       Object.assign(rs, v); commit(); return true;
     },
     removeResidentSetting(i) { D().tax.resident.splice(i, 1); commit(); },
