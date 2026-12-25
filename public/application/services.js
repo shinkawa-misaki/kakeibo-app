@@ -2,7 +2,7 @@
 import { setPath } from "./editing.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
-import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction, halve } from "../domain/ledger/transaction.js";
+import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { parseLabelList, newBudgetItem } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
 import { confirmAsActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
@@ -56,7 +56,6 @@ export function createServices(store) {
     },
     // ラベルを付け、同じ内容でラベルの無い明細にも反映する。反映した件数を返す
     setTransactionLabel(i, label) { const n = applyLabel(D().transactions, D().transactions[i], label); commit(); return n; },
-    halveTransaction(i) { halve(D().transactions[i]); commit(); },
     removeTransaction(i) { D().transactions.splice(i, 1); commit(); },
     setLabels(labels) { D().labels = labels; commit(); },
 

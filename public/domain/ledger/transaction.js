@@ -140,9 +140,3 @@ export const transactionMonths = transactions => [...new Set(transactions.map(t 
 export function newTransaction(id, { date, amount = 0, deposit = 0, description = "", balance = null, label = "", memo = "" }) {
   return { id, date, amount, deposit, description, balance, memo, label };
 }
-
-// 割り勘: 出金を半分にしてメモに「折半」と残す
-export function halve(t) {
-  t.amount = (Number(t.amount) || 0) / 2;
-  t.memo = (t.memo ? t.memo + " " : "") + "折半";
-}
