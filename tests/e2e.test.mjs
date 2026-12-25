@@ -96,7 +96,11 @@ await waitSaved();
   eq("予算: 空の家計簿に全国平均の 10 費目が入る", [b0.items.length, b0.items[0].normal, "useAverage" in b0, await js(`return document.querySelector(".hbar .r").textContent.includes("平均 77,394")`)], [10, 77394, false, true]);
   await typeInto('[data-path="budget|items|1|normal"]', "60000"); await bset("#bHouse", "single"); await waitSaved();
   const b1 = await get();
-  eq("予算: 世帯を変えると平均のままの予算だけ変わり、直した予算は残る", [b1.items[0].normal, b1.items[1].normal, b1.items[1].saving], [49321, 60000, 21667]); }
+  eq("予算: 世帯を変えると平均のままの予算だけ変わり、直した予算は残る", [b1.items[0].normal, b1.items[1].normal, b1.items[1].saving ?? null], [49321, 60000, null]);
+  const sv = '[data-path="budget|items|0|saving"]', auto = () => js(`return [document.querySelector('${sv}').value, document.querySelector('${sv}').placeholder, !!document.querySelector("#bDerive")]`);
+  eq("予算: 節約は通常から自動で計算される", await auto(), ["", "41,900", false]);
+  await typeInto(sv, "40000"); await sleep(150); eq("予算: 手で入れた節約はその額になる", await auto(), ["40,000", "41,900", true]);
+  await typeInto(sv, ""); await sleep(150); eq("予算: 消すと自動に戻る", await auto(), ["", "41,900", false]); }
 await bset("#bYear", Y); await bset("#bMonth", 5);
 eq("予算: 年と月を選べる", (await bv()).slice(0, 2), [Y, 5]);
 await tab(1);

@@ -1,11 +1,11 @@
 // 予算タブ: 3 パターンの予算と、明細ラベルに紐づけた月の実績
 import { app, viewState } from "../app.js";
 import { $, yen, esc, today, mLabel } from "../format.js";
-import { cell } from "../cells.js";
+import { cell, acell } from "../cells.js";
 import { ymOf as ym, addMonths } from "../../domain/shared/calendar.js";
 import { transactionMonths } from "../../domain/ledger/transaction.js";
-import { averageOf, HOUSEHOLDS, AVERAGE_YEAR, AVERAGE_URL } from "../../domain/ledger/nationalAverage.js";
-import { budgetReport, PATTERNS as PAT } from "../../domain/ledger/budget.js";
+import { averageOf, RATES, HOUSEHOLDS, AVERAGE_YEAR, AVERAGE_URL } from "../../domain/ledger/nationalAverage.js";
+import { budgetReport, derivedPlan, PATTERNS as PAT } from "../../domain/ledger/budget.js";
 
 export function renderBudget(){
   const D = app.store.doc, S = app.services, V = viewState;
@@ -16,6 +16,7 @@ export function renderBudget(){
   const [y, m] = V.bMonth.split("-").map(Number), thisYear = Number(today().slice(0, 4));
   const years = [...new Set([...months.map(k => Number(k.slice(0, 4))), y - 1, y, y + 1, thisYear])].sort((a, b) => a - b);
   const {rows, unmapped, sumP, planT, actT} = budgetReport(B, D.transactions, V.bMonth);
+  const manual = B.items.some(it => it.saving != null || it.super != null), pct = r => Math.round(r * 100) + "%";
   const avgs = B.items.map(it => averageOf(B, it)).filter(v => v !== null);
   $("#view").innerHTML = `
   <div class="kpis">
@@ -41,17 +42,22 @@ export function renderBudget(){
     ${unmapped.length ? `<p class="hint">予算項目に紐づいていないラベル: ${unmapped.map(([l, v]) => `${esc(l)} ${yen(v)}`).join("、")}</p>` : ""}
   </div>
   <div class="card">
-    <h2>予算項目 <span class="sp"></span><button class="b" id="addB">＋ 項目</button></h2>
+    <h2>予算項目 <span class="sp"></span>${manual ? `<button class="b" id="bDerive" title="手で入れた節約・超節約の額を消して、通常から計算します">節約・超節約を通常から計算</button>` : ""}<button class="b" id="addB">＋ 項目</button></h2>
     <div class="scroll"><table id="bt" class="frames boxed">
       <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th class="t">明細ラベル（、区切り）</th><th></th></tr></thead>
       <tbody>${B.items.map((it, i) => `<tr>
         <td class="t">${cell(`budget|items|${i}|name`, it.name, "w")}</td>
-        <td>${cell(`budget|items|${i}|normal`, it.normal)}</td><td>${cell(`budget|items|${i}|saving`, it.saving)}</td><td>${cell(`budget|items|${i}|super`, it.super)}</td>
+        <td>${cell(`budget|items|${i}|normal`, it.normal)}</td><td>${acell(`budget|items|${i}|saving`, it.saving, derivedPlan(it, "saving"))}</td><td>${acell(`budget|items|${i}|super`, it.super, derivedPlan(it, "super"))}</td>
         <td class="t"><input class="c w" data-lbl="${i}" value="${esc((it.labels || []).join("、"))}"></td>
         <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}
       <tr class="sum"><td class="t">合計</td><td>${yen(sumP("normal"))}</td><td>${yen(sumP("saving"))}</td><td>${yen(sumP("super"))}</td><td></td><td></td></tr>
       <tr><td class="t muted">通常との差</td><td></td><td class="muted">${yen(sumP("normal") - sumP("saving"))}</td><td class="muted">${yen(sumP("normal") - sumP("super"))}</td><td></td><td></td></tr>
       </tbody></table></div>
+    <p class="hint">節約・超節約の薄い数字は「通常」から自動で計算した額です。書き込むとその額になり、消すと自動に戻ります。超節約は、生きるのに要る最低限の目安です。</p>
+    <details class="fold" data-fold="budget-rates"><summary>📐 計算に使う率</summary><div class="body"><div class="scroll"><table class="frames boxed">
+      <thead><tr><th class="t">費目</th><th>節約</th><th>超節約</th></tr></thead>
+      <tbody>${RATES.map(r => `<tr><td class="t">${esc(r.name)}</td><td>${pct(r.saving)}</td><td>${pct(r.super)}</td></tr>`).join("")}</tbody></table></div>
+      <p class="hint">率はこのアプリで決めた目安です。超節約は、単身世帯の平均に掛けたとき、住居・医療・教育を除いた額が生活保護の生活扶助（都市部の 50代単身で月 77,240円、令和7年10月〜）とほぼ同じになるように決めています。住居・医療・教育と、どの費目か分からない項目は減らしません。必要な額は、住む所・体調・家族で変わります。</p></div></details>
   </div></div>`;
   const go = k => { V.bMonth = k; app.render(); };
   const pick = () => go(`${$("#bYear").value}-${$("#bMonth").value.padStart(2, "0")}`);
@@ -62,6 +68,7 @@ export function renderBudget(){
   $("#bPat").onchange = e => S.setBudgetPattern(e.target.value);
   $("#bAvg") && ($("#bAvg").onclick = () => S.fillAverageBudget());
   $("#bHouse") && ($("#bHouse").onchange = e => S.setBudgetHousehold(e.target.value));
+  $("#bDerive") && ($("#bDerive").onclick = () => { if (confirm("手で入れた節約・超節約の額を消して、通常から計算しますか？")) S.resetBudgetDerived(); });
   $("#addB").onclick = () => S.addBudgetItem();
   $("#bt").onchange = e => { const l = e.target.closest("[data-lbl]"); if (l) S.setBudgetLabels(l.dataset.lbl, l.value); };
   $("#bt").onclick = e => { const d = e.target.closest("[data-del]"); if (d && confirm(`「${B.items[d.dataset.del].name}」を削除しますか？`)) S.removeBudgetItem(d.dataset.del); };

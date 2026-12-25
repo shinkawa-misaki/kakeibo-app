@@ -127,6 +127,13 @@ eq("項目があれば入れない", na.fillAverageBudget(NB, function () { retu
 // 家計調査 2025年平均の消費支出 259,880・173,042・314,001 円（費目の四捨五入で 2 円まで違う）
 eq("10 費目の合計が消費支出と合う", [["all", 259880], ["single", 173042], ["family", 314001]].map(function (h) { na.changeHousehold(NB.budget, h[0]);
   return Math.abs(NB.budget.items.reduce(function (a, i) { return a + i.normal; }, 0) - h[1]) <= 2; }), [true, true, true]);
+na.changeHousehold(NB.budget, "single");
+var living = NB.budget.items.filter(function (i) { return ["housing", "medical", "education"].indexOf(i.avg) < 0; }), tot = function (k) { return living.reduce(function (a, i) { return a + bu.planOf(i, k); }, 0); };
+eq("超節約は単身の生活扶助 77,240円とほぼ同じ（3% 以内）で、節約より少ない", [Math.abs(tot("super") / 77240 - 1) < 0.03, tot("super") < tot("saving"), tot("saving") < tot("normal")], [true, true, true]);
+eq("住居・医療・教育は減らさない", NB.budget.items.filter(function (i) { return living.indexOf(i) < 0; }).every(function (i) { return bu.planOf(i, "super") === i.normal; }), true);
+eq("手で入れた額を優先・0 も有効・ラベルから費目が分かれば率を使う・分からなければ減らさない", [bu.planOf({ normal: 1000, saving: 700, labels: ["食費"] }, "saving"), bu.planOf({ normal: 1000, super: 0 }, "super"), bu.planOf({ normal: 10000, labels: ["外食費"] }, "super"), bu.planOf({ normal: 12345, labels: ["謎"] }, "super")], [700, 0, 7000, 12345]);
+var OB = { items: [{ avg: "food", normal: 80000, saving: 77394, super: 77394 }, { avg: "housing", normal: 1, saving: 5, super: 19824 }] };
+eq("前の版が入れた平均額の写しだけ消す", [na.dropCopiedAverages(OB), OB.items, na.dropCopiedAverages(OB)], [true, [{ avg: "food", normal: 80000 }, { avg: "housing", normal: 1, saving: 5, super: 19824 }], false]);
 eq("自分で足した項目に平均は無い", na.averageOf(NB.budget, { name: "雑費" }), null);
 var rep = bu.budgetReport(B, list, "2026-11");
 eq("予算と実績", rep.rows.map(function (r) { return [r.plan, r.actual, r.has]; }), [[3000, 2000, true], [1000, 0, false]]);
