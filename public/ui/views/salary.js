@@ -36,7 +36,7 @@ export function renderSalary(){
       <button class="b" id="addMonth">＋ 月</button><button class="b" id="addBonus">＋ 賞与</button>
       <button class="b" id="toOverview">収支概要に手取りを反映</button></h2>
     <div class="scroll" style="max-height:65vh"><table id="salt">
-      <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th title="子ども・子育て支援金">支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
+      <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
       <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`; return `<tr>
         <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}"></td>
         <td class="t"><select class="f" data-kind="${i}"><option ${r.kind === "給与" ? "selected" : ""}>給与</option><option ${r.kind === "賞与" ? "selected" : ""}>賞与</option></select></td>
@@ -60,7 +60,7 @@ export function renderSalary(){
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
     <div class="scroll"><table>
-      <tr><td class="t">健康保険料率（本人負担 %）</td><td>${rcell("salary|settings|healthRate", S.healthRate)}</td><td class="t hint">支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す</td></tr>
+      <tr><td class="t">健康保険料率（本人負担 %）</td><td>${rcell("salary|settings|healthRate", S.healthRate)}</td><td class="t hint">子ども・子育て支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す</td></tr>
       <tr><td class="t">厚生年金保険料率（本人負担 %）</td><td>${rcell("salary|settings|pensionRate", S.pensionRate)}</td><td class="t hint">18.3% の半分</td></tr>
       <tr><td class="t">雇用保険料率（本人負担 %）</td><td>${rcell("salary|settings|employRate", S.employRate)}</td><td class="t hint">総支給＋通勤手当にかける</td></tr>
       <tr><td class="t">子ども・子育て支援金率（本人負担 %）</td><td>${rcell("salary|settings|childRate", S.childRate)}</td><td class="t hint"><input class="c w" style="width:110px" type="month" data-path="salary|settings|childFrom" value="${esc(S.childFrom || "2026-05")}"> 支給分から。2026年度は 0.115%</td></tr>
