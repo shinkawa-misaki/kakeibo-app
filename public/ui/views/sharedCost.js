@@ -30,7 +30,7 @@ export function renderFixed(){
   <div class="card">
     <h2>月別の明細 <span class="row hint">期首残高 ${cell("fixed|startBalance", F.startBalance)}</span><span class="sp"></span>
       <button class="b" id="addFx">＋ 項目</button><button class="b" id="addMonth">＋ 次の月</button></h2>
-    <div class="scroll"><table id="fxt">
+    <div class="scroll"><table id="fxt" class="frames boxed">
       <thead><tr><th class="t sticky">項目</th><th class="t">負担</th>${thM}<th></th></tr></thead>
       <tbody>
       ${F.items.map((it, i) => `<tr><td class="t sticky">${cell(`fixed|items|${i}|name`, it.name, "w")}</td>

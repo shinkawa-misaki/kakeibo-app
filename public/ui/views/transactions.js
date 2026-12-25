@@ -57,7 +57,7 @@ export function renderTx(){
       <select class="f" id="txMonth">${months.map(m => `<option value="${m}" ${m === V.txMonth ? "selected" : ""}>${m.replace("-", "年")}月</option>`).join("")}<option value="all" ${V.txMonth === "all" ? "selected" : ""}>全期間</option></select>
       <select class="f" id="txFilter"><option value="">すべてのラベル</option>${[...D.labels, "未分類"].map(l => `<option ${l === V.txFilter ? "selected" : ""}>${esc(l)}</option>`).join("")}</select>
       <span class="sp"></span><span class="hint">${shown.length} 件</span></h2>
-    <div class="scroll" style="max-height:65vh"><table id="txt">
+    <div class="scroll" style="max-height:65vh"><table id="txt" class="frames boxed">
       <thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th><th class="t">ラベル</th><th class="t">メモ</th><th></th></tr></thead>
       <tbody>${shown.map(t => { const i = D.transactions.indexOf(t); return `<tr class="tag-${esc(t.label)}">
         <td class="t"><input class="c w" style="width:120px" type="date" data-path="transactions|${i}|date" value="${esc(t.date)}"></td>

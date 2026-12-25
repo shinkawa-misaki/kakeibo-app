@@ -28,7 +28,7 @@ export function renderBudget(){
   </div>
   <div class="card">
     <h2>予算項目 <span class="sp"></span><button class="b" id="addB">＋ 項目</button></h2>
-    <div class="scroll"><table id="bt">
+    <div class="scroll"><table id="bt" class="frames boxed">
       <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th class="t">明細ラベル（、区切り）</th><th></th></tr></thead>
       <tbody>${B.items.map((it, i) => `<tr>
         <td class="t">${cell(`budget|items|${i}|name`, it.name, "w")}</td>
