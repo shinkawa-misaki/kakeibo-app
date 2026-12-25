@@ -52,7 +52,7 @@ export function renderOverview(){
   </div>
   <div class="card">
     <h2>収支表 <span class="hint">${O.year}年</span><span class="sp"></span>
-      <button class="b" id="addIn">＋ 収入の行</button><button class="b" id="addEx">＋ 支出の行</button></h2>
+      <button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
     <div class="ovlabel">収入</div>
     <div class="scroll" style="max-height:70vh"><table id="ovt" class="frames">
       <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3">予算</th>${thD}<th></th></tr></thead>
