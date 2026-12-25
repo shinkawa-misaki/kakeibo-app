@@ -11,8 +11,8 @@ config.json
 tests/local.test.js
 __pycache__/
 .DS_Store
-# 別のデータで動かすときのデータ（python3 server.py 8766 --data sandbox）
-sandbox/
+# 別のデータで動かすときのデータ（python3 server.py 8766 --data sandbox。sandbox で始まる名前はどれも）
+sandbox*/
 # 国税庁・総務省から取った税率と控除の金額（server.py が年 1 回書く）
 deduction_rates.json
 deduction_rates.json.tmp
