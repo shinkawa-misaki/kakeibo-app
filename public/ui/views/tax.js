@@ -49,15 +49,15 @@ export function renderTax(){
       <span class="sp"></span>${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
     <div class="row rsplace" style="margin-bottom:8px">
       <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      <label>市区町村 <input class="f" id="rsCity" list="rsCities" placeholder="その他の市町村" value="${esc(rs.city || "")}" aria-label="市区町村" ${rs.pref ? "" : "disabled"}></label>
-      <datalist id="rsCities">${citiesOf(rs.pref).map(n => `<option value="${n}">`).join("")}</datalist>
+      <label>市区町村 <select class="f" id="rsCity" aria-label="市区町村" ${rs.pref ? "" : "disabled"}><option value="">選ぶ</option>${
+        [...new Set([...citiesOf(rs.pref), ...(rs.city ? [rs.city] : [])])].map(n => `<option ${rs.city === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
       <span class="hint">${fy}年1月1日に住民票があった自治体を選ぶと、税率と均等割が入ります（会社の所在地ではありません）</span>
     </div>
     ${presetWarnings(rs.pref, rs.city, fy).map(w => `<p class="hint neg">⚠️ ${esc(w)}。延長されていればそのまま、終わっていれば均等割・税率を直してください</p>`).join("")}
     <div class="scroll"><table id="rst" class="frames boxed">
-      <thead><tr><th>適用年度〜</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
+      <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
       <tbody><tr>
-        <td>${rs.from}年度（${reiwa(rs.from)}）〜</td><td>${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td>${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
+        <td>${rs.from}年度（${reiwa(rs.from)}）</td><td>${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td>${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
         <td class="t"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
         <td>${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td>${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td>
         <td>${T.resident.length > 1 ? `<button class="x" data-del="${ri}" title="この設定を削除（前の年度の設定に戻る）">✕</button>` : ""}</td></tr></tbody></table></div>
@@ -133,7 +133,7 @@ export function renderTax(){
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
   // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
   const place = () => S.applyMunicipality(ri, $("#rsPref").value, $("#rsCity").value, fy);
-  $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); };
+  $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
   $("#rsCity").onchange = place;
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
   $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
