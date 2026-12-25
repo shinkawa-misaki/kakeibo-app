@@ -254,7 +254,10 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
 }
 // 自治体を選ぶと、その自治体の税率と均等割が入る（表示中の年度の行）
 { const pick = (id, v) => js(`const e = document.querySelector("#${id}"); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+  const keep = (await serverDoc()).tax.resident.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
   await pick("rsPref", "大阪府"); await waitSaved();
+  const mid = (await serverDoc()).tax.resident.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
+  eq("税金タブ: 都道府県だけ選んだときは税率・均等割を変えない", [mid.pref, mid.cityRate, mid.prefRate, mid.flatCity, mid.flatPref], ["大阪府", keep.cityRate, keep.prefRate, keep.flatCity, keep.flatPref]);
   await pick("rsCity", "大阪市"); await waitSaved();
   const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
