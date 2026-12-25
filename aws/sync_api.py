@@ -1,4 +1,4 @@
-"""端末どうしの同期の置き場。届いた暗号文を預かり、同じ合言葉を持つ端末に返すだけ。
+"""端末どうしの同期の置き場（AWS Lambda）。届いた暗号文を預かり、同じ合言葉を持つ端末に返すだけ。
 暗号の鍵はどこにも届かないので、ここでは家計簿の中身を読めない。
 
     GET    /api/sync/<番号>?rev=N   N より新しければ 200（暗号文）、同じなら 204
@@ -6,8 +6,10 @@
     DELETE /api/sync/<番号>         置き場を消す
 合言葉は x-kakeibo-auth、版の番号は x-kakeibo-rev で渡す。
 """
+import base64
 import hashlib
 import hmac
+import os
 import re
 import time
 import uuid
@@ -18,7 +20,7 @@ UNUSED = 30 * DAY  # 数が上限のとき、これだけ使われていない�
 
 
 def handle(method, room, auth, rev, body, store):
-    """(状態コード, 版の番号, 本文) を返す。store は暗号文と版の番号を持つ置き場（tests/app_server.py の MemoryStore を参照）"""
+    """(状態コード, 版の番号, 本文) を返す。store は AwsStore か、テスト用の MemoryStore"""
     if not re.fullmatch(r"[0-9a-f]{32}", room or "") or not re.fullmatch(r"[0-9a-f]{64}", auth or "") or rev < 0:
         return 400, 0, b""
     digest = hashlib.sha256(auth.encode()).hexdigest()
@@ -68,3 +70,101 @@ def handle(method, room, auth, rev, body, store):
             return 204, 0, b""
         return 405, 0, b""
     return 503, 0, b""
+
+
+class AwsStore:
+    """版の番号は DynamoDB（同時に書かれても 1 つだけ通す）、暗号文は S3 に置く"""
+
+    def __init__(self, table, bucket, max_rooms, prefix="sync/"):
+        import boto3
+        self.db, self.s3 = boto3.client("dynamodb"), boto3.client("s3")
+        self.table, self.bucket, self.max_rooms, self.prefix = table, bucket, max_rooms, prefix
+
+    def _key(self, room):
+        return {"id": {"S": room}}
+
+    def meta(self, room):
+        i = self.db.get_item(TableName=self.table, Key=self._key(room), ConsistentRead=True).get("Item")
+        return i and {"auth": i["auth"]["S"], "rev": int(i["rev"]["N"]), "key": i["key"]["S"], "used": int(i.get("used", {}).get("N", 0))}
+
+    def create(self, room, digest, key):
+        """置き場を作る。数が上限なら False（住所を知った他人に、際限なく作られて費用がかからないように）"""
+        try:
+            self.db.transact_write_items(TransactItems=[
+                {"Update": {"TableName": self.table, "Key": self._key("count"), "UpdateExpression": "ADD n :one",
+                            "ConditionExpression": "attribute_not_exists(n) OR n < :max",
+                            "ExpressionAttributeValues": {":one": {"N": "1"}, ":max": {"N": str(self.max_rooms)}}}},
+                {"Put": {"TableName": self.table, "ConditionExpression": "attribute_not_exists(id)",
+                         "Item": {**self._key(room), "auth": {"S": digest}, "rev": {"N": "1"}, "key": {"S": key}, "used": {"N": str(int(time.time()))}}}}])
+            return True
+        except self.db.exceptions.TransactionCanceledException as e:
+            if any(r.get("Code") == "ConditionalCheckFailed" for r in e.response.get("CancellationReasons", [])):
+                return False
+            raise
+
+    def advance(self, room, rev, key):
+        try:
+            self.db.update_item(TableName=self.table, Key=self._key(room), UpdateExpression="SET rev = :new, #k = :key, used = :now",
+                                ConditionExpression="rev = :old", ExpressionAttributeNames={"#k": "key"},
+                                ExpressionAttributeValues={":new": {"N": str(rev + 1)}, ":old": {"N": str(rev)}, ":key": {"S": key},
+                                                           ":now": {"N": str(int(time.time()))}})
+            return True
+        except self.db.exceptions.ConditionalCheckFailedException:
+            return False
+
+    def touch(self, room):
+        try:
+            self.db.update_item(TableName=self.table, Key=self._key(room), UpdateExpression="SET used = :now", ConditionExpression="attribute_exists(id)",
+                                ExpressionAttributeValues={":now": {"N": str(int(time.time()))}})
+        except self.db.exceptions.ConditionalCheckFailedException:
+            pass  # ちょうど消された
+
+    def expire(self, before):
+        """before より前から使われていない置き場を消す。消した数を返す"""
+        n = 0
+        for i in self.db.scan(TableName=self.table, ConsistentRead=True).get("Items", []):  # 置き場は多くても MaxRooms 個
+            if "auth" in i and int(i.get("used", {}).get("N", 0)) < before and self.remove(i["id"]["S"], int(i["rev"]["N"])):
+                self.delete(i["key"]["S"])
+                n += 1
+        return n
+
+    def remove(self, room, rev):
+        """版が rev のままなら置き場を消す。進んでいたか、もう無ければ False"""
+        try:
+            self.db.transact_write_items(TransactItems=[
+                {"Delete": {"TableName": self.table, "Key": self._key(room), "ConditionExpression": "rev = :rev",
+                            "ExpressionAttributeValues": {":rev": {"N": str(rev)}}}},
+                {"Update": {"TableName": self.table, "Key": self._key("count"), "UpdateExpression": "ADD n :less",
+                            "ExpressionAttributeValues": {":less": {"N": "-1"}}}}])
+            return True
+        except self.db.exceptions.TransactionCanceledException as e:
+            if any(r.get("Code") == "ConditionalCheckFailed" for r in e.response.get("CancellationReasons", [])):
+                return False
+            raise
+
+    def put(self, key, body):
+        self.s3.put_object(Bucket=self.bucket, Key=self.prefix + key, Body=body)
+
+    def get(self, key):
+        try:
+            return self.s3.get_object(Bucket=self.bucket, Key=self.prefix + key)["Body"].read()
+        except self.s3.exceptions.NoSuchKey:
+            return None
+
+    def delete(self, key):
+        self.s3.delete_object(Bucket=self.bucket, Key=self.prefix + key)
+
+
+STORE = None
+
+
+def handler(event, _context):
+    global STORE
+    STORE = STORE or AwsStore(os.environ["TABLE"], os.environ["BUCKET"], int(os.environ["MAX_ROOMS"]))
+    body = event.get("body") or ""
+    raw = base64.b64decode(body) if event.get("isBase64Encoded") else body.encode()
+    rev = (event.get("queryStringParameters") or {}).get("rev", "0")
+    code, new_rev, data = handle(event["requestContext"]["http"]["method"], event["rawPath"].rsplit("/", 1)[-1],
+                                 event["headers"].get("x-kakeibo-auth"), int(rev) if re.fullmatch(r"\d{1,9}", rev) else -1, raw, STORE)
+    return {"statusCode": code, "isBase64Encoded": True, "body": base64.b64encode(data).decode(),
+            "headers": {"content-type": "application/octet-stream", "cache-control": "no-store", "x-kakeibo-rev": str(new_rev)}}
