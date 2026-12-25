@@ -33,8 +33,9 @@ export function renderTax(){
     </tbody></table></div>`;
   };
   const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
-  // 住民税の自治体設定は、表示中の年の所得にかかる年度（翌年度）に使う 1 行だけを見せる
-  const fy = y + 1, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
+  // 住民税の自治体設定は、表示中の年に払う年度（その年の 6月〜翌5月に天引きされる分）に使う 1 行だけを見せる。
+  // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
+  const fy = y, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
   const reiwa = v => `R${v - 2018}`;
   $("#view").innerHTML = `
   <div class="period">
@@ -45,7 +46,7 @@ export function renderTax(){
     ${y === now || !yl.includes(now) ? "" : `<button class="b" id="tyNow">今年へ</button>`}
   </div>
   <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
-    <div class="row" style="margin-bottom:8px"><span class="hint">${y}年の所得にかかる ${fy}年度（${reiwa(fy)}）の住民税に使う設定${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
+    <div class="row" style="margin-bottom:8px"><span class="hint">${fy}年度（${reiwa(fy)}）の住民税（${fy}年6月〜${fy + 1}年5月に天引き・${fy - 1}年の所得から計算）に使う設定。${y}年の所得の住民税（${y + 1}年度）は ${y + 1}年の画面の設定を使います${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
       <span class="sp"></span>${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
     <div class="row rsplace" style="margin-bottom:8px">
       <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
