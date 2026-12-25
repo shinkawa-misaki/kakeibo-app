@@ -4,6 +4,7 @@ import { $, yen, sgn } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
+import { residentSettingIndex } from "../../domain/tax/residentTax.js";
 
 const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
 
@@ -31,6 +32,9 @@ export function renderTax(){
     </tbody></table></div>`;
   };
   const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
+  // 住民税の自治体設定は、表示中の年の所得にかかる年度（翌年度）に使う 1 行だけを見せる
+  const fy = y + 1, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
+  const reiwa = v => `R${v - 2018}`;
   $("#view").innerHTML = `
   <div class="period">
     <button class="b ic" id="tyPrev" title="前の年" aria-label="前の年" ${yi <= 0 ? "disabled" : ""}>‹</button>
@@ -39,15 +43,16 @@ export function renderTax(){
     <span class="hint">${y}年の所得の税金。住民税は ${y + 1}年度（${y + 1}年6月〜翌5月）に引かれる分</span>
     ${y === now || !yl.includes(now) ? "" : `<button class="b" id="tyNow">今年へ</button>`}
   </div>
-  <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定</summary><div class="body">
-    <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="b" id="addRs">＋ 行</button></div>
-    <div class="scroll"><table id="rst">
+  <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
+    <div class="row" style="margin-bottom:8px"><span class="hint">${y}年の所得にかかる ${fy}年度（${reiwa(fy)}）の住民税に使う設定${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
+      <span class="sp"></span>${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
+    <div class="scroll"><table id="rst" class="frames boxed">
       <thead><tr><th>適用年度〜</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
-      <tbody>${T.resident.map((s, i) => `<tr>
-        <td>${rcell(`tax|resident|${i}|from`, s.from)}</td><td>${rcell(`tax|resident|${i}|cityRate`, s.cityRate)}</td><td>${rcell(`tax|resident|${i}|prefRate`, s.prefRate)}</td>
-        <td class="t"><input type="checkbox" data-des="${i}" ${s.designated ? "checked" : ""}></td>
-        <td>${cell(`tax|resident|${i}|flatCity`, s.flatCity)}</td><td>${cell(`tax|resident|${i}|flatPref`, s.flatPref)}</td>
-        <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}</tbody></table></div>
+      <tbody><tr>
+        <td>${rs.from}年度（${reiwa(rs.from)}）〜</td><td>${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td>${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
+        <td class="t"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
+        <td>${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td>${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td>
+        <td>${T.resident.length > 1 ? `<button class="x" data-del="${ri}" title="この設定を削除（前の年度の設定に戻る）">✕</button>` : ""}</td></tr></tbody></table></div>
     <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
   </div></details>
   <div class="kpis">
@@ -117,7 +122,7 @@ export function renderTax(){
       配偶者・扶養・医療費・iDeCo などは「その他の所得控除」に合計で入れてください。
     </div>
   </div></details>`;
-  $("#addRs").onclick = () => S.addResidentSetting(now);
+  $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
   $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
   const go = v => { V.taxYear = v; app.render(); };
