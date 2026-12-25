@@ -4,6 +4,7 @@ import { $, yen, sgn, esc } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
+import { SPOUSE_KINDS, SINGLE_KINDS, STUDENT_KINDS } from "../../domain/tax/personalDeductions.js";
 import { residentSettingIndex } from "../../domain/tax/residentTax.js";
 import { PREF_NAMES, citiesOf, presetWarnings } from "../../domain/tax/municipalities.js";
 
@@ -37,6 +38,15 @@ export function renderTax(){
   // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
   const fy = y, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
   const reiwa = v => `R${v - 2018}`;
+  // 控除の金額を国税庁から取った日と、読めなかった項目
+  const ratesInfo = () => {
+    const I = app.rates?.info || {}, d = s => s ? s.slice(0, 10).replaceAll("-", "/") : "";
+    const head = I.fetchedAt
+      ? `配偶者・扶養などの所得税の金額は、国税庁のタックスアンサー${I.asOf ? `（${I.asOf}年 時点の法令）` : ""}から ${d(I.fetchedAt)} に取得。1 年たつと自動で取り直します`
+      : "配偶者・扶養などの金額は、まだ国税庁から取っていません（アプリに組み込んだ値で計算）";
+    const err = (I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった項目は組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : "";
+    return `${head} <button class="b" id="ratesNow">今すぐ取得</button>${err}`;
+  };
   $("#view").innerHTML = `
   <div class="period">
     <button class="b ic" id="tyPrev" title="前の年" aria-label="前の年" ${yi <= 0 ? "disabled" : ""}>‹</button>
@@ -82,11 +92,24 @@ export function renderTax(){
         irow("介護医療保険料", "lifeKaigo"),
         irow("個人年金保険料", "lifePension"),
         irow("地震保険料", "quake"),
-        srow("障害者控除（本人）", "disability", DISABILITY_KINDS),
-        irow("その他の所得控除", "otherDed"),
         irow("ふるさと納税の寄附額", "furusato"),
         irow("住民税（その年に払った額）", "residentPaid", y => R.tax[y]?.residentPaidAuto)
       ], true)}
+      ${section("家族・医療費などの控除（年齢は 12/31 時点）", [
+        srow("配偶者（70歳以上は老人）", "spouse", SPOUSE_KINDS),
+        irow("配偶者の合計所得", "spouseIncome"),
+        srow("扶養 16〜18・23〜69歳（人）", "depGeneral", ["", "1", "2", "3", "4", "5"]),
+        srow("扶養 19〜22歳（人）", "depSpecific", ["", "1", "2", "3", "4", "5"]),
+        srow("扶養 70歳以上（人）", "depElderly", ["", "1", "2", "3", "4", "5"]),
+        srow("扶養 70歳以上の同居の親（人）", "depParent", ["", "1", "2", "3", "4", "5"]),
+        srow("寡婦・ひとり親", "single", SINGLE_KINDS),
+        srow("勤労学生", "student", STUDENT_KINDS),
+        irow("医療費（保険などで補填された分を引く）", "medical"),
+        irow("iDeCo・小規模企業共済の掛金", "ideco"),
+        srow("障害者控除（本人）", "disability", DISABILITY_KINDS),
+        irow("その他の所得控除", "otherDed")
+      ])}
+      <p class="hint" id="ratesInfo">${ratesInfo()}</p>
       </div>
       <div class="tcol">
       ${section("所得税（その年の分）", [
@@ -94,6 +117,8 @@ export function renderTax(){
         row("基礎控除", r => yen(r.basicIT)),
         row("生命保険料控除", r => yen(r.lifeIT)),
         row("障害者控除", r => yen(r.disabIT)),
+        row("配偶者・扶養・ひとり親など", r => yen(r.persIT.spouse + r.persIT.dep + r.persIT.single + r.persIT.student)),
+        row("医療費控除・iDeCo など", r => yen(r.persIT.medical + r.persIT.ideco)),
         row("所得控除の合計", r => yen(r.dedIT)),
         row("課税所得", r => yen(r.taxableIT)),
         row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum"),
@@ -123,6 +148,7 @@ export function renderTax(){
     <div class="note">
       <b>所得税</b>: 2025年分は基礎控除の特例（所得 489万以下 68万 など）と給与所得控除の最低 65万。2026・2027年分は基礎控除 104万（所得 489万以下）／67万（655万以下）／62万、給与所得控除の最低 74万。<br>
       <b>障害者控除</b>: 本人が障害者なら、一般は所得税 27万・住民税 26万、特別障害者は所得税 40万・住民税 30万。住民税の調整控除の人的控除差にも、一般 1万・特別 10万を足す。<br>
+      <b>家族・医療費などの控除</b>: 配偶者控除は所得税 38万（老人 48万）・住民税 33万（老人 38万）で、本人の合計所得 900万超から段階的に減り 1000万超はなし。配偶者の合計所得が扶養の要件（2025年分 58万・2026年分から 62万、住民税は 2026年度 58万・2027年度から 62万）を超えると、133万までは配偶者特別控除。扶養控除は所得税 38万／19〜22歳 63万／70歳以上 48万／同居の親 58万、住民税 33万／45万／38万／45万（16歳未満は対象外）。寡婦 27万（住民税 26万）、ひとり親 35万（2027年分から 38万、住民税 30万・2028年度から 33万）は本人の合計所得 500万以下。勤労学生 27万（住民税 26万）。医療費控除は 10万円か所得の 5% の少ない方を超えた分（上限 200万）。iDeCo などの掛金は全額。19〜22歳の親族の所得が扶養の要件を超えるとき（特定親族特別控除）は「その他の所得控除」に入れてください。<br>
       <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円（障害者控除があればその差の分だけ増える）。生命保険料控除は新制度で計算。<br>
       <b>可処分所得</b>: 給与収入 − 社会保険料 − 所得税（年税額）− その年の 1〜12月に払った住民税。住民税は給与明細の額を使い、明細の無い月は年度の見込み（前年の所得から計算した額）で埋める。通勤手当は含めず、ふるさと納税の寄附は引かない。<br>
       <b>ふるさと納税</b>: ワンストップ特例（確定申告なし）を前提に、基本分・特例分・申告特例分を住民税から控除。上限目安は特例分が所得割の 2 割に収まる寄附額。<br>
@@ -131,6 +157,12 @@ export function renderTax(){
     </div>
   </div></details>`;
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
+  $("#ratesNow").onclick = async e => {
+    e.target.disabled = true; e.target.textContent = "取得中…";
+    try { await app.rates.refresh(); app.setStatus("控除の金額を国税庁から取り直しました"); }
+    catch (err) { app.setStatus("控除の金額を取れませんでした: " + err.message); }
+    app.render();
+  };
   // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
   const place = () => S.applyMunicipality(ri, $("#rsPref").value, $("#rsCity").value, fy);
   $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
