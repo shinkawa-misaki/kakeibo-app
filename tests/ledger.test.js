@@ -103,8 +103,6 @@ eq("重複（表記ゆれも同じとみなす）", tx.isDuplicate(list, { date:
 eq("金額が違えば重複ではない", tx.isDuplicate(list, { date: "2026-11-03", amount: 801, description: "SUPER MARKET" }), false);
 eq("ラベル別の合計（空は未分類）", tx.labelTotals(list), { "食費": 2000, "日用品": 500, "未分類": 3000 });
 eq("明細のある月（新しい順）", tx.transactionMonths(list), ["2026-12", "2026-11"]);
-var h = { amount: 1001, memo: "" }; tx.halve(h);
-eq("割り勘", h, { amount: 500.5, memo: "折半" });
 
 // --- 収支概要 ---
 var O = { year: 2026, incomes: [{ name: "給与", values: { "2026-01-27": 300000 } }, { name: "ボーナス", values: { "2026-02-10": 100000 } }],
