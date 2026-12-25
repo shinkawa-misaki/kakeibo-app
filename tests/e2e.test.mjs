@@ -264,6 +264,25 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
 }
 
+/* ---------- 7a. スマホの幅: どのタブも画面からはみ出さず、タブは 1 行に収まる ---------- */
+await cdp("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+await sleep(200);
+{ const phone = {};
+  for (let i = 1; i <= 6; i++) {
+    await tab(i);
+    phone[i] = await js(`return { page: document.documentElement.scrollWidth <= innerWidth + 1,
+      cards: [...document.querySelectorAll("#view .card, #view .kpi")].every(c => c.getBoundingClientRect().right <= innerWidth + 1) };`);
+  }
+  eq("スマホ: どのタブもページとカードが画面の幅に収まる", phone, Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [i, { page: true, cards: true }])));
+  eq("スマホ: タブ 6 つが 1 行で画面の中", await js(`const b = [...document.querySelectorAll("nav button")].map(x => x.getBoundingClientRect());
+    return { rows: new Set(b.map(r => Math.round(r.top))).size, inside: b.every(r => r.right <= innerWidth) };`), { rows: 1, inside: true });
+  await tab(6); await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`);
+  eq("スマホ: 住民税の自治体設定は見出しつきの 2 列", await js(`const r = document.querySelector("#rst tbody tr"), t = document.querySelector("#rst");
+    return { cols: getComputedStyle(r).gridTemplateColumns.split(" ").length, label: getComputedStyle(r.cells[1], "::before").content, fits: t.scrollWidth <= t.parentElement.clientWidth + 1 };`),
+    { cols: 2, label: '"市民税率 %"', fits: true });
+}
+await cdp("Emulation.clearDeviceMetricsOverride"); await sleep(200);
+
 /* ---------- 7b. 表の枠と見出し ---------- */
 // 明細・予算・固定費・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
 const frameInfo = {};
