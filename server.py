@@ -102,9 +102,9 @@ def default_overview(year):
             "expenses": [{"id": f"ex{i}", "group": g, "name": n, "budget": None, "values": {}} for i, (g, n) in enumerate(rows, 1)]}
 
 
-def blank_document():
+def blank_document(own_tables=True):
     """空の家計簿。収支の項目と、税額表などの参照表（公開の表）だけ入れておく。
-    参照表は seed/ のもの。いつもの data.json があれば、そちらを優先する"""
+    参照表は seed/ のもの。own_tables なら、いつもの data.json にある表を優先する"""
     from import_sheet import DEFAULT_RESIDENT, load_seed_json  # noqa: E402
     ref = {
         "stdTable": load_seed_json("標準報酬月額表.json"),
@@ -113,7 +113,7 @@ def blank_document():
         "bonusRates": load_seed_json("賞与の算出率表.json"),
     }
     main = os.path.join(HERE, "data.json")
-    if os.path.exists(main):
+    if own_tables and os.path.exists(main):
         with open(main, encoding="utf-8") as f:
             ref.update(json.load(f).get("ref", {}))
     return {

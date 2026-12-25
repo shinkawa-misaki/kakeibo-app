@@ -12,6 +12,22 @@ Google スプレッドシートの家計簿をもとにしたローカルアプ�
 - `start.command` をダブルクリック、または `python3 server.py` → http://127.0.0.1:8765
 - 空の家計簿で始める: `python3 server.py 8766 --data sandbox`。収支の項目（給与・家賃・食費など）が最初から入っている（金額は空。画面で名前の変更・追加・削除ができる）。予算には全国平均の 10 費目が入る
 
+## スマホ・PC に入れて使う
+上の `server.py` とは別に、スマホや PC に**インストールして使う版**がある。画面と計算は同じで、データの置き場だけが違う。
+
+- **データは端末の中だけ**（ブラウザの IndexedDB）。ログインは無い。インストールする前のブラウザの画面では使えず、入れ方の案内だけが出る
+- **同期（任意）**: ⚙️ →「この端末の家計簿を共有する」で出る QR コードを、もう一方の端末の「ほかの端末の家計簿につなぐ」で読み取る。以後は、直して数秒後と、開いている間の 30 秒ごとに自動で同期する
+  - 送る前に端末の中で暗号化する（AES-GCM 256bit）。鍵は QR コードだけで渡り、サーバには届かない。サーバが持つのは暗号文・置き場の番号・合言葉のハッシュ・版の番号
+  - 違う場所の変更は両方残る。同じ欄を両方で直したときは、**最後に家計簿を直した端末のほう**を使う。片方が消してもう片方が直した行は残る
+  - 端末をなくした・QR コードを見られたときは「すべての端末でやめる」→ 共有し直す（新しい鍵になる）
+- **バックアップ**: 直前の版（10 分に 1 つまで、30 個）と年末の 1 年分を端末の中に残す。端末を失うと戻せないので、⚙️ →「ファイルに書き出す」で別の場所にも置く。書き出したファイルは暗号化されない
+- **移すとき**: `data.json` は ⚙️ →「ファイルから読み込む」で読める。書き出したファイルも `data.json` として `server.py` で開ける
+- 税率は、組み立てるときに取って、いっしょに置いたファイルを読む
+
+同期の置き場の約束は `aws/sync_api.py` にある。インターネットに公開する仕組みは別に入れる。いまは手元で試せる。
+
+手元で試す: `python3 build_app.py && python3 tests/app_server.py 8790`（この PC だけ。同期の置き場は止めると消える）
+
 ## 画面
 | タブ | 元のシート | できること |
 |---|---|---|
@@ -46,11 +62,13 @@ public/
                           ・年間の計算（payrollYear）・手取りの収支概要への反映（netPayReflection）
     tax/                  税金: 所得税（incomeTax）・住民税（residentTax）・年税額と住民税・ふるさと納税（annualTax）
   application/            アプリケーション層: ユースケース（services）・データの保持と自動保存（store）・入力セルの書き込み（editing）
-  infrastructure/         インフラ層: サーバとの読み書き（httpRepository）・CSV（bankCsv）と貼り付け（pasteText）の読み取り
+  infrastructure/         インフラ層: サーバとの読み書き（httpRepository）・端末の中の読み書き（deviceRepository）・同期の暗号化と通信（syncRoom）・CSV（bankCsv）と貼り付け（pasteText）の読み取り
   ui/                     画面: 起動とタブ（main）・各タブ（views/）・取り込みのダイアログ（dialogs/）・表示の書式とセル
 server.py                 HTTP の受け口（/api/data の GET・PUT、/api/reimport）
 data_repository.py        data.json の読み書きとバックアップ（年末の 1 年分も）
 deduction_fetch.py        税率・控除の金額の取得（国税庁・総務省）
+build_app.py              インストールして使う版を dist/ に組み立てる（pwa/ の部品を足す）
+aws/                      同期の置き場（sync_api.py）
 import_sheet.py           スプレッドシート → data.json の変換（外の形式を家計簿の形にする腐敗防止層）
 ```
 
@@ -61,4 +79,7 @@ import_sheet.py           スプレッドシート → data.json の変換（外
 - `python3 tests/deduction_fetch_test.py`: 税率・控除の金額の読み取りと取り直す時期（通信はしない）
 - `python3 tests/yearly_backup_test.py`: 年末のバックアップと空の家計簿
 - `node tests/e2e.test.mjs`: 画面の E2E テスト。使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する（収支の年月の選択・金額欄の計算・明細のラベルの反映と自動振り分け・二重の明細・CSV の取り込み・障害者控除）。Node 22 以上と Chrome が要る。いつもの `data.json` には触れない
+- `node tests/sync.test.js`: 同期のまとめ方・暗号化・年末のバックアップ（Python 版と同じ結果か）
+- `python3 tests/sync_api_test.py`: 同期の置き場と、`dist/` の組み立て
+- `node tests/device.test.mjs`: インストールして使う版の E2E テスト。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新を確かめる
 - `node tests/local.test.js`: 自分の `data.json` と実際の給与明細で照合する（git には入れない）
