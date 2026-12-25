@@ -3,10 +3,28 @@
 // 令和8・9年分（基礎控除 104万/67万/62万、給与所得控除の最低保障 74万円）を反映。
 import { floor, f100 } from "../shared/rounding.js";
 
+// 国税庁から取った値（server.py の deduction_rates.json の items）。それぞれ from の年分から使い、前の年分は組み込みの値のまま
+let F = {};
+const ok = {
+  bracket: v => v.rows?.length >= 5 && v.rows.every(r => r.length === 3),
+  basic: v => v.years?.length > 0 && v.years.every(([y, rows]) => y > 2000 && rows.length > 0),
+  salaryMin: v => Object.values(v.years || {}).length > 0,
+  life: v => v.rows?.length === 3 && v.max > 0 && v.total > 0,
+  quake: v => v.value > 0,
+};
+// null なら組み込みの値に戻す
+export function setFetchedIncomeTax(items) {
+  F = {};
+  for (const k of Object.keys(ok)) if (items?.[k]?.from >= 2000 && ok[k](items[k])) F[k] = items[k];
+}
+const fetched = (k, year) => F[k] && year >= F[k].from ? F[k] : null;
+
 // 給与所得控除後の金額。resident = true なら住民税の最低保障額で計算する
 export function kyuyoShotoku(x, year, resident) {
   if (!x || x <= 0) return 0;
-  const min = year <= 2024 ? 550000 : year === 2025 ? 650000 : (year <= 2027 && !resident) ? 740000 : 690000;
+  let min = year <= 2024 ? 550000 : year === 2025 ? 650000 : (year <= 2027 && !resident) ? 740000 : 690000;
+  // 所得税の最低保障額だけを取った値にする（住民税は組み込みの値）
+  if (!resident) min = fetchedMin(year) ?? min;
   let tier;
   // 2024年分まで: 別表第五の 162.5万円前後は式どおりにならない（162.4万〜162.8万は 1,074,000 など）
   if (year <= 2024 && x >= 1619000 && x < 1628000)
@@ -19,8 +37,15 @@ export function kyuyoShotoku(x, year, resident) {
   return Math.max(0, floor(Math.min(x - min, tier)));
 }
 
+function fetchedMin(year) {
+  const s = fetched("salaryMin", year);
+  return s ? s.years[year] ?? (s.onward && year >= s.onward[0] ? s.onward[1] : null) : null;
+}
+
 // 基礎控除（所得税）。total は合計所得金額
 export function basicIT(year, total) {
+  const b = fetched("basic", year)?.years.filter(([y]) => year >= y).at(-1);
+  if (b) return (b[1].find(r => total <= r[0]) || [0, 0])[1];
   if (total > 25000000) return 0;
   if (total > 24500000) return 160000;
   if (total > 24000000) return 320000;
@@ -28,20 +53,27 @@ export function basicIT(year, total) {
   if (total > 23500000) return 480000;
   if (year === 2025) return total <= 1320000 ? 950000 : total <= 3360000 ? 880000 : total <= 4890000 ? 680000 : total <= 6550000 ? 630000 : 580000;
   if (year <= 2027) return total <= 4890000 ? 1040000 : total <= 6550000 ? 670000 : 620000;
-  return 620000;
+  return total <= 1320000 ? 990000 : 620000;
 }
 
 // 生命保険料控除（新制度・所得税）。区分ごと
-export function lifeIT(p) { p = p || 0; return Math.ceil(p <= 20000 ? p : p <= 40000 ? p / 2 + 10000 : p <= 80000 ? p / 4 + 20000 : 40000); }
+export function lifeIT(p, year = 0) {
+  p = p || 0;
+  const v = fetched("life", year);
+  if (v) { const r = v.rows.find(r => p <= r[0]); return Math.ceil(r ? p * r[1] + r[2] : v.max); }
+  return Math.ceil(p <= 20000 ? p : p <= 40000 ? p / 2 + 10000 : p <= 80000 ? p / 4 + 20000 : 40000);
+}
+export const lifeMaxIT = year => fetched("life", year)?.total ?? 120000; // 3 区分の合計の上限
+export const quakeMaxIT = year => fetched("quake", year)?.value ?? 50000; // 地震保険料控除の上限
 
 // 税率表 [課税所得の上限, 税率%, 控除額]
 const BR = [[1949000, 5, 0], [3299000, 10, 97500], [6949000, 20, 427500], [8999000, 23, 636000],
             [17999000, 33, 1536000], [39999000, 40, 2796000], [Infinity, 45, 4796000]];
-export function bracket(t) { for (let i = 0; i < BR.length; i++) if (t <= BR[i][0]) return BR[i]; }
+export function bracket(t, year = 0) { return (fetched("bracket", year)?.rows || BR).find(r => r[0] === null || t <= r[0]); }
 
 // 所得税額（復興特別所得税込み、100円未満切り捨て）
-export function incomeTax(taxable) {
+export function incomeTax(taxable, year = 0) {
   if (taxable <= 0) return 0;
-  const b = bracket(taxable);
+  const b = bracket(taxable, year);
   return f100(floor(taxable * b[1] / 100 - b[2]) * 1.021);
 }

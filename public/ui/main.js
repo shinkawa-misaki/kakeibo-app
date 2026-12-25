@@ -6,6 +6,7 @@ import { createServices } from "../application/services.js";
 import { httpRepository } from "../infrastructure/httpRepository.js";
 import { deductionRatesApi } from "../infrastructure/deductionRatesApi.js";
 import { createDeductionRates } from "../application/deductionRates.js";
+import { currentPeriod } from "../domain/ledger/cashflow.js";
 import { renderOverview } from "./views/overview.js";
 import { renderTx } from "./views/transactions.js";
 import { renderBudget } from "./views/budget.js";
@@ -31,6 +32,7 @@ function render(){
   const tab = viewState.tab;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
+  if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
   render.last = tab;
   VIEWS[tab]();
   document.querySelectorAll(".scroll").forEach((s, i) => { if (keepScroll[i]) [s.scrollLeft, s.scrollTop] = keepScroll[i]; });
@@ -44,15 +46,28 @@ const openFolds = new Set();
 
 /* ---------- 保存と再描画 ---------- */
 const store = createStore(httpRepository, { onStatus: showSaveStatus });
-store.subscribe(() => setTimeout(() => {
-  // Tab で次のセルへ移った場合もフォーカスを保つ
-  const a = document.activeElement, p = a?.dataset?.path, sel = a?.select && a.selectionStart === 0 && a.selectionEnd === a.value.length;
+// 描き直しても、カーソルのある欄を保つ（Tab で次のセルへ移った場合など）
+function refresh(){
+  const a = document.activeElement, p = a?.dataset?.path ? `[data-path="${CSS.escape(a.dataset.path)}"]`
+    : a?.id ? "#" + CSS.escape(a.id) : a?.name && a.form?.id ? `#${CSS.escape(a.form.id)} [name="${CSS.escape(a.name)}"]` : "", sel = a?.select && a.selectionStart === 0 && a.selectionEnd === a.value.length;
   render();
-  if (p) { const n = document.querySelector(`[data-path="${CSS.escape(p)}"]`); if (n) { n.focus(); if (sel) n.select(); } }
-}));
+  const n = p && document.querySelector(p); if (n && n !== document.activeElement) { n.focus(); if (sel) n.select?.(); }
+}
+store.subscribe(() => setTimeout(refresh));
+// 書きかけの欄があるか（書き換えたあと、まだ確定していない欄。カーソルがあるだけの欄は数えない）
+const typed = new Set();
+document.addEventListener("input", e => { if (e.target.matches("#view input:not([type=checkbox]),#view textarea")) typed.add(e.target); });
+function editing(){
+  for (const e of typed) if (!e.isConnected || e.value === e.defaultValue) typed.delete(e);
+  return typed.size > 0;
+}
+function whenIdle(f){
+  if (editing()) document.addEventListener("focusout", () => setTimeout(() => whenIdle(f)), { once: true });
+  else { f(); refresh(); }
+}
 window.addEventListener("beforeunload", () => store.flush());
 
-Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(deductionRatesApi), render, setStatus });
+Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(deductionRatesApi), render, whenIdle, setStatus });
 
 /* 入力セル: data-path="a|b|c" で文書の中を書き換える */
 document.addEventListener("change", e => {
@@ -72,6 +87,10 @@ document.addEventListener("keydown", e => {
 (async () => {
   try {
     await Promise.all([store.load(), app.rates.load()]);
+    store.doc.overview.year = currentPeriod(new Date()).y; // 開いたときは、前に見ていた年ではなく今の期間を見せる
+    app.services.initBudget();
+    const year = new Date().getFullYear();
+    if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
     render();
   } catch (e) { setStatus("読み込みに失敗しました: " + e.message); }
 })();

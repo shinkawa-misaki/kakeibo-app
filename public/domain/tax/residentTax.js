@@ -14,6 +14,18 @@ export function residentSettingIndex(list, fiscal) {
 }
 export function residentSetting(list, fiscal) { return list[residentSettingIndex(list, fiscal)]; }
 
+// 自治体を選んで入れた設定（auto）を、fiscal 年度の自治体の税率 v に合わせる。変えたら true
+// 前の年度からの設定なら、前の年度の税額が変わらないよう fiscal 年度からの行を足す。手で直した設定（auto でない）には触れない
+export function syncResidentSetting(list, fiscal, presetOf) {
+  let rs = residentSetting(list, fiscal);
+  if (!rs?.auto || !rs.city || rs.from > fiscal) return false;
+  const v = presetOf(rs.pref, rs.city, fiscal);
+  if (!v || Object.keys(v).every(k => rs[k] === v[k])) return false;
+  if (rs.from < fiscal) rs = list[addResidentSettingFrom(list, fiscal)];
+  Object.assign(rs, v);
+  return true;
+}
+
 // fiscal 年度から使う設定を足す（その年度に使っていた設定を写す）。from の順に並べておく
 export function addResidentSettingFrom(list, fiscal) {
   const base = residentSetting(list, fiscal);

@@ -2,7 +2,7 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, dLabel } from "../format.js";
 import { cell } from "../cells.js";
-import { summarizeCashflow, currentPeriodMonth } from "../../domain/ledger/cashflow.js";
+import { summarizeCashflow, currentPeriod, currentPeriodMonth } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
 
@@ -60,8 +60,8 @@ export function renderOverview(){
       ${O.incomes.map(r => row(r, "in")).join("")}
       <tr class="sum top end"><td class="t sticky">収入合計</td><td class="sticky2"></td><td class="sticky3"></td>${C.perDate.map((p, i) => `<td class="${mb(i)}">${yen(p.inc || "")}</td>`).join("")}<td></td></tr>
       <tr class="gap label"><td colspan="${C.dates.length + 4}"><span class="ovlabel">支出</span></td></tr>
-      <tr class="colhead start"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${C.dates.map((d, i) => `<td class="${curDates.has(d) ? "cur" : ""} ${mb(i)}">${dLabel(d)}</td>`).join("")}<td></td></tr>
-      ${O.expenses.map(r => row(r, "ex")).join("")}
+      <tr class="colhead start exrow"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${C.dates.map((d, i) => `<td class="${curDates.has(d) ? "cur" : ""} ${mb(i)}">${dLabel(d)}</td>`).join("")}<td></td></tr>
+      ${O.expenses.map(r => row(r, "ex", "exrow")).join("")}
       <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${C.perDate.map((p, i) => `<td class="${mb(i)}">${yen(p.exp || "")}</td>`).join("")}<td></td></tr>
       </tbody></table></div>
     <p class="hint">セルをクリックして直接編集できます。上のグラフの月の収支差は「その月の27日」と「翌月10日」の合計です。</p>
@@ -75,18 +75,16 @@ export function renderOverview(){
   $("#pvMonth").onchange = e => go(O.year, Number(e.target.value));
   $("#pvPrev").onclick = () => cur === 1 ? go(O.year - 1, 12) : go(O.year, cur - 1);
   $("#pvNext").onclick = () => cur === 12 ? go(O.year + 1, 1) : go(O.year, cur + 1);
-  // 今の期間: 27日以降はその月、26日までは前の月（1月の 26日までは前の年の 12月）
   $("#pvNow") && ($("#pvNow").onclick = () => {
-    const n = new Date(), m = n.getDate() >= 27 ? n.getMonth() + 1 : n.getMonth();
-    m ? go(n.getFullYear(), m) : go(n.getFullYear() - 1, 12);
+    const p = currentPeriod(new Date()); go(p.y, p.m);
   });
   $(".chart").onclick = e => { const c = e.target.closest("[data-m]"); if (c) go(O.year, Number(c.dataset.m)); };
-  // 選んだ月の列が見えるように横へ送る（予算の列の右に来るように）
+  // 選んだ月の列が見えるように横へ送る（予算の列の右に来るように。スマホで固定するのは項目名の列だけ）
   //   描き直しのあとに元のスクロール位置へ戻す処理（main.js）より後に動かす
   if (V.ovScroll) {
     V.ovScroll = false;
     setTimeout(() => {
-      const th = $("#ovt thead th.cur"), sc = $("#ovt")?.closest(".scroll"), left = $("#ovt thead th.sticky3");
+      const th = $("#ovt thead th.cur"), sc = $("#ovt")?.closest(".scroll"), left = $(matchMedia("(max-width:600px)").matches ? "#ovt thead th.sticky" : "#ovt thead th.sticky3");
       if (th && sc && left) sc.scrollLeft += th.getBoundingClientRect().left - left.getBoundingClientRect().right; // 固定列は offsetLeft がスクロールでずれるので画面上の位置で測る
     });
   }

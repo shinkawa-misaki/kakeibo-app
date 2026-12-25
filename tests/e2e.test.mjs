@@ -85,7 +85,29 @@ async function load() {
 
 /* ---------- 架空のデータを入れる ---------- */
 const now = new Date(), Y = now.getFullYear();
+const bv = () => js(`return [+document.querySelector("#bYear").value, +document.querySelector("#bMonth").value, [...document.querySelectorAll(".kpi .l")].at(-1).textContent]`);
+const bset = (id, v) => js(`const s = document.querySelector("${id}"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return 1;`);
+await load(); await tab(3);
+eq("予算: 明細が無くても今月が選ばれ、12 か月から選べる", [(await bv()).slice(0, 2), await js(`return document.querySelector("#bMonth").options.length`)], [[Y, now.getMonth() + 1], 12]);
+await bset("#bMonth", 1); await js(`document.querySelector("#bPrev").click(); return 1;`);
+{ const v = await bv(); eq("予算: 1月で ‹ を押すと前の年の 12 月", [v[0], v[1], v[2].includes("12月")], [Y - 1, 12, true]); }
+await waitSaved();
+{ const get = async () => (await serverDoc()).budget, b0 = await get();
+  eq("予算: 空の家計簿に全国平均の 10 費目が入る", [b0.items.length, b0.items[0].normal, "useAverage" in b0, await js(`return document.querySelector(".hbar .r").textContent.includes("平均 77,394")`)], [10, 77394, false, true]);
+  await typeInto('[data-path="budget|items|1|normal"]', "60000"); await bset("#bHouse", "single"); await waitSaved();
+  const b1 = await get();
+  eq("予算: 世帯を変えると平均のままの予算だけ変わり、直した予算は残る", [b1.items[0].normal, b1.items[1].normal, b1.items[1].saving ?? null], [49321, 60000, null]);
+  const sv = '[data-path="budget|items|0|saving"]', auto = () => js(`return [document.querySelector('${sv}').value, document.querySelector('${sv}').placeholder, !!document.querySelector("#bDerive")]`);
+  eq("予算: 節約は通常から自動で計算される", await auto(), ["", "41,900", false]);
+  await typeInto(sv, "40000"); await sleep(150); eq("予算: 手で入れた節約はその額になる", await auto(), ["40,000", "41,900", true]);
+  await typeInto(sv, ""); await sleep(150); eq("予算: 消すと自動に戻る", await auto(), ["", "41,900", false]); }
+await bset("#bYear", Y); await bset("#bMonth", 5);
+eq("予算: 年と月を選べる", (await bv()).slice(0, 2), [Y, 5]);
+await tab(1);
 const D0 = await serverDoc();
+eq("空の家計簿に収支の項目が最初から入っている", [D0.overview.incomes.map(r => r.name).slice(0, 2), D0.overview.expenses.some(r => r.name === "食費"), D0.overview.expenses.every(r => r.group && !Object.keys(r.values).length)], [["給与", "ボーナス"], true, true]);
+await load();
+eq("既定の項目が収支表に出る", await js(`return [...document.querySelectorAll("#ovt input")].filter(e => ["給与", "家賃・住宅ローン", "食費"].includes(e.value)).length`), 3);
 const dates = payDates(Y);
 D0.overview.year = Y;
 D0.overview.incomes = [{ id: "in1", name: "給与", account: "A銀行", values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 300000])) }];
@@ -127,6 +149,8 @@ await js(`const s = document.querySelector("#pvMonth"); s.value = "5"; s.dispatc
 p = await pv(); eq("月を選ぶと KPI・表の列が変わり、その列が予算の右に来る", [p.m, p.th, p.kpi, p.shown], [5, "5/27", "5月の収入", true]);
 await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(200);
 p = await pv(); eq("› で次の月", [p.m, p.shown], [6, true]);
+await tab(2); await tab(1);
+p = await pv(); eq("別のタブから戻っても、選んだ月の列が見える", [p.m, p.shown], [6, true]);
 await js(`const s = document.querySelector("#pvMonth"); s.value = "1"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150);
 await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(500);
 p = await pv(); eq("1月で ‹ を押すと前の年の 12 月", [p.y, p.m, p.th, p.shown], [Y - 1, 12, "12/27", true]);
@@ -183,6 +207,14 @@ eq("二重の明細（カードと銀行）が見つかる", dupRows, 1);
 await js(`document.querySelector("#dupGo").click(); return 1;`); await waitSaved();
 doc = await serverDoc();
 eq("二重の明細を消すと、前に入れたほうが残る", doc.transactions.map(t => t.id), ["t1", "t2", "t3", "t5"]);
+
+await tab(3);
+await bset("#bYear", Y); await bset("#bMonth", 11);
+{ const actual = () => js(`return document.querySelector(".hbar .r").textContent.split(" / ")[0]`), nov = await actual(); await bset("#bMonth", 10);
+  eq("予算: 選んだ月の明細だけが実績になる", [nov, await actual()], ["2,820", "0"]); }
+eq("予算: 項目の表に明細ラベルの列は無い", await js(`const t = document.querySelector("#bt"); return [[...t.querySelectorAll("thead th")].map(e => e.textContent), new Set([...t.rows].map(r => r.cells.length)).size]`), [["項目", "通常", "節約", "超節約", ""], 1]);
+eq("予算: 項目の表が横に送らずに収まる", await js(`const s = document.querySelector("#bt").closest(".scroll"); return s.scrollWidth <= s.clientWidth + 1`), true);
+await tab(2);
 
 /* ---------- 6. CSV の取り込み: 前後の重複を除く・ラベルの自動振り分け・選び直し ---------- */
 const csv = [
@@ -275,7 +307,12 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   await pick("rsCity", "大阪市"); await waitSaved();
   const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
+  eq("税金タブ: 選んだ自治体は年 1 回の自動更新の対象になり、取得の結果を知らせる", [r.auto, await js(`return document.querySelector("#status").textContent.includes("大阪市の税率を入れました")`)], [true, true]);
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
+  await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`); await sleep(100);
+  await typeInto('#rst input[data-path$="|flatCity"]', "3100"); await waitSaved();
+  const m = (await serverDoc()).tax.resident.find(x => x.from === r.from);
+  eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);
 }
 
 /* ---------- 7a. スマホの幅: どのタブも画面からはみ出さず、タブは 1 行に収まる ---------- */
@@ -290,6 +327,10 @@ await sleep(200);
   eq("スマホ: どのタブもページとカードが画面の幅に収まる", phone, Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [i, { page: true, cards: true }])));
   eq("スマホ: タブ 6 つが 1 行で画面の中", await js(`const b = [...document.querySelectorAll("nav button")].map(x => x.getBoundingClientRect());
     return { rows: new Set(b.map(r => Math.round(r.top))).size, inside: b.every(r => r.right <= innerWidth) };`), { rows: 1, inside: true });
+  await tab(1); await js(`const s = document.querySelector("#pvMonth"); s.value = "6"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
+  eq("スマホ: 選んだ月の 2 列が、固定した項目名の列の右に見える", await js(`const v = document.querySelector("#ovt").closest(".scroll").getBoundingClientRect(), r = e => e.getBoundingClientRect();
+    const cur = [...document.querySelectorAll("#ovt thead th.cur")].map(r), name = r(document.querySelector("#ovt tr.exrow:not(.colhead) .sticky2"));
+    return [cur.length, cur[0].left >= name.right - 2, cur[1].right <= v.right + 1, Math.abs(name.left - v.left) < 2];`), [2, true, true, true]);
   await tab(6); await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`);
   eq("スマホ: 住民税の自治体設定は見出しつきの 2 列", await js(`const r = document.querySelector("#rst tbody tr"), t = document.querySelector("#rst");
     return { cols: getComputedStyle(r).gridTemplateColumns.split(" ").length, label: getComputedStyle(r.cells[1], "::before").content, fits: t.scrollWidth <= t.parentElement.clientWidth + 1 };`),
@@ -309,6 +350,11 @@ eq("明細・予算・固定費・給与の表に外枠と縦線", frameInfo, Ob
 const aligns = new Set();
 for (let i = 1; i <= 6; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
 eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
+
+/* ---------- 7c. 前に別の年を見ていても、開いたときは今の期間 ---------- */
+{ const D3 = await serverDoc(); D3.overview.year = Y - 2; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D3) });
+  await load(); await tab(1); p = await pv();
+  eq("開いたときは前に見ていた年ではなく今の期間", [p.y, p.m, p.shown], nowM ? [Y, nowM, true] : [Y - 1, 12, true]); }
 
 /* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");

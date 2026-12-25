@@ -4,6 +4,7 @@ export const app = {
   services: null,  // application/services.js
   rates: null,     // application/deductionRates.js（国税庁から取った控除の金額）
   render: () => {},
+  whenIdle: f => f(), // 入力の途中なら、終わるのを待ってから f を動かして描き直す
   setStatus: () => {},
 };
 

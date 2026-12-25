@@ -263,6 +263,34 @@ eq("豊岡市: 所得割 6.1%（指定都市ではない）", J([M.municipalityP
 eq("2023年度までは森林環境税の代わりに復興特別税（市・県 500円ずつ）", J([M.municipalityPreset("東京都", "", 2023).flatCity, M.municipalityPreset("東京都", "", 2023).flatPref]), J([3500, 1500]));
 eq("同じ名前でも違う都道府県の市は一般の市町村", M.municipalityPreset("東京都", "横浜市", 2027).designated, false);
 eq("知らない都道府県は null", M.municipalityPreset("", "", 2027), null);
+
+// --- 取った税率（国税庁・総務省）: from の年からだけ差し替え、前の年と住民税の控除は組み込みの値のまま ---
+eq("基礎控除 2028 132万以下は 99万", C.basicIT(2028, 1000000) + "," + C.basicIT(2028, 2000000), "990000,620000");
+C.setFetchedIncomeTax({ bracket: { from: 2027, rows: [[1949000, 6, 0], [3299000, 10, 0], [6949000, 20, 0], [8999000, 23, 0], [null, 50, 0]] },
+  basic: { from: 2027, years: [[2027, [[5000000, 1100000], [25000000, 600000]]], [2029, [[25000000, 700000]]]] },
+  salaryMin: { from: 2027, years: { 2027: 800000 }, onward: [2029, 850000] },
+  life: { from: 2027, rows: [[30000, 1, 0], [60000, 0.5, 15000], [120000, 0.25, 30000]], max: 60000, total: 150000 }, quake: { from: 2027, value: 70000 } });
+eq("取った税率表", J([C.incomeTax(1000000, 2026), C.incomeTax(1000000, 2027), C.bracket(99000000, 2027)[1]]), J([51000, 61200, 50]));
+eq("取った基礎控除", J([2026, 2027, 2028, 2029].map(function (y) { return C.basicIT(y, 4000000); }).concat(C.basicIT(2027, 25000001))), J([1040000, 1100000, 1100000, 700000, 0]));
+eq("取った給与所得控除の最低額（住民税は変えない・年分の無い年は組み込み）", J([C.kyuyoShotoku(1500000, 2026), C.kyuyoShotoku(1500000, 2027), C.kyuyoShotoku(1500000, 2027, true), C.kyuyoShotoku(1500000, 2028), C.kyuyoShotoku(1500000, 2029)]), J([760000, 700000, 810000, 810000, 650000]));
+eq("取った生命保険料・地震保険料控除", J([C.lifeIT(100000, 2026), C.lifeIT(100000, 2027), C.lifeIT(130000, 2027), C.lifeMaxIT(2027), C.quakeMaxIT(2026), C.quakeMaxIT(2027)]), J([40000, 55000, 60000, 150000, 50000, 70000]));
+C.setFetchedIncomeTax({ bracket: { from: 2020 }, basic: "x" });
+eq("形のおかしい税率は使わない", J([C.incomeTax(1000000, 2027), C.basicIT(2027, 4000000)]), J([51000, 1040000]));
+C.setFetchedIncomeTax(null);
+C.setFetchedDisability({ from: 2027, general: 300000, special: 450000 });
+eq("取った障害者控除（住民税は変えない）", J([C.disabilityDeduction("一般", 2026).it, C.disabilityDeduction("一般", 2027), C.disabilityDeduction("特別", 2027).it]), J([270000, { it: 300000, rt: 260000, diff: 10000 }, 450000]));
+C.setFetchedDisability(null);
+// 標準税率が変わっても、自治体独自の上乗せ・引き下げはそのまま足す
+var RS = [{ from: 2024, cityRate: 6, prefRate: 4 }], place = function (pref, city) { Object.assign(RS[0], M.municipalityPreset(pref, city, 2026), { auto: true }); };
+place("愛知県", "名古屋市");
+eq("税率が同じなら行を足さない", J([C.syncResidentSetting(RS, 2026, M.municipalityPreset), RS.length]), J([false, 1]));
+M.setFetchedStandard({ from: 2027, city: 7, pref: 3, desCity: 8.5, desPref: 1.5, flatCity: 3200, flatPref: 1100, forest: 1200 });
+eq("取った標準税率＋名古屋市の減税・愛知県の上乗せ", J(M.municipalityPreset("愛知県", "名古屋市", 2027)), J({ pref: "愛知県", city: "名古屋市", designated: true, cityRate: 8.2, prefRate: 1.5, flatCity: 3000, flatPref: 2800 }));
+eq("前の年度は組み込みの標準税率", M.municipalityPreset("愛知県", "名古屋市", 2026).cityRate, 7.7);
+eq("税率が変わった年度から新しい行になり、前の年度の行は残る", J([C.syncResidentSetting(RS, 2027, M.municipalityPreset), RS.map(function (r) { return [r.from, r.cityRate, r.auto]; })]), J([true, [[2024, 7.7, true], [2027, 8.2, true]]]));
+var RM = [{ from: 2024, cityRate: 5, pref: "愛知県", city: "名古屋市", auto: false }];
+eq("手で直した設定は自動で変えない", J([C.syncResidentSetting(RM, 2027, M.municipalityPreset), RM.length, RM[0].cityRate]), J([false, 1, 5]));
+M.setFetchedStandard(null);
 var ML = P("domain/tax/municipalityList.js").MUNICIPALITIES;
 eq("市区町村は 47 都道府県で 1,747（東京23区を含む）", J([Object.keys(ML).length, Object.values(ML).reduce(function (n, v) { return n + v.length; }, 0), ML["東京都"].indexOf("千代田区") >= 0]), J([47, 1747, true]));
 eq("都道府県の名前が税率の表とそろっている", J(Object.keys(ML)), J(M.PREF_NAMES));

@@ -113,6 +113,7 @@ eq("予算の合計", s.budgetExp, 80000);
 eq("27日より前は前月の期", cf.currentPeriodMonth(new Date(2026, 10, 26), 2026), 10);
 eq("27日からは当月の期", cf.currentPeriodMonth(new Date(2026, 10, 27), 2026), 11);
 eq("1月の 27日より前は期なし", cf.currentPeriodMonth(new Date(2026, 0, 5), 2026), null);
+eq("年明けの 26日までは、前の年の 12月の期", cf.currentPeriodMonth(new Date(2027, 0, 5), 2026), 12);
 eq("別の年は期なし", cf.currentPeriodMonth(new Date(2027, 5, 30), 2026), null);
 var made = 0, row = cf.incomeRowNamed(O, "立替金精算", function () { made++; return "in9"; });
 eq("無い収入の行は作る", [made, row.id, O.incomes.length], [1, "in9", 3]);
@@ -120,12 +121,28 @@ eq("ある行はそのまま", cf.incomeRowNamed(O, "給与", function () { thro
 
 // --- 予算 ---
 var B = { pattern: "normal", items: [{ name: "食費", normal: 3000, saving: 2000, labels: ["食費"] }, { name: "雑費", normal: 1000, saving: 500, labels: [] }] };
+var na = P("domain/ledger/nationalAverage.js"), nn = 0, NB = { labels: ["食費", "その他", "計上済"], budget: { pattern: "normal", items: [] } };
+eq("全国平均の予算を入れる（ラベルは「その他」の前に足す）", [na.fillAverageBudget(NB, function () { return "b" + ++nn; }), NB.budget.items.length, NB.labels[0], NB.labels.slice(-2)], [true, 10, "食費", ["その他", "計上済"]]);
+eq("項目があれば入れない", na.fillAverageBudget(NB, function () { return "x"; }), false);
+// 家計調査 2025年平均の消費支出 259,880・173,042・314,001 円（費目の四捨五入で 2 円まで違う）
+eq("10 費目の合計が消費支出と合う", [["all", 259880], ["single", 173042], ["family", 314001]].map(function (h) { na.changeHousehold(NB.budget, h[0]);
+  return Math.abs(NB.budget.items.reduce(function (a, i) { return a + i.normal; }, 0) - h[1]) <= 2; }), [true, true, true]);
+na.changeHousehold(NB.budget, "single");
+var living = NB.budget.items.filter(function (i) { return ["housing", "medical", "education"].indexOf(i.avg) < 0; }), tot = function (k) { return living.reduce(function (a, i) { return a + bu.planOf(i, k); }, 0); };
+eq("超節約は単身の生活扶助 77,240円とほぼ同じ（3% 以内）で、節約より少ない", [Math.abs(tot("super") / 77240 - 1) < 0.03, tot("super") < tot("saving"), tot("saving") < tot("normal")], [true, true, true]);
+eq("住居・医療・教育は減らさない", NB.budget.items.filter(function (i) { return living.indexOf(i) < 0; }).every(function (i) { return bu.planOf(i, "super") === i.normal; }), true);
+eq("手で入れた額を優先・0 も有効・ラベルから費目が分かれば率を使う・分からなければ減らさない", [bu.planOf({ normal: 1000, saving: 700, labels: ["食費"] }, "saving"), bu.planOf({ normal: 1000, super: 0 }, "super"), bu.planOf({ normal: 10000, labels: ["外食費"] }, "super"), bu.planOf({ normal: 12345, labels: ["謎"] }, "super")], [700, 0, 7000, 12345]);
+var OB = { items: [{ avg: "food", normal: 80000, saving: 77394, super: 77394 }, { avg: "housing", normal: 1, saving: 5, super: 19824 }] };
+eq("前の版が入れた平均額の写しだけ消す", [na.dropCopiedAverages(OB), OB.items, na.dropCopiedAverages(OB)], [true, [{ avg: "food", normal: 80000 }, { avg: "housing", normal: 1, saving: 5, super: 19824 }], false]);
+eq("自分で足した項目に平均は無い", na.averageOf(NB.budget, { name: "雑費" }), null);
 var rep = bu.budgetReport(B, list, "2026-11");
 eq("予算と実績", rep.rows.map(function (r) { return [r.plan, r.actual, r.has]; }), [[3000, 2000, true], [1000, 0, false]]);
 eq("紐づかないラベル", rep.unmapped, [["日用品", 500]]);
 eq("パターンの合計", [rep.sumP("normal"), rep.sumP("saving")], [4000, 2500]);
 eq("紐づく項目だけの合計", [rep.planT, rep.actT], [3000, 2000]);
-eq("ラベルの入力を分ける", bu.parseLabelList("食費、外食費, 日用品  "), ["食費", "外食費", "日用品"]);
+var LB = { pattern: "normal", items: [{ name: "食費", normal: 1, labels: ["食費"] }, { name: "日用品", normal: 1, labels: [] }, { name: "日用品", normal: 1 }, { name: "食費", normal: 1, labels: [] }, { name: "家賃", normal: 1, labels: [] }] };
+eq("足した項目は同じ名前のラベルに結びつく（ほかの項目が使っているラベル・無いラベルには結びつかない）", bu.budgetReport(LB, list, "2026-11", ["食費", "日用品"]).rows.map(function (r) { return r.labels; }), [["食費"], ["日用品"], [], [], []]);
+eq("足した項目の率も名前から", bu.planOf({ name: "外食費", normal: 10000, labels: [] }, "super"), 7000);
 
 // --- 固定・光熱費 ---
 var F = { startBalance: 1000, months: ["2026-01", "2026-02", "2026-03"], halfAdjust: { "2026-02": 100 }, refunds: { "2026-03": 500 },

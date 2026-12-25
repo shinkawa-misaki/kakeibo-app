@@ -9,7 +9,13 @@ const TABLE = {
   "特別": { it: 400000, rt: 300000, diff: 100000 },
 };
 
+// 国税庁から取った所得税の額（from の年分から使う。null なら組み込みの値だけ）
+let F = null;
+export function setFetchedDisability(v) { F = v?.from >= 2000 && v.general > 0 && v.special > 0 ? v : null; }
+
 // kind: "" / "一般" / "特別"（それ以外は控除なし）
-export function disabilityDeduction(kind) {
-  return TABLE[kind] || { it: 0, rt: 0, diff: 0 };
+export function disabilityDeduction(kind, year = 0) {
+  const t = TABLE[kind];
+  if (!t) return { it: 0, rt: 0, diff: 0 };
+  return F && year >= F.from ? { ...t, it: kind === "特別" ? F.special : F.general } : t;
 }
