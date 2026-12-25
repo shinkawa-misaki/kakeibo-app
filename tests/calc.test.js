@@ -213,7 +213,11 @@ eq("豊岡市: 所得割 6.1%（指定都市ではない）", J([M.municipalityP
 eq("2023年度までは森林環境税の代わりに復興特別税（市・県 500円ずつ）", J([M.municipalityPreset("東京都", "", 2023).flatCity, M.municipalityPreset("東京都", "", 2023).flatPref]), J([3500, 1500]));
 eq("同じ名前でも違う都道府県の市は一般の市町村", M.municipalityPreset("東京都", "横浜市", 2027).designated, false);
 eq("知らない都道府県は null", M.municipalityPreset("", "", 2027), null);
-eq("その都道府県で選べる市", J(M.citiesOf("神奈川県")), J(["横浜市", "川崎市", "相模原市"]));
+var ML = P("domain/tax/municipalityList.js").MUNICIPALITIES;
+eq("市区町村は 47 都道府県で 1,747（東京23区を含む）", J([Object.keys(ML).length, Object.values(ML).reduce(function (n, v) { return n + v.length; }, 0), ML["東京都"].indexOf("千代田区") >= 0]), J([47, 1747, true]));
+eq("都道府県の名前が税率の表とそろっている", J(Object.keys(ML)), J(M.PREF_NAMES));
+eq("指定都市・独自の税率の市が市区町村の一覧にある", MD.DESIGNATED_CITIES.concat(MD.OTHER_CITIES).filter(function (c) { return (ML[c.pref] || []).indexOf(c.name) < 0; }).map(function (c) { return c.name; }).length, 0);
+eq("その都道府県の市区町村を選べる", J([M.citiesOf("神奈川県").slice(0, 3), M.citiesOf("神奈川県").indexOf("鎌倉市") >= 0, M.citiesOf("").length]), J([["横浜市", "川崎市", "相模原市"], true, 0]));
 eq("上乗せの課税期間が過ぎた年度は知らせる", M.presetWarnings("広島県", "", 2027).length, 1);
 eq("課税期間の中なら知らせない", M.presetWarnings("広島県", "", 2026).length, 0);
 
