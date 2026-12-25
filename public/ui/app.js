@@ -3,6 +3,8 @@ export const app = {
   store: null,     // application/store.js
   services: null,  // application/services.js
   rates: null,     // application/deductionRates.js（国税庁から取った控除の金額）
+  device: null,    // infrastructure/deviceRepository.js（インストールして使う版だけ）
+  sync: null,      // application/sync.js（同上）
   render: () => {},
   setStatus: () => {},
 };

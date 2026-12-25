@@ -192,6 +192,14 @@ dialog.wide{max-width:960px}
 tr.dup td{opacity:.45;text-decoration:line-through}
 .hint{font-size:12px;color:var(--muted);font-weight:400}
 .hidden{display:none}
+[hidden]{display:none!important}
+.guide{max-width:560px;margin:24px auto}
+.guide h2{font-size:18px;margin:0 0 8px}
+.guide li{margin:8px 0}
+#dlgForm h4{margin:20px 0 6px}
+.qr{background:#fff;border-radius:14px;max-width:300px;margin:0 auto}
+.qr svg{display:block;width:100%;height:auto}
+.cam{width:100%;max-height:50vh;border-radius:14px;background:#000;object-fit:cover}
 </style>
 </head>
 <body>
@@ -206,6 +214,8 @@ tr.dup td{opacity:.45;text-decoration:line-through}
     <button data-t="tax"><span class="i">🏛️</span>税金</button>
   </nav>
   <span id="status">読み込み中…</span>
+  <button class="b" id="updateBtn" hidden>新しい版に更新</button>
+  <button class="b" id="dataBtn" title="データと同期" aria-label="データと同期" hidden>⚙️</button>
 </div></header>
 <main id="view"></main>
 

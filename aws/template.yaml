@@ -1,0 +1,203 @@
+AWSTemplateFormatVersion: "2010-09-09"
+Description: Kakeibo app - static files, encrypted sync storage, yearly tax rates
+Parameters:
+  MaxRooms:
+    Type: Number
+    Default: 5
+    Description: Number of device groups that can sync (limits storage cost)
+  BudgetEmail:
+    Type: String
+    Default: ""
+    Description: Where to send cost alerts (empty - no alerts)
+Conditions:
+  HasBudget: !Not [!Equals [!Ref BudgetEmail, ""]]
+
+Resources:
+  Bucket: # app/ 配るファイル、sync/ 端末の暗号文
+    Type: AWS::S3::Bucket
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      PublicAccessBlockConfiguration: {BlockPublicAcls: true, BlockPublicPolicy: true, IgnorePublicAcls: true, RestrictPublicBuckets: true}
+      OwnershipControls: {Rules: [{ObjectOwnership: BucketOwnerEnforced}]}
+      LifecycleConfiguration:
+        Rules: [{Id: abort, Status: Enabled, AbortIncompleteMultipartUpload: {DaysAfterInitiation: 1}}]
+  BucketPolicy: # CloudFront は app/ だけ読める
+    Type: AWS::S3::BucketPolicy
+    Properties:
+      Bucket: !Ref Bucket
+      PolicyDocument:
+        Version: "2012-10-17"
+        Statement:
+          - Effect: Allow
+            Principal: {Service: cloudfront.amazonaws.com}
+            Action: s3:GetObject
+            Resource: !Sub "${Bucket.Arn}/app/*"
+            Condition: {StringEquals: {"AWS:SourceArn": !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"}}
+
+  Table:
+    Type: AWS::DynamoDB::Table
+    DeletionPolicy: Retain
+    UpdateReplacePolicy: Retain
+    Properties:
+      BillingMode: PROVISIONED # 常時無料の枠（読み書き 25 ずつ）の中に収める
+      ProvisionedThroughput: {ReadCapacityUnits: 5, WriteCapacityUnits: 5}
+      AttributeDefinitions: [{AttributeName: id, AttributeType: S}]
+      KeySchema: [{AttributeName: id, KeyType: HASH}]
+
+  SyncRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: "sts:AssumeRole"}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+      Policies:
+        - PolicyName: storage
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: ["dynamodb:GetItem", "dynamodb:PutItem", "dynamodb:UpdateItem", "dynamodb:DeleteItem"], Resource: !GetAtt Table.Arn}
+              - {Effect: Allow, Action: ["s3:GetObject", "s3:PutObject", "s3:DeleteObject"], Resource: !Sub "${Bucket.Arn}/sync/*"}
+              # 無いファイルを「権限が無い」ではなく「無い」と返してもらうために要る
+              - {Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Bucket.Arn}
+  SyncFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: sync_api.handler
+      MemorySize: 256
+      Timeout: 15
+      Role: !GetAtt SyncRole.Arn
+      Environment: {Variables: {TABLE: !Ref Table, BUCKET: !Ref Bucket, MAX_ROOMS: !Ref MaxRooms}}
+      Code: {ZipFile: "# deploy.sh puts the real code here"}
+  SyncUrl: # CloudFront を通さない呼び出しは断る（AWS_IAM）
+    Type: AWS::Lambda::Url
+    Properties: {TargetFunctionArn: !Ref SyncFunction, AuthType: AWS_IAM}
+  SyncUrlPermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SyncFunction
+      Action: lambda:InvokeFunctionUrl
+      FunctionUrlAuthType: AWS_IAM
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+  SyncInvokePermission:
+    Type: AWS::Lambda::Permission
+    Properties:
+      FunctionName: !Ref SyncFunction
+      Action: lambda:InvokeFunction
+      InvokedViaFunctionUrl: true
+      Principal: cloudfront.amazonaws.com
+      SourceArn: !Sub "arn:${AWS::Partition}:cloudfront::${AWS::AccountId}:distribution/${Distribution}"
+  SyncLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${SyncFunction}", RetentionInDays: 14}
+
+  RatesRole:
+    Type: AWS::IAM::Role
+    Properties:
+      AssumeRolePolicyDocument:
+        Version: "2012-10-17"
+        Statement: [{Effect: Allow, Principal: {Service: lambda.amazonaws.com}, Action: "sts:AssumeRole"}]
+      ManagedPolicyArns: [!Sub "arn:${AWS::Partition}:iam::aws:policy/service-role/AWSLambdaBasicExecutionRole"]
+      Policies:
+        - PolicyName: rates
+          PolicyDocument:
+            Version: "2012-10-17"
+            Statement:
+              - {Effect: Allow, Action: ["s3:GetObject", "s3:PutObject"], Resource: !Sub "${Bucket.Arn}/app/rates.json"}
+              - {Effect: Allow, Action: "s3:ListBucket", Resource: !GetAtt Bucket.Arn}
+  RatesFunction:
+    Type: AWS::Lambda::Function
+    Properties:
+      Runtime: python3.13
+      Architectures: [arm64]
+      Handler: rates_job.handler
+      MemorySize: 256
+      Timeout: 360
+      Role: !GetAtt RatesRole.Arn
+      Environment: {Variables: {BUCKET: !Ref Bucket, TZ: Asia/Tokyo}}
+      Code: {ZipFile: "# deploy.sh puts the real code here"}
+  RatesLogs:
+    Type: AWS::Logs::LogGroup
+    Properties: {LogGroupName: !Sub "/aws/lambda/${RatesFunction}", RetentionInDays: 14}
+  RatesSchedule: # 毎週月曜 4:23（日本時間）
+    Type: AWS::Events::Rule
+    Properties:
+      ScheduleExpression: cron(23 19 ? * SUN *)
+      Targets: [{Id: rates, Arn: !GetAtt RatesFunction.Arn}]
+  RatesSchedulePermission:
+    Type: AWS::Lambda::Permission
+    Properties: {FunctionName: !Ref RatesFunction, Action: "lambda:InvokeFunction", Principal: events.amazonaws.com, SourceArn: !GetAtt RatesSchedule.Arn}
+
+  BucketAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: {Name: !Sub "${AWS::StackName}-files", OriginAccessControlOriginType: s3, SigningBehavior: always, SigningProtocol: sigv4}
+  SyncAccess:
+    Type: AWS::CloudFront::OriginAccessControl
+    Properties:
+      OriginAccessControlConfig: {Name: !Sub "${AWS::StackName}-sync", OriginAccessControlOriginType: lambda, SigningBehavior: always, SigningProtocol: sigv4}
+  Headers:
+    Type: AWS::CloudFront::ResponseHeadersPolicy
+    Properties:
+      ResponseHeadersPolicyConfig:
+        Name: !Sub "${AWS::StackName}-headers"
+        SecurityHeadersConfig:
+          StrictTransportSecurity: {AccessControlMaxAgeSec: 31536000, IncludeSubdomains: false, Override: true}
+          ContentTypeOptions: {Override: true}
+          FrameOptions: {FrameOption: DENY, Override: true}
+          ReferrerPolicy: {ReferrerPolicy: no-referrer, Override: true}
+        CustomHeadersConfig:
+          Items: [{Header: Permissions-Policy, Value: "camera=(self), microphone=(), geolocation=()", Override: true}]
+  Distribution:
+    Type: AWS::CloudFront::Distribution
+    Properties:
+      DistributionConfig:
+        Enabled: true
+        HttpVersion: http2and3
+        PriceClass: PriceClass_200 # 日本を含む
+        DefaultRootObject: index.html
+        Origins:
+          - Id: files
+            DomainName: !GetAtt Bucket.RegionalDomainName
+            OriginPath: /app
+            OriginAccessControlId: !Ref BucketAccess
+            S3OriginConfig: {OriginAccessIdentity: ""}
+          - Id: sync
+            DomainName: !Select [2, !Split ["/", !GetAtt SyncUrl.FunctionUrl]]
+            OriginAccessControlId: !Ref SyncAccess
+            CustomOriginConfig: {OriginProtocolPolicy: https-only, OriginSSLProtocols: [TLSv1.2]}
+        DefaultCacheBehavior:
+          TargetOriginId: files
+          ViewerProtocolPolicy: redirect-to-https
+          Compress: true
+          CachePolicyId: 658327ea-f89d-4fab-a63d-7e88639e58f6 # Managed-CachingOptimized（no-cache のファイルは毎回確かめる）
+          ResponseHeadersPolicyId: !Ref Headers
+        CacheBehaviors:
+          - PathPattern: api/sync/*
+            TargetOriginId: sync
+            ViewerProtocolPolicy: https-only
+            AllowedMethods: [GET, HEAD, OPTIONS, PUT, PATCH, POST, DELETE]
+            CachePolicyId: 4135ea2d-6df8-44a3-9df3-4b5a84be39ad # Managed-CachingDisabled
+            OriginRequestPolicyId: b689b0a8-53d0-40ab-baf2-68738e2966ac # Managed-AllViewerExceptHostHeader
+            ResponseHeadersPolicyId: !Ref Headers
+
+  Budget:
+    Type: AWS::Budgets::Budget
+    Condition: HasBudget
+    Properties:
+      Budget: {BudgetType: COST, TimeUnit: MONTHLY, BudgetLimit: {Amount: 1, Unit: USD}}
+      NotificationsWithSubscribers:
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 10}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref BudgetEmail}]
+        - Notification: {NotificationType: ACTUAL, ComparisonOperator: GREATER_THAN, Threshold: 100}
+          Subscribers: [{SubscriptionType: EMAIL, Address: !Ref BudgetEmail}]
+
+Outputs:
+  Url: {Value: !Sub "https://${Distribution.DomainName}/"}
+  Bucket: {Value: !Ref Bucket}
+  SyncFunction: {Value: !Ref SyncFunction}
+  RatesFunction: {Value: !Ref RatesFunction}
