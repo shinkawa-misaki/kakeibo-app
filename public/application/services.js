@@ -94,6 +94,5 @@ export function createServices(store) {
       if (!v) { rs.pref = pref || ""; rs.city = name; commit(); return false; }
       Object.assign(rs, v); commit(); return true;
     },
-    removeResidentSetting(i) { D().tax.resident.splice(i, 1); commit(); },
   };
 }
