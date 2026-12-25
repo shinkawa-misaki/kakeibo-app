@@ -198,5 +198,24 @@ eq("その年度に使う設定の行", JSON.stringify([2019, 2020, 2027, 2028, 
 eq("年度から設定を足す（使っていた設定を写し、年度の順に並べる）", JSON.stringify([C.addResidentSettingFrom(RL, 2027), RL.map(function (r) { return [r.from, r.cityRate]; })]),
    "[1,[[2020,6],[2027,6],[2028,8]]]");
 
+// --- 自治体を選んで住民税の設定を入れる ---
+var M = P("domain/tax/municipalities.js"), MD = P("domain/tax/municipalityData.js");
+var J = function (x) { return JSON.stringify(x); };
+eq("都道府県は 47", MD.PREFECTURES.length, 47);
+eq("政令指定都市は 20", MD.DESIGNATED_CITIES.length, 20);
+eq("一般の市町村（東京都）: 市 6%・県 4%、均等割 3,000・1,000＋森林環境税", J(M.municipalityPreset("東京都", "", 2027)),
+   J({ pref: "東京都", city: "", designated: false, cityRate: 6, prefRate: 4, flatCity: 3000, flatPref: 2000 }));
+eq("指定都市（大阪市）: 市 8%・県 2%、県の森林環境税 +300", J(M.municipalityPreset("大阪府", "大阪市", 2027)),
+   J({ pref: "大阪府", city: "大阪市", designated: true, cityRate: 8, prefRate: 2, flatCity: 3000, flatPref: 2300 }));
+eq("神奈川県の一般の市町村: 県の所得割 4.025%", M.municipalityPreset("神奈川県", "鎌倉市", 2027).prefRate, 4.025);
+eq("名古屋市: 市民税減税で 7.7%・2,800円", J([M.municipalityPreset("愛知県", "名古屋市", 2027).cityRate, M.municipalityPreset("愛知県", "名古屋市", 2027).flatCity]), J([7.7, 2800]));
+eq("豊岡市: 所得割 6.1%（指定都市ではない）", J([M.municipalityPreset("兵庫県", "豊岡市", 2027).cityRate, M.municipalityPreset("兵庫県", "豊岡市", 2027).designated]), J([6.1, false]));
+eq("2023年度までは森林環境税の代わりに復興特別税（市・県 500円ずつ）", J([M.municipalityPreset("東京都", "", 2023).flatCity, M.municipalityPreset("東京都", "", 2023).flatPref]), J([3500, 1500]));
+eq("同じ名前でも違う都道府県の市は一般の市町村", M.municipalityPreset("東京都", "横浜市", 2027).designated, false);
+eq("知らない都道府県は null", M.municipalityPreset("", "", 2027), null);
+eq("その都道府県で選べる市", J(M.citiesOf("神奈川県")), J(["横浜市", "川崎市", "相模原市"]));
+eq("上乗せの課税期間が過ぎた年度は知らせる", M.presetWarnings("広島県", "", 2027).length, 1);
+eq("課税期間の中なら知らせない", M.presetWarnings("広島県", "", 2026).length, 0);
+
 console.log("OK " + ok + " / NG " + ng);
 process.exit(ng ? 1 : 0);
