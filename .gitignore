@@ -13,3 +13,6 @@ __pycache__/
 .DS_Store
 # 別のデータで動かすときのデータ（python3 server.py 8766 --data sandbox）
 sandbox/
+# 国税庁から取った控除の金額（server.py が年 1 回書く）
+deduction_rates.json
+deduction_rates.json.tmp

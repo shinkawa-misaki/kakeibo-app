@@ -4,6 +4,8 @@ import { $ } from "./format.js";
 import { createStore } from "../application/store.js";
 import { createServices } from "../application/services.js";
 import { httpRepository } from "../infrastructure/httpRepository.js";
+import { deductionRatesApi } from "../infrastructure/deductionRatesApi.js";
+import { createDeductionRates } from "../application/deductionRates.js";
 import { renderOverview } from "./views/overview.js";
 import { renderTx } from "./views/transactions.js";
 import { renderBudget } from "./views/budget.js";
@@ -50,7 +52,7 @@ store.subscribe(() => setTimeout(() => {
 }));
 window.addEventListener("beforeunload", () => store.flush());
 
-Object.assign(app, { store, services: createServices(store), render, setStatus });
+Object.assign(app, { store, services: createServices(store), rates: createDeductionRates(deductionRatesApi), render, setStatus });
 
 /* 入力セル: data-path="a|b|c" で文書の中を書き換える */
 document.addEventListener("change", e => {
@@ -69,7 +71,7 @@ document.addEventListener("keydown", e => {
 /* ---------- 起動 ---------- */
 (async () => {
   try {
-    await store.load();
+    await Promise.all([store.load(), app.rates.load()]);
     render();
   } catch (e) { setStatus("読み込みに失敗しました: " + e.message); }
 })();

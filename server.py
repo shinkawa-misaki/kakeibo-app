@@ -3,6 +3,7 @@
     python3 server.py          # http://127.0.0.1:8765 を開く
     python3 server.py 9000     # ポートを変える
     python3 server.py 8766 --data sandbox   # 別のデータで動かす（無ければ空の家計簿を作る。今のデータには触れない）
+    python3 server.py 8765 --no-fetch       # 控除の金額を国税庁から取りにいかない
 
 HTTP の受け口だけを持つ。データの読み書きは data_repository.py、シートの取り込みは import_sheet.py。
 """
@@ -11,11 +12,14 @@ import json
 import os
 import subprocess
 import sys
+import threading
+import time
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, HERE)  # python3 -I でも同じフォルダのモジュールを読む
 from data_repository import JsonFileRepository  # noqa: E402
+import deduction_fetch  # noqa: E402
 
 
 
@@ -31,6 +35,32 @@ def data_dir(argv):
 
 DATA_DIR = data_dir(sys.argv)
 SANDBOX = DATA_DIR != HERE  # 別のデータで動かしているか
+RATES = os.path.join(DATA_DIR, deduction_fetch.FILE)  # 国税庁から取った控除の金額
+RATES_LOCK = threading.Lock()
+
+
+def read_rates():
+    try:
+        with open(RATES, encoding="utf-8") as f:
+            return f.read()
+    except OSError:
+        return "{}"
+
+
+def update_rates(force=False):
+    with RATES_LOCK:
+        return deduction_fetch.update(RATES, force=force)
+
+
+def rates_loop():
+    """1 時間ごとに、前に取ってから 1 年たったかを確かめる（たっていなければ通信しない）。
+    Mac のスリープ中は time.sleep の時計が止まるので、間隔を短くして、起きてから 1 時間以内に気づけるようにする"""
+    while True:
+        try:
+            update_rates()
+        except Exception as e:  # noqa: BLE001  取れなくても家計簿は動かし続ける
+            print("控除の金額を取れませんでした:", e, file=sys.stderr)
+        time.sleep(60 * 60)
 REPO = JsonFileRepository(os.path.join(DATA_DIR, "data.json"), os.path.join(DATA_DIR, "backups"))
 
 
@@ -89,6 +119,8 @@ class Handler(SimpleHTTPRequestHandler):
     def do_GET(self):
         if self.path == "/api/data":
             return self._json(200, load())
+        if self.path == "/api/deduction-rates":
+            return self._json(200, read_rates())
         return super().do_GET()
 
     def do_PUT(self):
@@ -102,6 +134,11 @@ class Handler(SimpleHTTPRequestHandler):
         return self._json(200, '{"ok":true}')
 
     def do_POST(self):
+        if self.path == "/api/deduction-rates/refresh":  # 「今すぐ取る」
+            try:
+                return self._json(200, json.dumps(update_rates(force=True), ensure_ascii=False))
+            except Exception as e:  # noqa: BLE001
+                return self._json(500, json.dumps({"error": str(e)}, ensure_ascii=False))
         if self.path != "/api/reimport":
             return self._json(404, '{"error":"not found"}')
         if SANDBOX:  # シートの取り込みはいつもの data.json に書くので、別のデータでは使わない
@@ -120,4 +157,6 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8765
     print(f"家計簿: http://127.0.0.1:{port}" + (f"（データ: {DATA_DIR}）" if SANDBOX else ""))
+    if "--no-fetch" not in sys.argv:
+        threading.Thread(target=rates_loop, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

@@ -2,6 +2,7 @@
 export const app = {
   store: null,     // application/store.js
   services: null,  // application/services.js
+  rates: null,     // application/deductionRates.js（国税庁から取った控除の金額）
   render: () => {},
   setStatus: () => {},
 };
