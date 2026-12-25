@@ -6,6 +6,7 @@ import { createServices } from "../application/services.js";
 import { httpRepository } from "../infrastructure/httpRepository.js";
 import { deductionRatesApi } from "../infrastructure/deductionRatesApi.js";
 import { createDeductionRates } from "../application/deductionRates.js";
+import { currentPeriod } from "../domain/ledger/cashflow.js";
 import { renderOverview } from "./views/overview.js";
 import { renderTx } from "./views/transactions.js";
 import { renderBudget } from "./views/budget.js";
@@ -31,6 +32,7 @@ function render(){
   const tab = viewState.tab;
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
+  if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
   render.last = tab;
   VIEWS[tab]();
   document.querySelectorAll(".scroll").forEach((s, i) => { if (keepScroll[i]) [s.scrollLeft, s.scrollTop] = keepScroll[i]; });
@@ -72,6 +74,7 @@ document.addEventListener("keydown", e => {
 (async () => {
   try {
     await Promise.all([store.load(), app.rates.load()]);
+    store.doc.overview.year = currentPeriod(new Date()).y; // 開いたときは、前に見ていた年ではなく今の期間を見せる
     const year = new Date().getFullYear();
     if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
     render();

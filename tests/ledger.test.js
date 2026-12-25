@@ -113,6 +113,7 @@ eq("予算の合計", s.budgetExp, 80000);
 eq("27日より前は前月の期", cf.currentPeriodMonth(new Date(2026, 10, 26), 2026), 10);
 eq("27日からは当月の期", cf.currentPeriodMonth(new Date(2026, 10, 27), 2026), 11);
 eq("1月の 27日より前は期なし", cf.currentPeriodMonth(new Date(2026, 0, 5), 2026), null);
+eq("年明けの 26日までは、前の年の 12月の期", cf.currentPeriodMonth(new Date(2027, 0, 5), 2026), 12);
 eq("別の年は期なし", cf.currentPeriodMonth(new Date(2027, 5, 30), 2026), null);
 var made = 0, row = cf.incomeRowNamed(O, "立替金精算", function () { made++; return "in9"; });
 eq("無い収入の行は作る", [made, row.id, O.incomes.length], [1, "in9", 3]);

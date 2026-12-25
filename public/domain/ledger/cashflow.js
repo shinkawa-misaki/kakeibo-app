@@ -15,11 +15,16 @@ export function summarizeCashflow(O) {
   return {dates, perDate, months, budgetExp};
 }
 
-// 今日が属する期（当月 27日〜翌月 10日）の月。27日より前なら前月の期。表示中の年でなければ null
+// 今日が属する期（当月 27日〜翌月 10日）の年と月。27日より前なら前月の期（1月の 26日までは前の年の 12月）
+export function currentPeriod(now) {
+  const y = now.getFullYear(), m = now.getMonth() + 1;
+  if (now.getDate() >= 27) return { y, m };
+  return m === 1 ? { y: y - 1, m: 12 } : { y, m: m - 1 };
+}
+// 今の期の月。表示中の年の期でなければ null
 export function currentPeriodMonth(now, year) {
-  const curM = now.getFullYear() === year ? now.getMonth() + 1 : null;
-  let cur = curM ? (now.getDate() >= 27 ? curM : curM - 1) : null; if (cur === 0) cur = null;
-  return cur;
+  const p = currentPeriod(now);
+  return p.y === year ? p.m : null;
 }
 
 export const newIncome = (id, name = "新しい収入") => ({id, name, account: "", values: {}});

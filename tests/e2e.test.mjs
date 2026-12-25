@@ -130,6 +130,8 @@ await js(`const s = document.querySelector("#pvMonth"); s.value = "5"; s.dispatc
 p = await pv(); eq("月を選ぶと KPI・表の列が変わり、その列が予算の右に来る", [p.m, p.th, p.kpi, p.shown], [5, "5/27", "5月の収入", true]);
 await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(200);
 p = await pv(); eq("› で次の月", [p.m, p.shown], [6, true]);
+await tab(2); await tab(1);
+p = await pv(); eq("別のタブから戻っても、選んだ月の列が見える", [p.m, p.shown], [6, true]);
 await js(`const s = document.querySelector("#pvMonth"); s.value = "1"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150);
 await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(500);
 p = await pv(); eq("1月で ‹ を押すと前の年の 12 月", [p.y, p.m, p.th, p.shown], [Y - 1, 12, "12/27", true]);
@@ -298,6 +300,10 @@ await sleep(200);
   eq("スマホ: どのタブもページとカードが画面の幅に収まる", phone, Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [i, { page: true, cards: true }])));
   eq("スマホ: タブ 6 つが 1 行で画面の中", await js(`const b = [...document.querySelectorAll("nav button")].map(x => x.getBoundingClientRect());
     return { rows: new Set(b.map(r => Math.round(r.top))).size, inside: b.every(r => r.right <= innerWidth) };`), { rows: 1, inside: true });
+  await tab(1); await js(`const s = document.querySelector("#pvMonth"); s.value = "6"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
+  eq("スマホ: 選んだ月の 2 列が、固定した項目名の列の右に見える", await js(`const v = document.querySelector("#ovt").closest(".scroll").getBoundingClientRect(), r = e => e.getBoundingClientRect();
+    const cur = [...document.querySelectorAll("#ovt thead th.cur")].map(r), name = r(document.querySelector("#ovt tr.exrow:not(.colhead) .sticky2"));
+    return [cur.length, cur[0].left >= name.right - 2, cur[1].right <= v.right + 1, Math.abs(name.left - v.left) < 2];`), [2, true, true, true]);
   await tab(6); await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`);
   eq("スマホ: 住民税の自治体設定は見出しつきの 2 列", await js(`const r = document.querySelector("#rst tbody tr"), t = document.querySelector("#rst");
     return { cols: getComputedStyle(r).gridTemplateColumns.split(" ").length, label: getComputedStyle(r.cells[1], "::before").content, fits: t.scrollWidth <= t.parentElement.clientWidth + 1 };`),
@@ -317,6 +323,11 @@ eq("明細・予算・固定費・給与の表に外枠と縦線", frameInfo, Ob
 const aligns = new Set();
 for (let i = 1; i <= 6; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
 eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
+
+/* ---------- 7c. 前に別の年を見ていても、開いたときは今の期間 ---------- */
+{ const D3 = await serverDoc(); D3.overview.year = Y - 2; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D3) });
+  await load(); await tab(1); p = await pv();
+  eq("開いたときは前に見ていた年ではなく今の期間", [p.y, p.m, p.shown], nowM ? [Y, nowM, true] : [Y - 1, 12, true]); }
 
 /* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");
