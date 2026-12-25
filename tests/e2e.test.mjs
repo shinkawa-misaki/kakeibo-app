@@ -85,6 +85,15 @@ async function load() {
 
 /* ---------- 架空のデータを入れる ---------- */
 const now = new Date(), Y = now.getFullYear();
+const bv = () => js(`return [+document.querySelector("#bYear").value, +document.querySelector("#bMonth").value, [...document.querySelectorAll(".kpi .l")].at(-1).textContent]`);
+const bset = (id, v) => js(`const s = document.querySelector("${id}"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return 1;`);
+await load(); await tab(3);
+eq("予算: 明細が無くても今月が選ばれ、12 か月から選べる", [(await bv()).slice(0, 2), await js(`return document.querySelector("#bMonth").options.length`)], [[Y, now.getMonth() + 1], 12]);
+await bset("#bMonth", 1); await js(`document.querySelector("#bPrev").click(); return 1;`);
+{ const v = await bv(); eq("予算: 1月で ‹ を押すと前の年の 12 月", [v[0], v[1], v[2].includes("12月")], [Y - 1, 12, true]); }
+await bset("#bYear", Y); await bset("#bMonth", 5);
+eq("予算: 年と月を選べる", (await bv()).slice(0, 2), [Y, 5]);
+await tab(1);
 const D0 = await serverDoc();
 eq("空の家計簿に収支の項目が最初から入っている", [D0.overview.incomes.map(r => r.name).slice(0, 2), D0.overview.expenses.some(r => r.name === "食費"), D0.overview.expenses.every(r => r.group && !Object.keys(r.values).length)], [["給与", "ボーナス"], true, true]);
 await load();
@@ -188,6 +197,13 @@ eq("二重の明細（カードと銀行）が見つかる", dupRows, 1);
 await js(`document.querySelector("#dupGo").click(); return 1;`); await waitSaved();
 doc = await serverDoc();
 eq("二重の明細を消すと、前に入れたほうが残る", doc.transactions.map(t => t.id), ["t1", "t2", "t3", "t5"]);
+
+await tab(3); await js(`document.querySelector("#addB").click(); return 1;`); await sleep(100);
+await js(`const e = document.querySelector('#bt [data-lbl="0"]'); e.value = "食費"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(100);
+await bset("#bYear", Y); await bset("#bMonth", 11);
+{ const actual = () => js(`return document.querySelector(".hbar .r").textContent.split(" / ")[0]`), nov = await actual(); await bset("#bMonth", 10);
+  eq("予算: 選んだ月の明細だけが実績になる", [nov, await actual()], ["2,180", "0"]); }
+await tab(2);
 
 /* ---------- 6. CSV の取り込み: 前後の重複を除く・ラベルの自動振り分け・選び直し ---------- */
 const csv = [
