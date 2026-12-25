@@ -27,6 +27,8 @@ export function createServices(store) {
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
+    // 給料日（payday）・最終引き落とし日（lastDebit）を決める。入れた金額は動かさない
+    setPeriodDay(key, day) { D().overview[key] = day; commit(); },
     addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
     addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },

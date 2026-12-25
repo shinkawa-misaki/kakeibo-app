@@ -1,31 +1,33 @@
-// 収支概要タブ: 支払日（27日・翌10日）ごとの収入・支出の表と、月の収支差
+// 収支概要タブ: 選んだ月（給料日〜最終引き落とし日）の収入・支出の表と、1 年分の月の収支差
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, dLabel } from "../format.js";
 import { cell } from "../cells.js";
-import { summarizeCashflow, currentPeriod, currentPeriodMonth } from "../../domain/ledger/cashflow.js";
+import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, paydayOf, lastDebitOf } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
+const dayOptions = v => Array.from({length: 31}, (_, i) => i + 1).map(d => `<option value="${d}" ${d === v ? "selected" : ""}>${d === 31 ? "月末" : d + "日"}</option>`).join("");
 
 export function renderOverview(){
   const D = app.store.doc, S = app.services, O = D.overview, C = summarizeCashflow(O);
-  // 当月の期間: 当月27日〜翌月10日。27日より前なら前月の期間
-  const now = currentPeriodMonth(new Date(), O.year);
-  // 選んでいる月（年は O.year）。未選択なら今の期間、今年でなければ 1月
+  const now = currentPeriodMonth(new Date(), O.year, O); // 今の月（最終引き落とし日までは、その月のまま）
+  // 選んでいる月（年は O.year）。未選択なら今の月、今年でなければ 1月
   if (!V.ovMonth) { V.ovMonth = now || 1; V.ovScroll = true; }
-  const cur = V.ovMonth;
+  const cur = V.ovMonth, cm = C.months[cur - 1];
+  const per = C.perDate.slice((cur - 1) * 2, cur * 2), slots = per.map(p => p.d); // この月の 2 つの欄
+  const P = periodOf(O, `${O.year}-${String(cur).padStart(2, "0")}`), days = [[P.start, "給料日"], [P.end, "最終引き落とし日"]];
   const yearInc = C.months.reduce((a, m) => a + m.inc, 0), yearExp = C.months.reduce((a, m) => a + m.exp, 0);
-  const cm = C.months[cur - 1];
-  const nextYm = m => m === 12 ? `1/10` : `${m + 1}/10`;
   const max = Math.max(1, ...C.months.map(m => Math.abs(m.diff)));
-  const curDates = cur ? new Set([C.dates[(cur-1)*2], C.dates[(cur-1)*2+1]]) : new Set();
-  const mb = i => i % 2 === 0 ? "mb" : ""; // 月の始まり（27日）の列。左に濃い縦線を引く
-  const thD = C.dates.map((d, i) => `<th class="${curDates.has(d) ? "cur" : ""} ${mb(i)}">${dLabel(d)}</th>`).join("");
-  const row = (r, kind, cls = "") => `<tr class="${cls}">
-      <td class="t sticky">${kind === "in" ? cell(`overview|incomes|${idx(O.incomes, r)}|name`, r.name, "w") : cell(`overview|expenses|${idx(O.expenses, r)}|group`, r.group, "w")}</td>
-      <td class="t sticky2">${kind === "in" ? cell(`overview|incomes|${idx(O.incomes, r)}|account`, r.account, "w") : cell(`overview|expenses|${idx(O.expenses, r)}|name`, r.name, "w")}</td>
-      ${kind === "ex" ? `<td class="sticky3">${cell(`overview|expenses|${idx(O.expenses, r)}|budget`, r.budget)}</td>` : `<td class="sticky3"></td>`}
-      ${C.dates.map((d, i) => `<td class="${mb(i)}">${cell(`overview|${kind === "in" ? "incomes" : "expenses"}|${idx(kind === "in" ? O.incomes : O.expenses, r)}|values|${d}`, r.values[d])}</td>`).join("")}
+  const heads = tag => days.map(([d, n]) => `<${tag} class="cur">${dLabel(d)}<br><small>${n}</small></${tag}>`).join("") + `<${tag}>合計</${tag}>`;
+  const row = (r, kind, cls = "") => {
+    const list = kind === "in" ? "incomes" : "expenses", at = `overview|${list}|${idx(O[list], r)}`;
+    return `<tr class="${cls}">
+      <td class="t sticky">${kind === "in" ? cell(`${at}|name`, r.name, "w") : cell(`${at}|group`, r.group, "w")}</td>
+      <td class="t sticky2">${kind === "in" ? cell(`${at}|account`, r.account, "w") : cell(`${at}|name`, r.name, "w")}</td>
+      <td class="sticky3">${kind === "ex" ? cell(`${at}|budget`, r.budget) : ""}</td>
+      ${slots.map(d => `<td>${cell(`${at}|values|${d}`, r.values[d])}</td>`).join("")}
+      <td>${yen(slots.reduce((a, d) => a + (Number(r.values[d]) || 0), 0) || "")}</td>
       <td><button class="x" data-del="${kind}" data-id="${r.id}" title="行を削除">✕</button></td></tr>`;
+  };
   const thisYear = new Date().getFullYear();
   $("#view").innerHTML = `
   <div class="period">
@@ -33,39 +35,42 @@ export function renderOverview(){
     <select class="f" id="pvYear" aria-label="年">${[...new Set([O.year - 2, O.year - 1, O.year, O.year + 1, O.year + 2, thisYear])].sort().map(y => `<option value="${y}" ${y === O.year ? "selected" : ""}>${y}年</option>`).join("")}</select>
     <select class="f" id="pvMonth" aria-label="月">${C.months.map(m => `<option value="${m.m}" ${m.m === cur ? "selected" : ""}>${m.m}月</option>`).join("")}</select>
     <button class="b ic" id="pvNext" title="次の月" aria-label="次の月">›</button>
-    <span class="hint">${cur}/27・${nextYm(cur)} の入出金</span>
     ${now && cur === now ? "" : `<button class="b" id="pvNow">今月へ</button>`}
+  </div>
+  <div class="row paydays">
+    <label>給料日 <select class="f" id="ovPayday">${dayOptions(paydayOf(O))}</select></label>
+    <label>最終引き落とし日 <select class="f" id="ovLastDebit">${dayOptions(lastDebitOf(O))}</select></label>
+    <span class="hint">${cur}月は ${dLabel(P.start)}〜${dLabel(P.end)}。最終引き落とし日を過ぎると、次の月に切り替わります</span>
   </div>
   <div class="kpis">
     <div class="kpi"><div class="l">${cur}月の収入</div><div class="v">${yen(cm.inc)}</div></div>
     <div class="kpi"><div class="l">${cur}月の支出</div><div class="v">${yen(cm.exp)}</div></div>
     <div class="kpi"><div class="l">${cur}月の収支差</div><div class="v ${sgn(cm.diff)}">${cm.inc || cm.exp ? yen(cm.diff) : "—"}</div></div>
-    <div class="kpi"><div class="l">${O.year}年の収支差</div><div class="v ${sgn(yearInc-yearExp)}">${yen(yearInc - yearExp)}</div><div class="hint">収入 ${yen(yearInc)} ／ 支出 ${yen(yearExp)}</div></div>
   </div>
   <div class="card">
-    <h2>月別の収支差 <span class="hint">各月27日＋翌月10日の入出金。棒を押すとその月を選びます</span><span class="sp"></span>
-      <span class="legend"><span><i style="background:var(--pos)"></i>プラス</span><span><i style="background:var(--neg)"></i>マイナス</span></span></h2>
+    <h2>収支表 <span class="hint">${O.year}年${cur}月</span><span class="sp"></span>
+      <button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
+    <div class="ovlabel">収入</div>
+    <div class="scroll" style="max-height:70vh"><table id="ovt" class="frames">
+      <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3"></th>${heads("th")}<th></th></tr></thead>
+      <tbody>
+      ${O.incomes.map(r => row(r, "in")).join("")}
+      <tr class="sum top end"><td class="t sticky">収入合計</td><td class="sticky2"></td><td class="sticky3"></td>${per.map(p => `<td>${yen(p.inc || "")}</td>`).join("")}<td>${yen(cm.inc || "")}</td><td></td></tr>
+      <tr class="gap label"><td colspan="7"><span class="ovlabel">支出</span></td></tr>
+      <tr class="colhead start exrow"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${heads("td")}<td></td></tr>
+      ${O.expenses.map(r => row(r, "ex", "exrow")).join("")}
+      <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${per.map(p => `<td>${yen(p.exp || "")}</td>`).join("")}<td>${yen(cm.exp || "")}</td><td></td></tr>
+      </tbody></table></div>
+    <p class="hint">セルをクリックして直接編集できます。</p>
+  </div>
+  <details class="fold" data-fold="ov-year"><summary>📊 ${O.year}年の月別の収支差</summary><div class="body">
+    <p class="hint">${O.year}年の収支差 <b class="${sgn(yearInc - yearExp)}">${yen(yearInc - yearExp)}</b>（収入 ${yen(yearInc)} ／ 支出 ${yen(yearExp)}）。棒を押すとその月を選びます
+      <span class="legend"><span><i style="background:var(--pos)"></i>プラス</span><span><i style="background:var(--neg)"></i>マイナス</span></span></p>
     <div class="chart">${C.months.map(m => `<div class="col ${cur === m.m ? "sel" : ""}" data-m="${m.m}" title="${m.m}月: 収入 ${yen(m.inc)} / 支出 ${yen(m.exp)}">
       <div class="vl">${m.inc || m.exp ? yen(m.diff) : ""}</div>
       <div class="bv" style="height:${Math.abs(m.diff)/max*80}%;background:var(--${m.diff < 0 ? "neg" : "pos"});"></div>
       <div class="lb">${m.m}月</div></div>`).join("")}</div>
-  </div>
-  <div class="card">
-    <h2>収支表 <span class="hint">${O.year}年</span><span class="sp"></span>
-      <button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
-    <div class="ovlabel">収入</div>
-    <div class="scroll" style="max-height:70vh"><table id="ovt" class="frames">
-      <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3">予算</th>${thD}<th></th></tr></thead>
-      <tbody>
-      ${O.incomes.map(r => row(r, "in")).join("")}
-      <tr class="sum top end"><td class="t sticky">収入合計</td><td class="sticky2"></td><td class="sticky3"></td>${C.perDate.map((p, i) => `<td class="${mb(i)}">${yen(p.inc || "")}</td>`).join("")}<td></td></tr>
-      <tr class="gap label"><td colspan="${C.dates.length + 4}"><span class="ovlabel">支出</span></td></tr>
-      <tr class="colhead start exrow"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${C.dates.map((d, i) => `<td class="${curDates.has(d) ? "cur" : ""} ${mb(i)}">${dLabel(d)}</td>`).join("")}<td></td></tr>
-      ${O.expenses.map(r => row(r, "ex", "exrow")).join("")}
-      <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${C.perDate.map((p, i) => `<td class="${mb(i)}">${yen(p.exp || "")}</td>`).join("")}<td></td></tr>
-      </tbody></table></div>
-    <p class="hint">セルをクリックして直接編集できます。上のグラフの月の収支差は「その月の27日」と「翌月10日」の合計です。</p>
-  </div>`;
+  </div></details>`;
   const w = $("#ovt .sticky")?.offsetWidth, w2 = $("#ovt .sticky2")?.offsetWidth;
   if (w) $("#ovt").style.setProperty("--c1w", w + "px");
   if (w && w2) $("#ovt").style.setProperty("--c12w", w + w2 + "px");
@@ -73,10 +78,12 @@ export function renderOverview(){
   const go = (y, m) => { V.ovMonth = m; V.ovScroll = true; if (y !== O.year) S.setOverviewYear(y); else app.render(); };
   $("#pvYear").onchange = e => go(Number(e.target.value), cur);
   $("#pvMonth").onchange = e => go(O.year, Number(e.target.value));
+  $("#ovPayday").onchange = e => S.setPeriodDay("payday", Number(e.target.value));
+  $("#ovLastDebit").onchange = e => S.setPeriodDay("lastDebit", Number(e.target.value));
   $("#pvPrev").onclick = () => cur === 1 ? go(O.year - 1, 12) : go(O.year, cur - 1);
   $("#pvNext").onclick = () => cur === 12 ? go(O.year + 1, 1) : go(O.year, cur + 1);
   $("#pvNow") && ($("#pvNow").onclick = () => {
-    const p = currentPeriod(new Date()); go(p.y, p.m);
+    const p = currentPeriod(new Date(), O); go(p.y, p.m);
   });
   $(".chart").onclick = e => { const c = e.target.closest("[data-m]"); if (c) go(O.year, Number(c.dataset.m)); };
   // 選んだ月の列が見えるように横へ送る（予算の列の右に来るように。スマホで固定するのは項目名の列だけ）

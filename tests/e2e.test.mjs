@@ -135,9 +135,9 @@ eq("6 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, 
 
 /* ---------- 2. 収支: 年月の選択 ---------- */
 await tab(1);
-const nowM = now.getDate() >= 27 ? now.getMonth() + 1 : now.getMonth(); // 0 は前の年の 12 月
+const nowM = now.getDate() > 10 ? now.getMonth() + 1 : now.getMonth(); // 最終引き落とし日（10日）まではその月。0 は前の年の 12 月
 const pv = () => js(`return { y: +document.querySelector("#pvYear").value, m: +document.querySelector("#pvMonth").value,
-  th: document.querySelector("#ovt thead th.cur")?.textContent, kpi: document.querySelector(".kpi .l").textContent,
+  th: document.querySelector("#ovt thead th.cur")?.firstChild.textContent, n: document.querySelectorAll("#ovt thead th.cur").length, kpi: document.querySelector(".kpi .l").textContent,
   // 選んだ月の列が、予算の列のすぐ右（横に送れる限り）に見えているか
   shown: (() => { const th = document.querySelector("#ovt thead th.cur").getBoundingClientRect(), left = document.querySelector("#ovt thead th.sticky3").getBoundingClientRect(),
     sc = document.querySelector("#ovt").closest(".scroll"), view = sc.getBoundingClientRect();
@@ -161,6 +161,12 @@ await js(`document.querySelector('.chart [data-m="3"]').click(); return 1;`); aw
 p = await pv(); eq("グラフの棒を押すとその月", [p.m, p.th], [3, "3/27"]);
 const kpi3 = await js(`return [...document.querySelectorAll(".kpi .v")].slice(0, 3).map(e => e.textContent)`);
 eq("選んだ月の収入・支出・収支差", kpi3, ["300,000", "80,000", "220,000"]);
+
+eq("表に出るのは選んだ月の 2 つの日だけ", p.n, 2);
+await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
+{ const O = (await serverDoc()).overview, th = () => js(`return [...document.querySelectorAll("#ovt thead th.cur")].map(e => e.firstChild.textContent)`);
+  eq("給料日と最終引き落とし日を変えられ、入れた金額は残る", [O.payday, O.lastDebit, await th(), await js(`return document.querySelector(".kpi .v").textContent`)], [25, 31, ["3/25", "3/31"], "300,000"]);
+  await bset("#ovPayday", 27); await bset("#ovLastDebit", 10); await sleep(150); eq("戻すと翌月 10日まで", await th(), ["3/27", "4/10"]); }
 
 /* ---------- 3. 金額の欄で計算できる・読めない式は元の値のまま・変換の Enter では離れない ---------- */
 const smaPath = `overview|expenses|1|values|${Y}-03-27`;

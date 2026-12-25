@@ -1,5 +1,6 @@
 // 給与タブ: 給与明細（実績＋見込み）、社会保険・税金の自動計算、収支概要への手取りの反映
 import { app, viewState } from "../app.js";
+import { slotDate } from "../../domain/ledger/cashflow.js";
 import { $, yen, esc, dLabel, ymLabel } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
@@ -81,12 +82,12 @@ export function renderSalary(){
     if (d) { const r = SL.rows[d.dataset.del]; if (confirm(`${r.ym} ${r.kind} を削除しますか？`)) Svc.removePayslip(d.dataset.del); }
   };
 }
-// 給与の手取りを収支概要の「給与」（27日）・「ボーナス」（翌月10日）に書き込む
+// 給与の手取りを収支概要の「給与」（給料日）・「ボーナス」（最終引き落とし日）に書き込む
 function reflectToOverview(){
   const O = app.store.doc.overview, Svc = app.services;
   const diffs = Svc.planNetPayReflection();
   if (!diffs.length) { alert(`収支概要（${O.year}年）はすでに給与タブと同じです。`); return; }
-  const lines = diffs.slice(0, 12).map(([n, d, v]) => `${n} ${dLabel(d)}: ${yen(currentValue(O, n, d)) || "空"} → ${yen(v)}`).join("\n");
+  const lines = diffs.slice(0, 12).map(([n, d, v]) => `${n} ${dLabel(slotDate(O, d))}: ${yen(currentValue(O, n, d)) || "空"} → ${yen(v)}`).join("\n");
   if (!confirm(`収支概要（${O.year}年）の ${diffs.length} か所を書き換えます。\n\n${lines}${diffs.length > 12 ? "\n…" : ""}`)) return;
   Svc.applyNetPayReflection(diffs);
 }

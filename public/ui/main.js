@@ -118,7 +118,7 @@ const offerUpdate = go => { const b = $("#updateBtn"); b.hidden = false; b.oncli
       if (!await claimWindow()) return showAlreadyOpen();
     }
     await Promise.all([store.load(), app.rates.load()]);
-    store.doc.overview.year = currentPeriod(new Date()).y; // 開いたときは、前に見ていた年ではなく今の期間を見せる
+    store.doc.overview.year = currentPeriod(new Date(), store.doc.overview).y; // 開いたときは、前に見ていた年ではなく今の月を見せる
     app.services.initBudget();
     const year = new Date().getFullYear();
     if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
