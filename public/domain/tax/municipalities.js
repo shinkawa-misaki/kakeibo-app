@@ -6,16 +6,15 @@
 // 値は令和8年度（2026年度）時点の公表資料から。課税期間が終わったら見直すこと。
 
 import { PREFECTURES, DESIGNATED_CITIES, OTHER_CITIES } from "./municipalityData.js";
+import { MUNICIPALITIES } from "./municipalityList.js";
 
 export const FOREST_TAX = 1000; // 国の森林環境税（均等割と一緒に課税）
 export const PREF_NAMES = PREFECTURES.map(p => p.name);
 
-// その都道府県で選べる市（指定都市と、独自の上乗せがある市町村）。それ以外は「その他の市町村」
-export function citiesOf(pref) {
-  return [...DESIGNATED_CITIES, ...OTHER_CITIES].filter(c => c.pref === pref).map(c => c.name);
-}
+// その都道府県の市区町村（総務省の団体コード表の順）
+export function citiesOf(pref) { return MUNICIPALITIES[pref] || []; }
 
-// 都道府県・市区町村 → 自治体設定の値。市区町村が空か一覧に無ければ一般の市町村として扱う。
+// 都道府県・市区町村 → 自治体設定の値。指定都市・独自の税率の市町村以外は一般の市町村の値になる。
 // 2023年度までは森林環境税の代わりに復興特別税（市・県 500円ずつ）がかかっていた（合計は同じ 1,000円）
 export function municipalityPreset(pref, city, fiscal = 9999) {
   const p = PREFECTURES.find(x => x.name === pref);
