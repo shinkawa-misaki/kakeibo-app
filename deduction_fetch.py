@@ -399,6 +399,7 @@ def update(path, get=download, force=False, today=None, this_year=False):
     out["items"].update({k: keep_since(out["items"].get(k), v) for k, v in r["items"].items()})
     if r["items"]:
         out["fetchedAt"] = t
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # 起動中にフォルダが移されていても書けるように
     tmp = path + ".tmp"
     with open(tmp, "w", encoding="utf-8") as f:
         json.dump(out, f, ensure_ascii=False, indent=1)

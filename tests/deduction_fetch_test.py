@@ -187,6 +187,11 @@ class Update(unittest.TestCase):
             json.dump(r, f)
         self.assertEqual(d.update(self.path, self.get, today=t)["version"], d.VERSION)
 
+    def test_creates_the_data_folder(self):
+        path = os.path.join(self.dir.name, "new", d.FILE)
+        d.update(path, self.get, today=datetime.datetime(2026, 1, 10))
+        self.assertTrue(os.path.exists(path))
+
     def test_force(self):
         t0 = datetime.datetime(2026, 1, 10)
         d.update(self.path, self.get, today=t0)

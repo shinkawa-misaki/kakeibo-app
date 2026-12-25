@@ -207,5 +207,6 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8765
     print(f"家計簿: http://127.0.0.1:{port}" + (f"（データ: {DATA_DIR}）" if SANDBOX else ""))
+    os.makedirs(DATA_DIR, exist_ok=True)  # 新しいデータのフォルダなら、税率を書く前に作っておく
     threading.Thread(target=yearly_loop, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()
