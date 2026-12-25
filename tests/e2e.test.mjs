@@ -234,32 +234,32 @@ eq("税金タブ: 次の年に送ると、表の入力欄とカードがその�
   { path: `tax|years|${Y + 1}|salary`, kpi: `${Y + 1}年`, now: true, next: true });
 await js(`document.querySelector("#tyNow").click(); return 1;`);
 eq("税金タブ: 今年へで戻る", await js(`return document.querySelector("#tyYear").value`), String(Y));
-// 住民税の自治体設定は、表示中の年の所得にかかる年度（翌年度）に使う 1 行だけ。「＋ 年度から設定を変える」でその年度の行を足す
+// 住民税の自治体設定は、表示中の年に払う年度に使う 1 行だけ。「＋ 年度から設定を変える」でその年度の行を足す
 const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resident"]');
   return { summary: f.querySelector("summary").textContent, rows: f.querySelectorAll("#rst tbody tr").length,
            from: f.querySelector("#rst tbody td").textContent, add: !!document.querySelector("#addRs"), path: f.querySelector("#rst input[data-path]").dataset.path };`);
 { const before = (await serverDoc()).tax.resident.length, r = await rsInfo();
-  eq("税金タブ: 自治体設定は表示中の年の翌年度の 1 行だけ", [r.summary.includes(`${Y + 1}年度`), r.rows], [true, 1]);
+  eq("税金タブ: 自治体設定は表示中の年に払う年度の 1 行だけ", [r.summary.includes(`${Y}年度`), r.rows], [true, 1]);
   if (r.add) {
     await js(`document.querySelector("#addRs").click(); return 1;`); await waitSaved();
     const doc2 = await serverDoc(), r2 = await rsInfo();
     eq("税金タブ: 年度から設定を変えると、その年度の行が足されて表示もその行になる",
-       [doc2.tax.resident.length, doc2.tax.resident.some(x => x.from === Y + 1), r2.from.startsWith(`${Y + 1}年度`), r2.add, r2.path.startsWith("tax|resident|")],
+       [doc2.tax.resident.length, doc2.tax.resident.some(x => x.from === Y), r2.from.startsWith(`${Y}年度`), r2.add, r2.path.startsWith("tax|resident|")],
        [before + 1, true, true, false, true]);
   }
   await js(`document.querySelector("#tyNext").click(); return 1;`);
   const r3 = await rsInfo();
-  eq("税金タブ: 次の年では翌々年度に使う設定（前の年度からの引き続き）を見せる", [r3.summary.includes(`${Y + 2}年度`), r3.rows, r3.add], [true, 1, true]);
+  eq("税金タブ: 次の年ではその年度に使う設定（前の年度からの引き続き）を見せる", [r3.summary.includes(`${Y + 1}年度`), r3.rows, r3.add], [true, 1, true]);
   await js(`document.querySelector("#tyNow").click(); return 1;`);
 }
 // 自治体を選ぶと、その自治体の税率と均等割が入る（表示中の年度の行）
 { const pick = (id, v) => js(`const e = document.querySelector("#${id}"); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
-  const keep = (await serverDoc()).tax.resident.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
+  const keep = (await serverDoc()).tax.resident.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   await pick("rsPref", "大阪府"); await waitSaved();
-  const mid = (await serverDoc()).tax.resident.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
+  const mid = (await serverDoc()).tax.resident.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 都道府県だけ選んだときは税率・均等割を変えない", [mid.pref, mid.cityRate, mid.prefRate, mid.flatCity, mid.flatPref], ["大阪府", keep.cityRate, keep.prefRate, keep.flatCity, keep.flatPref]);
   await pick("rsCity", "大阪市"); await waitSaved();
-  const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y + 1).sort((a, b) => a.from - b.from).at(-1);
+  const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
 }
