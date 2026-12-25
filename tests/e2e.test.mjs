@@ -212,6 +212,8 @@ await tab(3);
 await bset("#bYear", Y); await bset("#bMonth", 11);
 { const actual = () => js(`return document.querySelector(".hbar .r").textContent.split(" / ")[0]`), nov = await actual(); await bset("#bMonth", 10);
   eq("予算: 選んだ月の明細だけが実績になる", [nov, await actual()], ["2,820", "0"]); }
+eq("予算: 項目の表に明細ラベルの列は無い", await js(`const t = document.querySelector("#bt"); return [[...t.querySelectorAll("thead th")].map(e => e.textContent), new Set([...t.rows].map(r => r.cells.length)).size]`), [["項目", "通常", "節約", "超節約", ""], 1]);
+eq("予算: 項目の表が横に送らずに収まる", await js(`const s = document.querySelector("#bt").closest(".scroll"); return s.scrollWidth <= s.clientWidth + 1`), true);
 await tab(2);
 
 /* ---------- 6. CSV の取り込み: 前後の重複を除く・ラベルの自動振り分け・選び直し ---------- */

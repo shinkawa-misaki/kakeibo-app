@@ -6,7 +6,7 @@ import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
-import { parseLabelList, newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
+import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
 import { confirmAsActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
@@ -73,7 +73,6 @@ export function createServices(store) {
     setBudgetHousehold(h) { changeHousehold(D().budget, h); commit(); },
     resetBudgetDerived() { resetDerived(D().budget); commit(); },
     addBudgetItem() { D().budget.items.push(newBudgetItem(newId("bg"))); commit(); },
-    setBudgetLabels(i, text) { D().budget.items[i].labels = parseLabelList(text); commit(); },
     removeBudgetItem(i) { D().budget.items.splice(i, 1); commit(); },
 
     /* ---------- 固定・光熱費 ---------- */

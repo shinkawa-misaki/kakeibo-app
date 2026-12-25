@@ -29,9 +29,9 @@ const householdOf = B => B.household in HOUSEHOLDS ? B.household : "all";
 // 予算項目の全国平均。平均と結びついていない項目（自分で足したもの）は null
 export const averageOf = (B, item) => ITEMS.find(a => a.key === item.avg)?.[householdOf(B)] ?? null;
 
-// 節約・超節約の率。全国平均の費目か、明細ラベルの重なる費目のもの。どの費目か分からない項目は減らさない（1）
+// 節約・超節約の率。全国平均の費目か、明細ラベル（無ければ項目名）が当てはまる費目のもの。どの費目か分からない項目は減らさない（1）
 export function rateOf(item, pattern) {
-  const a = ITEMS.find(x => x.key === item.avg) || ITEMS.find(x => (item.labels || []).some(l => x.labels.includes(l)));
+  const a = ITEMS.find(x => x.key === item.avg) || ITEMS.find(x => (item.labels?.length ? item.labels : [item.name]).some(l => x.labels.includes(l)));
   return a?.rate[pattern] ?? 1;
 }
 export const RATES = ITEMS.map(a => ({ name: a.name, ...a.rate }));

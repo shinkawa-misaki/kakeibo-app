@@ -140,7 +140,9 @@ eq("予算と実績", rep.rows.map(function (r) { return [r.plan, r.actual, r.ha
 eq("紐づかないラベル", rep.unmapped, [["日用品", 500]]);
 eq("パターンの合計", [rep.sumP("normal"), rep.sumP("saving")], [4000, 2500]);
 eq("紐づく項目だけの合計", [rep.planT, rep.actT], [3000, 2000]);
-eq("ラベルの入力を分ける", bu.parseLabelList("食費、外食費, 日用品  "), ["食費", "外食費", "日用品"]);
+var LB = { pattern: "normal", items: [{ name: "食費", normal: 1, labels: ["食費"] }, { name: "日用品", normal: 1, labels: [] }, { name: "日用品", normal: 1 }, { name: "食費", normal: 1, labels: [] }, { name: "家賃", normal: 1, labels: [] }] };
+eq("足した項目は同じ名前のラベルに結びつく（ほかの項目が使っているラベル・無いラベルには結びつかない）", bu.budgetReport(LB, list, "2026-11", ["食費", "日用品"]).rows.map(function (r) { return r.labels; }), [["食費"], ["日用品"], [], [], []]);
+eq("足した項目の率も名前から", bu.planOf({ name: "外食費", normal: 10000, labels: [] }, "super"), 7000);
 
 // --- 固定・光熱費 ---
 var F = { startBalance: 1000, months: ["2026-01", "2026-02", "2026-03"], halfAdjust: { "2026-02": 100 }, refunds: { "2026-03": 500 },

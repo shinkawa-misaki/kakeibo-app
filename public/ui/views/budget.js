@@ -15,7 +15,7 @@ export function renderBudget(){
   if (!V.bMonth) V.bMonth = months[0] || ym(today());
   const [y, m] = V.bMonth.split("-").map(Number), thisYear = Number(today().slice(0, 4));
   const years = [...new Set([...months.map(k => Number(k.slice(0, 4))), y - 1, y, y + 1, thisYear])].sort((a, b) => a - b);
-  const {rows, unmapped, sumP, planT, actT} = budgetReport(B, D.transactions, V.bMonth);
+  const {rows, unmapped, sumP, planT, actT} = budgetReport(B, D.transactions, V.bMonth, D.labels);
   const manual = B.items.some(it => it.saving != null || it.super != null), pct = r => Math.round(r * 100) + "%";
   const avgs = B.items.map(it => averageOf(B, it)).filter(v => v !== null);
   $("#view").innerHTML = `
@@ -35,23 +35,22 @@ export function renderBudget(){
     </div>
     ${rows.length ? "" : `<p class="hint">予算項目がまだありません。「＋ 項目」から足すと、ここに予算と実績が並びます。<br><button class="b" id="bAvg">全国平均の項目を入れる</button></p>`}
     ${avgs.length ? `<div class="row" style="margin-bottom:10px"><label class="hint">全国平均と比べる世帯 <select class="f" id="bHouse" aria-label="全国平均と比べる世帯">${Object.entries(HOUSEHOLDS).map(([k, n]) => `<option value="${k}" ${k === (B.household || "all") ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>` : ""}
-    ${rows.map(r => `<div class="hbar" title="${esc((r.it.labels || []).join("・") || "明細ラベル未設定")}"><span>${esc(r.it.name.replace(/ 合計$/, ""))}</span>
+    ${rows.map(r => `<div class="hbar" title="${esc(r.has ? "明細のラベル: " + r.labels.join("・") : "この項目に数える明細のラベルはありません")}"><span>${esc(r.it.name.replace(/ 合計$/, ""))}</span>
       <div class="track">${r.has ? `<div class="fill ${r.actual > r.plan ? "over" : ""}" style="width:${Math.min(100, r.plan ? r.actual / r.plan * 100 : (r.actual ? 100 : 0))}%"></div>` : ""}</div>
       <span class="r">${r.has ? `${yen(r.actual)}<span class="muted"> / ${yen(r.plan)}</span>` : `<span class="muted">${yen(r.plan)}</span>`}${averageOf(B, r.it) === null ? "" : `<br><span class="hint">平均 ${yen(averageOf(B, r.it))}</span>`}</span></div>`).join("")}
     ${avgs.length ? `<p class="hint">「実績 / 予算」と全国平均（合計 ${yen(avgs.reduce((a, v) => a + v, 0))}）。平均は総務省「<a href="${AVERAGE_URL}" target="_blank" rel="noopener">家計調査</a>」${AVERAGE_YEAR}年の 1 世帯・1 か月当たりの額です。住居は家賃のかからない持ち家、教育は子どものいない世帯も含めた平均なので、実際に払う世帯の額より低く出ます。</p>` : ""}
-    ${unmapped.length ? `<p class="hint">予算項目に紐づいていないラベル: ${unmapped.map(([l, v]) => `${esc(l)} ${yen(v)}`).join("、")}</p>` : ""}
+    ${unmapped.length ? `<p class="hint">どの予算項目にも入っていない明細のラベル（同じ名前の項目を足すと実績に入ります）: ${unmapped.map(([l, v]) => `${esc(l)} ${yen(v)}`).join("、")}</p>` : ""}
   </div>
   <div class="card">
     <h2>予算項目 <span class="sp"></span>${manual ? `<button class="b" id="bDerive" title="手で入れた節約・超節約の額を消して、通常から計算します">節約・超節約を通常から計算</button>` : ""}<button class="b" id="addB">＋ 項目</button></h2>
     <div class="scroll"><table id="bt" class="frames boxed">
-      <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th class="t">明細ラベル（、区切り）</th><th></th></tr></thead>
+      <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th></th></tr></thead>
       <tbody>${B.items.map((it, i) => `<tr>
         <td class="t">${cell(`budget|items|${i}|name`, it.name, "w")}</td>
         <td>${cell(`budget|items|${i}|normal`, it.normal)}</td><td>${acell(`budget|items|${i}|saving`, it.saving, derivedPlan(it, "saving"))}</td><td>${acell(`budget|items|${i}|super`, it.super, derivedPlan(it, "super"))}</td>
-        <td class="t"><input class="c w" data-lbl="${i}" value="${esc((it.labels || []).join("、"))}"></td>
         <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}
-      <tr class="sum"><td class="t">合計</td><td>${yen(sumP("normal"))}</td><td>${yen(sumP("saving"))}</td><td>${yen(sumP("super"))}</td><td></td><td></td></tr>
-      <tr><td class="t muted">通常との差</td><td></td><td class="muted">${yen(sumP("normal") - sumP("saving"))}</td><td class="muted">${yen(sumP("normal") - sumP("super"))}</td><td></td><td></td></tr>
+      <tr class="sum"><td class="t">合計</td><td>${yen(sumP("normal"))}</td><td>${yen(sumP("saving"))}</td><td>${yen(sumP("super"))}</td><td></td></tr>
+      <tr><td class="t muted">通常との差</td><td></td><td class="muted">${yen(sumP("normal") - sumP("saving"))}</td><td class="muted">${yen(sumP("normal") - sumP("super"))}</td><td></td></tr>
       </tbody></table></div>
     <p class="hint">節約・超節約の薄い数字は「通常」から自動で計算した額です。書き込むとその額になり、消すと自動に戻ります。超節約は、生きるのに要る最低限の目安です。</p>
     <details class="fold" data-fold="budget-rates"><summary>📐 計算に使う率</summary><div class="body"><div class="scroll"><table class="frames boxed">
@@ -70,6 +69,5 @@ export function renderBudget(){
   $("#bHouse") && ($("#bHouse").onchange = e => S.setBudgetHousehold(e.target.value));
   $("#bDerive") && ($("#bDerive").onclick = () => { if (confirm("手で入れた節約・超節約の額を消して、通常から計算しますか？")) S.resetBudgetDerived(); });
   $("#addB").onclick = () => S.addBudgetItem();
-  $("#bt").onchange = e => { const l = e.target.closest("[data-lbl]"); if (l) S.setBudgetLabels(l.dataset.lbl, l.value); };
   $("#bt").onclick = e => { const d = e.target.closest("[data-del]"); if (d && confirm(`「${B.items[d.dataset.del].name}」を削除しますか？`)) S.removeBudgetItem(d.dataset.del); };
 }

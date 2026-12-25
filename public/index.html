@@ -87,6 +87,7 @@ input.c:hover{background:var(--soft)}
 input.c:focus{outline:none;border-color:var(--accent);background:var(--panel)}
 input.c::placeholder{color:var(--muted);opacity:.85}
 input.c.r{width:64px}
+#bt input.c:not(.w){width:84px} /* 予算項目の表は、横に送らずに 3 パターンが見えるように詰める */
 input.c[type=month],input.c[type=date]{width:136px!important}
 select.c{border:1px solid transparent;background:transparent;padding:3px 6px;border-radius:8px}
 select.c:hover{background:var(--soft)}
