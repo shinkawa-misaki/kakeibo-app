@@ -216,6 +216,24 @@ const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await waitSaved();
 eq("障害者控除を選ぶと保存される", (await serverDoc()).tax.years[String(Y)].disability, "一般");
+eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクションごとの枠にして横に並べる", await js(`
+  const v = document.querySelector("#view"), cols = [...document.querySelectorAll("#taxt .tcol")];
+  return { first: v.firstElementChild.className, second: v.children[1].dataset.fold, year: document.querySelector("#tyYear").value,
+           frames: document.querySelectorAll("#taxt tr.colhead.start").length, ends: document.querySelectorAll("#taxt tr.end").length,
+           cols: document.querySelector("#taxt tr.colhead").cells.length,
+           perColumn: cols.map(c => c.querySelectorAll(".ovlabel").length),
+           sideBySide: innerWidth > 1100 ? new Set(cols.map(c => Math.round(c.getBoundingClientRect().top))).size === 1 : "narrow",
+           overflow: [...document.querySelectorAll("#taxt table")].some(t => t.scrollWidth > t.parentElement.clientWidth + 1) };`),
+  { first: "period", second: "tax-resident", year: String(Y), frames: 4, ends: 4, cols: 2, perColumn: [1, 2, 1], sideBySide: true, overflow: false });
+// 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
+eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
+{ const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); }
+await load(); await tab(6);
+await js(`document.querySelector("#tyNext").click(); return 1;`);
+eq("税金タブ: 次の年に送ると、表の入力欄とカードがその年になる", await js(`return { path: document.querySelector("#taxt input[data-path]").dataset.path, kpi: document.querySelector(".kpi .l").textContent.slice(0, 5), now: !!document.querySelector("#tyNow"), next: document.querySelector("#tyNext").disabled };`),
+  { path: `tax|years|${Y + 1}|salary`, kpi: `${Y + 1}年`, now: true, next: true });
+await js(`document.querySelector("#tyNow").click(); return 1;`);
+eq("税金タブ: 今年へで戻る", await js(`return document.querySelector("#tyYear").value`), String(Y));
 
 /* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");
