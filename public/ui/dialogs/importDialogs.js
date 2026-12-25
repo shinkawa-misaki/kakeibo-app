@@ -35,14 +35,18 @@ export function openPaste(){
 export function openCsv(){
   const S = app.services, dlg = $("#dlg"), f = $("#dlgForm");
   dlg.classList.add("wide");
-  f.innerHTML = `<h3 style="margin-top:0">明細の CSV ファイルを取り込む</h3>
-    <p class="hint">銀行やカードのサイトから書き出した CSV を選ぶか、下の枠にドラッグしてください。文字コード（UTF-8 / Shift_JIS）・見出しの行・列は自動で判定します。違っていたら選び直してください。</p>
+  f.innerHTML = `<h3 style="margin-top:0">銀行・カードのCSVファイルを取り込む</h3>
+    <p class="hint">銀行・デビットカード・クレジットカードのサイトから書き出した CSV を選ぶか、下の枠にドラッグしてください。文字コード（UTF-8 / Shift_JIS / EUC-JP / UTF-16）・見出しの行・列は自動で判定します。カードの返品・取消はマイナスの金額や「取消」の区分から入金として取り込みます。違っていたら選び直してください。</p>
     <label class="drop" id="csvDrop"><input type="file" id="csvFile" accept=".csv,.txt,text/csv,text/plain"><span id="csvName" class="hint">ここに CSV をドラッグ</span></label>
     <div id="csvOpts"></div>
     <div id="csvPrev"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" id="csvGo" value="ok" disabled>取り込む</button></div>`;
   let buf = null, enc = "auto", detected = "", rows = [], map = null, tx = [];
-  const ROLES = [["date", "日付"], ["out", "出金"], ["in", "入金"], ["signed", "金額（−は出金・＋は入金）"], ["desc", "内容"], ["balance", "残高"]];
+  const ROLES = [["date", "日付"], ["out", "出金"], ["in", "入金"], ["signed", "金額（−は出金・＋は入金）"], ["dir", "入金・出金の区分"], ["desc", "内容"], ["desc2", "内容（2つ目）"], ["balance", "残高"]];
+  // 年・月・日が別の列の銀行（PayPay銀行など）だけ、それぞれの列を選べるようにする
+  const SPLIT_ROLES = [["dateY", "日付（年）"], ["dateM", "日付（月）"], ["dateD", "日付（日）"]];
+  const ENCODINGS = [["utf-8", "UTF-8"], ["shift_jis", "Shift_JIS"], ["euc-jp", "EUC-JP"], ["utf-16le", "UTF-16"]];
+  const encName = e => (ENCODINGS.find(([v]) => v === e) || [e, e])[1];
   const read = () => {
     const d = X.decode(buf, enc); detected = d.encoding;
     rows = X.parseCSV(d.text); map = X.guessMapping(rows);
@@ -64,9 +68,9 @@ export function openCsv(){
     const sel = (role, label) => `<label>${label}<select class="f" data-role="${role}"><option value="-1">なし</option>${
       Array.from({length: width}, (_, i) => `<option value="${i}" ${map[role] === i ? "selected" : ""}>${esc(colName(i))}</option>`).join("")}</select></label>`;
     $("#csvOpts").innerHTML = `<div class="csvmap">
-      <label>文字コード<select class="f" id="csvEnc">${[["auto", `自動（${detected === "shift_jis" ? "Shift_JIS" : "UTF-8"}）`], ["utf-8", "UTF-8"], ["shift_jis", "Shift_JIS"]].map(([v, t]) => `<option value="${v}" ${v === enc ? "selected" : ""}>${t}</option>`).join("")}</select></label>
+      <label>文字コード<select class="f" id="csvEnc">${[["auto", `自動（${encName(detected)}）`], ...ENCODINGS].map(([v, t]) => `<option value="${v}" ${v === enc ? "selected" : ""}>${t}</option>`).join("")}</select></label>
       <label>見出しまでの行数<input class="f" type="number" min="0" max="${rows.length}" id="csvSkip" value="${map.header ? (map.skip || 1) : 0}"></label>
-      ${ROLES.map(([r, l]) => sel(r, l)).join("")}</div>`;
+      ${(map.dateY >= 0 ? [...SPLIT_ROLES, ...ROLES.slice(1)] : ROLES).map(([r, l]) => sel(r, l)).join("")}</div>`;
     preview();
   };
   let adj = 0;
@@ -79,7 +83,7 @@ export function openCsv(){
   const renderPreview = () => {
     const dup = tx.filter(S.isDuplicate).length, dates = tx.map(t => t.date).sort();
     const auto = tx.filter(t => t.label).length;
-    const warn = map.date < 0 ? "日付の列を選んでください" : (map.out < 0 && map.in < 0 && map.signed < 0) ? "出金・入金・金額のどれかの列を選んでください" : "";
+    const warn = map.date < 0 && !(map.dateY >= 0 && map.dateM >= 0 && map.dateD >= 0) ? "日付の列を選んでください" : (map.out < 0 && map.in < 0 && map.signed < 0) ? "出金・入金・金額のどれかの列を選んでください" : "";
     const notes = [
       adj ? `同じ日に前後で同じ明細 ${adj} 件を重複として除きました` : "",
       dup ? `${dup} 件はもう入っているので取り込みません` : "",
@@ -114,6 +118,8 @@ export function openCsv(){
     map[r] = Number(e.target.value);
     if (r === "signed" && map.signed >= 0) { map.out = -1; map.in = -1; }
     if ((r === "out" || r === "in") && map[r] >= 0) map.signed = -1;
+    // 年・月・日のどれかを「なし」にしたら、日付は 1 つの列で選ぶ形に戻す
+    if (/^date[YMD]$/.test(r) && map[r] < 0) map.dateY = map.dateM = map.dateD = -1;
     draw();
   };
   dlg.onclose = () => {
