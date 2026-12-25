@@ -65,6 +65,8 @@ th{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);posi
 thead th:first-child{border-top-left-radius:12px} thead th:last-child{border-top-right-radius:12px}
 tbody tr:hover td{background:color-mix(in srgb,var(--accent-soft) 45%,var(--panel))}
 td.t,th.t{text-align:left}
+/* 表の見出し（列のラベル）は中央揃え。税金・収支表の枠の中の見出し行（colhead）も同じ */
+th,th.t,tr.colhead td,tr.colhead td.t{text-align:center}
 tr.sec td{background:transparent;font-weight:700;text-align:left;color:var(--accent-strong);padding-top:14px;border-bottom:0}
 tr.sum td{font-weight:700;background:var(--soft);border-bottom:0}
 .sticky{position:sticky;left:0;background:var(--panel);z-index:1}
@@ -115,7 +117,7 @@ button.x:hover{color:var(--neg);background:var(--soft)}
 .hbar .fill.over{background:var(--neg)}
 .hbar .r{text-align:right}
 .pill{display:inline-block;font-size:11px;padding:1px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
-.tag-計上済{opacity:.55}
+.tag-計上済 td{color:var(--muted)} .tag-計上済 td>*{opacity:.55} /* 行ごとではなく中身だけ薄くする（枠線は薄くしない） */
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);font-weight:400}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .cur td{background:var(--accent-soft)!important}
@@ -158,6 +160,11 @@ dialog.wide{max-width:960px}
 .frames tr.colhead td{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);border-bottom:2px solid var(--frame)}
 .frames tr.colhead td.cur{background:var(--accent-soft);color:var(--accent-strong)}
 .frames tbody tr.colhead:hover td{background:var(--soft)}
+/* 見出し（thead）と中身だけの表（明細・予算・固定費・給与）: 見出しの上と最後の行の下で角丸の外枠を閉じる */
+.frames.boxed thead tr>:first-child{border-top-left-radius:12px} .frames.boxed thead tr>:last-child{border-top-right-radius:12px}
+.frames.boxed tbody tr:last-child>td{border-bottom:2px solid var(--frame)}
+.frames.boxed tbody tr:last-child>:first-child{border-bottom-left-radius:12px} .frames.boxed tbody tr:last-child>:last-child{border-bottom-right-radius:12px}
+.frames.boxed tr.sum td{border-top:1px solid var(--line)}
 tr.dup td{opacity:.45;text-decoration:line-through}
 .hint{font-size:12px;color:var(--muted);font-weight:400}
 .hidden{display:none}

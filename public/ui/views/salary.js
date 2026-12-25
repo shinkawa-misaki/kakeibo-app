@@ -35,7 +35,7 @@ export function renderSalary(){
       <span class="sp"></span>
       <button class="b" id="addMonth">＋ 月</button><button class="b" id="addBonus">＋ 賞与</button>
       <button class="b" id="toOverview">収支概要に手取りを反映</button></h2>
-    <div class="scroll" style="max-height:65vh"><table id="salt">
+    <div class="scroll" style="max-height:65vh"><table id="salt" class="frames boxed">
       <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
       <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`; return `<tr>
         <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}"></td>
