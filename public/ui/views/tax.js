@@ -56,12 +56,11 @@ export function renderTax(){
     </div>
     ${presetWarnings(rs.pref, rs.city, fy).map(w => `<p class="hint neg">⚠️ ${esc(w)}。延長されていればそのまま、終わっていれば均等割・税率を直してください</p>`).join("")}
     <div class="scroll"><table id="rst" class="frames boxed">
-      <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
+      <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th></tr></thead>
       <tbody><tr>
         <td>${rs.from}年度（${reiwa(rs.from)}）</td><td>${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td>${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
         <td class="t"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
-        <td>${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td>${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td>
-        <td>${T.resident.length > 1 ? `<button class="x" data-del="${ri}" title="この設定を削除（前の年度の設定に戻る）">✕</button>` : ""}</td></tr></tbody></table></div>
+        <td>${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td>${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td></tr></tbody></table></div>
     <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
   </div></details>
   <div class="kpis center">
@@ -137,7 +136,6 @@ export function renderTax(){
   $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
   $("#rsCity").onchange = place;
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
-  $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
   const go = v => { V.taxYear = v; app.render(); };
   $("#tyYear").onchange = e => go(Number(e.target.value));
   $("#tyPrev").onclick = () => yi > 0 && go(yl[yi - 1]);
