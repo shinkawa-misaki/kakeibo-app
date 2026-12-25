@@ -121,7 +121,7 @@ def blank_document():
         "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
         "overview": default_overview(datetime.date.today().year),
         "transactions": [],
-        "budget": {"pattern": "normal", "items": []},
+        "budget": {"pattern": "normal", "items": [], "useAverage": True},  # 最初に開いたとき、画面が全国平均の項目を入れる
         "fixed": {"months": [datetime.date.today().strftime("%Y-%m")], "items": [], "refunds": {}, "halfAdjust": {}, "startBalance": 0},
         "salary": {"settings": {"healthRate": 5.0, "pensionRate": 9.15, "employRate": 0.5, "dependents": 0,
                                 "bonusTaxRate": 20.42, "childRate": 0.115, "childFrom": "2026-05"}, "rows": []},

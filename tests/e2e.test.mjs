@@ -91,6 +91,12 @@ await load(); await tab(3);
 eq("予算: 明細が無くても今月が選ばれ、12 か月から選べる", [(await bv()).slice(0, 2), await js(`return document.querySelector("#bMonth").options.length`)], [[Y, now.getMonth() + 1], 12]);
 await bset("#bMonth", 1); await js(`document.querySelector("#bPrev").click(); return 1;`);
 { const v = await bv(); eq("予算: 1月で ‹ を押すと前の年の 12 月", [v[0], v[1], v[2].includes("12月")], [Y - 1, 12, true]); }
+await waitSaved();
+{ const get = async () => (await serverDoc()).budget, b0 = await get();
+  eq("予算: 空の家計簿に全国平均の 10 費目が入る", [b0.items.length, b0.items[0].normal, "useAverage" in b0, await js(`return document.querySelector(".hbar .r").textContent.includes("平均 77,394")`)], [10, 77394, false, true]);
+  await typeInto('[data-path="budget|items|1|normal"]', "60000"); await bset("#bHouse", "single"); await waitSaved();
+  const b1 = await get();
+  eq("予算: 世帯を変えると平均のままの予算だけ変わり、直した予算は残る", [b1.items[0].normal, b1.items[1].normal, b1.items[1].saving], [49321, 60000, 21667]); }
 await bset("#bYear", Y); await bset("#bMonth", 5);
 eq("予算: 年と月を選べる", (await bv()).slice(0, 2), [Y, 5]);
 await tab(1);
@@ -198,11 +204,10 @@ await js(`document.querySelector("#dupGo").click(); return 1;`); await waitSaved
 doc = await serverDoc();
 eq("二重の明細を消すと、前に入れたほうが残る", doc.transactions.map(t => t.id), ["t1", "t2", "t3", "t5"]);
 
-await tab(3); await js(`document.querySelector("#addB").click(); return 1;`); await sleep(100);
-await js(`const e = document.querySelector('#bt [data-lbl="0"]'); e.value = "食費"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(100);
+await tab(3);
 await bset("#bYear", Y); await bset("#bMonth", 11);
 { const actual = () => js(`return document.querySelector(".hbar .r").textContent.split(" / ")[0]`), nov = await actual(); await bset("#bMonth", 10);
-  eq("予算: 選んだ月の明細だけが実績になる", [nov, await actual()], ["2,180", "0"]); }
+  eq("予算: 選んだ月の明細だけが実績になる", [nov, await actual()], ["2,820", "0"]); }
 await tab(2);
 
 /* ---------- 6. CSV の取り込み: 前後の重複を除く・ラベルの自動振り分け・選び直し ---------- */

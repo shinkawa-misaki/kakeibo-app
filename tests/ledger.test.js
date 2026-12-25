@@ -121,6 +121,13 @@ eq("ある行はそのまま", cf.incomeRowNamed(O, "給与", function () { thro
 
 // --- 予算 ---
 var B = { pattern: "normal", items: [{ name: "食費", normal: 3000, saving: 2000, labels: ["食費"] }, { name: "雑費", normal: 1000, saving: 500, labels: [] }] };
+var na = P("domain/ledger/nationalAverage.js"), nn = 0, NB = { labels: ["食費", "その他", "計上済"], budget: { pattern: "normal", items: [] } };
+eq("全国平均の予算を入れる（ラベルは「その他」の前に足す）", [na.fillAverageBudget(NB, function () { return "b" + ++nn; }), NB.budget.items.length, NB.labels[0], NB.labels.slice(-2)], [true, 10, "食費", ["その他", "計上済"]]);
+eq("項目があれば入れない", na.fillAverageBudget(NB, function () { return "x"; }), false);
+// 家計調査 2025年平均の消費支出 259,880・173,042・314,001 円（費目の四捨五入で 2 円まで違う）
+eq("10 費目の合計が消費支出と合う", [["all", 259880], ["single", 173042], ["family", 314001]].map(function (h) { na.changeHousehold(NB.budget, h[0]);
+  return Math.abs(NB.budget.items.reduce(function (a, i) { return a + i.normal; }, 0) - h[1]) <= 2; }), [true, true, true]);
+eq("自分で足した項目に平均は無い", na.averageOf(NB.budget, { name: "雑費" }), null);
 var rep = bu.budgetReport(B, list, "2026-11");
 eq("予算と実績", rep.rows.map(function (r) { return [r.plan, r.actual, r.has]; }), [[3000, 2000, true], [1000, 0, false]]);
 eq("紐づかないラベル", rep.unmapped, [["日用品", 500]]);
