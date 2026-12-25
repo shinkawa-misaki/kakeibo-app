@@ -234,6 +234,24 @@ eq("税金タブ: 次の年に送ると、表の入力欄とカードがその�
   { path: `tax|years|${Y + 1}|salary`, kpi: `${Y + 1}年`, now: true, next: true });
 await js(`document.querySelector("#tyNow").click(); return 1;`);
 eq("税金タブ: 今年へで戻る", await js(`return document.querySelector("#tyYear").value`), String(Y));
+// 住民税の自治体設定は、表示中の年の所得にかかる年度（翌年度）に使う 1 行だけ。「＋ 年度から設定を変える」でその年度の行を足す
+const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resident"]');
+  return { summary: f.querySelector("summary").textContent, rows: f.querySelectorAll("#rst tbody tr").length,
+           from: f.querySelector("#rst tbody td").textContent, add: !!document.querySelector("#addRs"), path: f.querySelector("#rst input[data-path]").dataset.path };`);
+{ const before = (await serverDoc()).tax.resident.length, r = await rsInfo();
+  eq("税金タブ: 自治体設定は表示中の年の翌年度の 1 行だけ", [r.summary.includes(`${Y + 1}年度`), r.rows], [true, 1]);
+  if (r.add) {
+    await js(`document.querySelector("#addRs").click(); return 1;`); await waitSaved();
+    const doc2 = await serverDoc(), r2 = await rsInfo();
+    eq("税金タブ: 年度から設定を変えると、その年度の行が足されて表示もその行になる",
+       [doc2.tax.resident.length, doc2.tax.resident.some(x => x.from === Y + 1), r2.from.startsWith(`${Y + 1}年度`), r2.add, r2.path.startsWith("tax|resident|")],
+       [before + 1, true, true, false, true]);
+  }
+  await js(`document.querySelector("#tyNext").click(); return 1;`);
+  const r3 = await rsInfo();
+  eq("税金タブ: 次の年では翌々年度に使う設定（前の年度からの引き続き）を見せる", [r3.summary.includes(`${Y + 2}年度`), r3.rows, r3.add], [true, 1, true]);
+  await js(`document.querySelector("#tyNow").click(); return 1;`);
+}
 
 /* ---------- 7b. 表の枠と見出し ---------- */
 // 明細・予算・固定費・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
