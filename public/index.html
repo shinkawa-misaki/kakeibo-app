@@ -40,6 +40,15 @@ main{max-width:1400px;margin:0 auto;padding:8px 16px 32px}
 .period{display:flex;align-items:center;gap:8px;flex-wrap:wrap;margin:0 0 14px}
 .period select.f{font-weight:700;font-size:16px;padding:6px 12px;border-radius:999px}
 .period .ic{width:38px;height:38px;padding:0;border-radius:50%;font-size:20px;line-height:1}
+.period .ic:disabled{opacity:.35;cursor:default}
+/* 税金タブ: セクションの枠を横に並べる（広い画面 3 列・中くらい 2 列・スマホ 1 列） */
+.tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 20px;align-items:start}
+@media (max-width:1100px){.tgrid{grid-template-columns:repeat(2,minmax(0,1fr))}}
+@media (max-width:720px){.tgrid{grid-template-columns:1fr}}
+.tgrid .tsec{margin-bottom:14px}
+.tgrid .ovlabel{padding:4px 4px 6px}
+.tgrid table.one{width:100%}
+.tgrid table.one td:first-child{white-space:normal}
 .chart .col{cursor:pointer}
 .chart .col.sel .bv{outline:2px solid var(--accent);outline-offset:2px}
 .chart .col.sel .lb{color:var(--accent-strong);font-weight:700}
@@ -129,26 +138,26 @@ dialog.wide{max-width:960px}
 .csvmap label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .csvmap select,.csvmap input{width:100%}
 /* 収支表: 収入・支出・差引を別の枠で囲む（間に枠の無いすき間の行） */
-#ovt{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
-#ovt th+th,#ovt td+td{border-left:1px solid var(--line)}
-#ovt th.mb,#ovt td.mb{border-left:2px solid var(--frame)}
-#ovt .sticky3{border-right:2px solid var(--frame)} #ovt .sticky3+th,#ovt .sticky3+td{border-left:0}
-#ovt tr:not(.gap)>:first-child{border-left:2px solid var(--frame)}
-#ovt tr:not(.gap)>:last-child{border-right:2px solid var(--frame)}
-#ovt thead th{border-top:2px solid var(--frame);border-bottom:2px solid var(--frame)}
-#ovt tr.sum td{border-bottom:1px solid var(--line)}
-#ovt tr.sum.top td{border-top:2px solid var(--frame)}
-#ovt tr.start td{border-top:2px solid var(--frame)}
-#ovt tr.end td{border-bottom:2px solid var(--frame)}
-#ovt tr.start>:first-child{border-top-left-radius:12px} #ovt tr.start>:last-child{border-top-right-radius:12px}
-#ovt tr.end>:first-child{border-bottom-left-radius:12px} #ovt tr.end>:last-child{border-bottom-right-radius:12px}
-#ovt tr.gap td,#ovt tbody tr.gap:hover td{height:14px;padding:0;border:0;background:var(--panel)}
+#ovt,.frames{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
+.frames th+th,.frames td+td{border-left:1px solid var(--line)}
+.frames th.mb,.frames td.mb{border-left:2px solid var(--frame)}
+.frames .sticky3{border-right:2px solid var(--frame)} .frames .sticky3+th,.frames .sticky3+td{border-left:0}
+.frames tr:not(.gap)>:first-child{border-left:2px solid var(--frame)}
+.frames tr:not(.gap)>:last-child{border-right:2px solid var(--frame)}
+.frames thead th{border-top:2px solid var(--frame);border-bottom:2px solid var(--frame)}
+.frames tr.sum td{border-bottom:1px solid var(--line)}
+.frames tr.sum.top td{border-top:2px solid var(--frame)}
+.frames tr.start td{border-top:2px solid var(--frame)}
+.frames tr.end td{border-bottom:2px solid var(--frame)}
+.frames tr.start>:first-child{border-top-left-radius:12px} .frames tr.start>:last-child{border-top-right-radius:12px}
+.frames tr.end>:first-child{border-bottom-left-radius:12px} .frames tr.end>:last-child{border-bottom-right-radius:12px}
+.frames tr.gap td,.frames tbody tr.gap:hover td{height:14px;padding:0;border:0;background:var(--panel)}
 .ovlabel{font-weight:700;color:var(--accent-strong);padding:2px 4px 6px}
-#ovt tr.gap.label td{height:auto;padding:16px 0 0;text-align:left}
-#ovt tr.gap.label .ovlabel{display:inline-block;position:sticky;left:0}
-#ovt tr.colhead td{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);border-bottom:2px solid var(--frame)}
-#ovt tr.colhead td.cur{background:var(--accent-soft);color:var(--accent-strong)}
-#ovt tbody tr.colhead:hover td{background:var(--soft)}
+.frames tr.gap.label td{height:auto;padding:16px 0 0;text-align:left}
+.frames tr.gap.label .ovlabel{display:inline-block;position:sticky;left:0}
+.frames tr.colhead td{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);border-bottom:2px solid var(--frame)}
+.frames tr.colhead td.cur{background:var(--accent-soft);color:var(--accent-strong)}
+.frames tbody tr.colhead:hover td{background:var(--soft)}
 tr.dup td{opacity:.45;text-decoration:line-through}
 .hint{font-size:12px;color:var(--muted);font-weight:400}
 .hidden{display:none}
