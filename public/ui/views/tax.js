@@ -58,9 +58,9 @@ export function renderTax(){
     <div class="scroll"><table id="rst" class="frames boxed">
       <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th></tr></thead>
       <tbody><tr>
-        <td>${rs.from}年度（${reiwa(rs.from)}）</td><td>${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td>${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
-        <td class="t"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
-        <td>${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td>${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td></tr></tbody></table></div>
+        <td data-l="適用年度">${rs.from}年度（${reiwa(rs.from)}）</td><td data-l="市民税率 %">${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td data-l="県民税率 %">${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
+        <td class="t" data-l="指定都市"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
+        <td data-l="均等割 市">${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td data-l="均等割 県">${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td></tr></tbody></table></div>
     <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
   </div></details>
   <div class="kpis center">
