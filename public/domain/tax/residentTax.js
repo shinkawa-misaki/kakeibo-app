@@ -6,9 +6,19 @@ export function basicRT(total) { return total > 25000000 ? 0 : total > 24500000 
 // 生命保険料控除（新制度・住民税）。区分ごと
 export function lifeRT(p) { p = p || 0; return Math.ceil(p <= 12000 ? p : p <= 32000 ? p / 2 + 6000 : p <= 56000 ? p / 4 + 14000 : 28000); }
 
-// その年度に使う自治体の設定（from 年度以降に適用される行のうち最後のもの）
-export function residentSetting(list, fiscal) {
-  let s = list[0];
-  for (let i = 0; i < list.length; i++) if (fiscal >= list[i].from) s = list[i];
-  return s;
+// その年度に使う自治体の設定の行番号（from 年度以降に適用される行のうち最後のもの。どれも先なら最初の行）
+export function residentSettingIndex(list, fiscal) {
+  let k = 0;
+  for (let i = 0; i < list.length; i++) if (fiscal >= list[i].from) k = i;
+  return k;
+}
+export function residentSetting(list, fiscal) { return list[residentSettingIndex(list, fiscal)]; }
+
+// fiscal 年度から使う設定を足す（その年度に使っていた設定を写す）。from の順に並べておく
+export function addResidentSettingFrom(list, fiscal) {
+  const base = residentSetting(list, fiscal);
+  const at = list.findIndex(s => s.from > fiscal);
+  const row = {...base, from: fiscal};
+  if (at < 0) list.push(row); else list.splice(at, 0, row);
+  return list.indexOf(row);
 }

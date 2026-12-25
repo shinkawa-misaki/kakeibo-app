@@ -1,5 +1,6 @@
 // ユースケース: 画面からの操作を受けて、ドメインのルールで文書を変え、保存を依頼する
 import { setPath } from "./editing.js";
+import { addResidentSettingFrom } from "../domain/tax/residentTax.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
@@ -83,7 +84,7 @@ export function createServices(store) {
     applyNetPayReflection(diffs) { for (const [n, d, v] of diffs) incomeRowNamed(D().overview, n, () => newId("in")).values[d] = v; commit(); },
 
     /* ---------- 税金 ---------- */
-    addResidentSetting(currentYear) { const T = D().tax, l = T.resident.at(-1); T.resident.push({...l, from: (l?.from || currentYear) + 1}); commit(); },
+    addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; commit(); },
     removeResidentSetting(i) { D().tax.resident.splice(i, 1); commit(); },
   };
