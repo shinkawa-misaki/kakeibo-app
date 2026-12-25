@@ -1,6 +1,7 @@
 // ユースケース: 画面からの操作を受けて、ドメインのルールで文書を変え、保存を依頼する
 import { setPath } from "./editing.js";
 import { addResidentSettingFrom } from "../domain/tax/residentTax.js";
+import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
@@ -86,6 +87,12 @@ export function createServices(store) {
     /* ---------- 税金 ---------- */
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; commit(); },
+    // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）
+    applyMunicipality(i, pref, city, fiscal) {
+      const rs = D().tax.resident[i], v = municipalityPreset(pref, city, fiscal);
+      if (!v) { rs.pref = pref || ""; rs.city = (city || "").trim(); commit(); return false; }
+      Object.assign(rs, v); commit(); return true;
+    },
     removeResidentSetting(i) { D().tax.resident.splice(i, 1); commit(); },
   };
 }
