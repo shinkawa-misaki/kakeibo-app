@@ -66,7 +66,7 @@ export function renderTx(){
         <td class="t">${cell(`transactions|${i}|description`, t.description, "w")}</td>
         <td class="t"><select class="f" data-label="${i}">${opts(t.label)}</select></td>
         <td class="t">${cell(`transactions|${i}|memo`, t.memo, "w")}</td>
-        <td><button class="x" data-half="${i}" title="金額を半分にする（割り勘）">½</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
+        <td><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       </tbody></table></div>
   </div>`;
   $("#txMonth").onchange = e => { V.txMonth = e.target.value; app.render(); };
@@ -93,8 +93,7 @@ export function renderTx(){
     if (e.target.type === "date") { S.edit(e.target.dataset.path, e.target.value, true); e.stopPropagation(); }
   };
   $("#txt").onclick = e => {
-    const h = e.target.closest("[data-half]"), d = e.target.closest("[data-del]");
-    if (h) S.halveTransaction(h.dataset.half);
+    const d = e.target.closest("[data-del]");
     if (d) { const t = D.transactions[d.dataset.del]; if (confirm(`${t.date} ${t.description}（${yen(t.amount)}）を削除しますか？`)) S.removeTransaction(d.dataset.del); }
   };
   $("#pasteBtn").onclick = openPaste;
