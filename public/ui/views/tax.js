@@ -1,5 +1,5 @@
-// 税金タブ: 年別の所得税・年末調整・翌年度の住民税・ふるさと納税の上限目安・可処分所得、自治体の設定
-import { app } from "../app.js";
+// 税金タブ: 選んだ 1 年分の所得税・年末調整・翌年度の住民税・ふるさと納税の上限目安・可処分所得、自治体の設定
+import { app, viewState as V } from "../app.js";
 import { $, yen, sgn } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
@@ -9,70 +9,35 @@ const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
 
 export function renderTax(){
   const D = app.store.doc, S = app.services, R = computeAll(D), T = D.tax, ys = R.years;
-  const now = new Date().getFullYear(), t = R.tax[now] || R.tax[ys.at(-1)];
-  const ty = t?.year ?? now; // 給与が無く計算できない年でも見出しは今年
+  const now = new Date().getFullYear();
+  // 表示する年。選んでいなければ今年（計算できる年に今年が無ければ一番新しい年）
+  // 選べる年。給与も税金の入力も無いときは今年だけ
+  const yl = ys.length ? ys : [now];
+  if (!yl.includes(V.taxYear)) V.taxYear = yl.includes(now) ? now : yl.at(-1);
+  const y = V.taxYear, t = R.tax[y], ty = y, yi = yl.indexOf(y);
   const inp = (y, k) => T.years[y]?.[k];
-  const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td>${ys.map(y => { const r = R.tax[y]; return `<td class="${y === now ? "cur" : ""}">${r ? f(r, y) : ""}</td>`; }).join("")}</tr>`;
-  const irow = (label, k, autoK) => `<tr><td class="t sticky">${label}</td>${ys.map(y => `<td class="${y === now ? "cur" : ""}">${acell(`tax|years|${y}|${k}`, inp(y, k), typeof autoK === "function" ? (autoK(y) ?? "") : autoK && R.auto[y] ? R.auto[y][autoK] : (autoK ? "" : 0))}</td>`).join("")}</tr>`;
-  const srow = (label, k, opts) => `<tr><td class="t sticky">${label}</td>${ys.map(y => `<td class="${y === now ? "cur" : ""}"><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td>`).join("")}</tr>`;
-  const sec = s => `<tr class="sec"><td class="sticky">${s}</td><td colspan="${ys.length}"></td></tr>`;
+  const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td><td>${t ? f(t, y) : ""}</td></tr>`;
+  const irow = (label, k, autoK) => `<tr class=""><td class="t sticky">${label}</td><td>${acell(`tax|years|${y}|${k}`, inp(y, k), typeof autoK === "function" ? (autoK(y) ?? "") : autoK && R.auto[y] ? R.auto[y][autoK] : (autoK ? "" : 0))}</td></tr>`;
+  const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
+  // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
+  const partial = R.auto[y] && R.auto[y].months < 12 && inp(y, "salary") == null
+    ? `<br><span class="neg" style="font-weight:400" title="給与タブにこの年の明細が ${R.auto[y].months} 件しかないので、年額として不完全">${R.auto[y].months}件のみ</span>` : "";
+  // セクションごとに 1 つの表。枠の外に見出し、枠の一番上に年の行を置き、行を角丸の外枠で囲む
+  const section = (title, rows, full = false) => {
+    const body = rows.join("\n"), i = body.lastIndexOf('<tr class="');
+    return `<div class="tsec"><div class="ovlabel">${title}</div><table class="frames one"><tbody>
+      <tr class="colhead start"><td class="t">項目</td><td>${y}年${full ? partial : ""}</td></tr>
+      ${body.slice(0, i)}<tr class="end ${body.slice(i + 11)}
+    </tbody></table></div>`;
+  };
   const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
   $("#view").innerHTML = `
-  <div class="kpis">
-    <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
-    <div class="kpi"><div class="l">${ty}年分 年末調整の見込み</div><div class="v ${t ? sgn(t.yearEnd) : ""}">${t ? (t.yearEnd >= 0 ? "還付 " : "徴収 ") + yen(Math.abs(t.yearEnd)) : ""}</div></div>
-    <div class="kpi"><div class="l">${t ? t.fiscal : ""}年度 住民税（6月〜翌5月）</div><div class="v">${yen(t?.resident)}</div><div class="hint">月 ${yen(t?.residentMonthly)}（6月 ${yen(t?.residentFirst)}）</div></div>
-    <div class="kpi"><div class="l">${ty}年 可処分所得</div><div class="v">${t?.disposable == null ? "—" : yen(t.disposable)}</div><div class="hint">${t?.disposable == null ? "住民税の額が分かりません" : `月平均 ${yen(t.disposableMonthly)}（収入の ${pct(t.disposableRate)}）`}</div></div>
-    <div class="kpi"><div class="l">${ty}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
-  </div>
-  <div class="card">
-    <h2>年別の税金計算 <span class="hint">列は所得の年。住民税はその翌年度（6月〜翌5月）に引かれる分</span></h2>
-    <div class="scroll"><table id="taxt">
-      <thead><tr><th class="t sticky">項目</th>${ys.map(y => `<th class="${y === now ? "cur" : ""}">${y}年<br><span style="font-weight:400">R${y - 2018}${R.auto[y] && R.auto[y].months < 12 && inp(y, "salary") == null ? `<br><span class="neg" title="給与タブにこの年の明細が ${R.auto[y].months} 件しかないので、年額として不完全">${R.auto[y].months}件のみ</span>` : ""}</span></th>`).join("")}</tr></thead>
-      <tbody>
-      ${sec("入力（薄い数字は給与タブから自動）")}
-      ${irow("給与収入", "salary", "salary")}
-      ${irow("社会保険料", "social", "social")}
-      ${irow("源泉徴収された所得税", "withheld", "withheld")}
-      ${irow("生命保険料（一般）", "lifeGeneral")}
-      ${irow("介護医療保険料", "lifeKaigo")}
-      ${irow("個人年金保険料", "lifePension")}
-      ${irow("地震保険料", "quake")}
-      ${srow("障害者控除（本人）", "disability", DISABILITY_KINDS)}
-      ${irow("その他の所得控除", "otherDed")}
-      ${irow("ふるさと納税の寄附額", "furusato")}
-      ${irow("住民税（その年に払った額）", "residentPaid", y => R.tax[y]?.residentPaidAuto)}
-      ${sec("所得税（その年の分）")}
-      ${row("給与所得（控除後）", r => yen(r.gIT))}
-      ${row("基礎控除", r => yen(r.basicIT))}
-      ${row("生命保険料控除", r => yen(r.lifeIT))}
-      ${row("障害者控除", r => yen(r.disabIT))}
-      ${row("所得控除の合計", r => yen(r.dedIT))}
-      ${row("課税所得", r => yen(r.taxableIT))}
-      ${row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum")}
-      ${row("年末調整（＋還付／−徴収）", r => `<span class="${sgn(r.yearEnd)}">${yen(r.yearEnd)}</span>`)}
-      ${sec("住民税（翌年度）")}
-      ${row("年度", r => `${r.fiscal}年度`)}
-      ${row("所得控除の合計", r => yen(r.dedRT))}
-      ${row("課税所得", r => yen(r.taxableRT))}
-      ${row("所得割（控除前）市／県", r => `${yen(r.preCity)}<br><span class="muted">${yen(r.prePref)}</span>`)}
-      ${row("調整控除 市／県", r => `${yen(r.adjCity)}<br><span class="muted">${yen(r.adjPref)}</span>`)}
-      ${row("ふるさと納税の控除 市／県", r => `${yen(r.furuCity)}<br><span class="muted">${yen(r.furuPref)}</span>`)}
-      ${row("所得割 市／県", r => `${yen(r.wariCity)}<br><span class="muted">${yen(r.wariPref)}</span>`)}
-      ${row("均等割 市／県", r => `${yen(r.flatCity)}<br><span class="muted">${yen(r.flatPref)}</span>`)}
-      ${row("住民税の合計", r => `<b>${yen(r.resident)}</b>`, "sum")}
-      ${row("月額（6月／7月〜翌5月）", r => `${yen(r.residentFirst)}<br><span class="muted">${yen(r.residentMonthly)}</span>`)}
-      ${sec("可処分所得（その年の 1〜12月）")}
-      ${row("給与収入", r => yen(r.salary))}
-      ${row("− 社会保険料", r => yen(r.social))}
-      ${row("− 所得税（年税額）", r => yen(r.incomeTax))}
-      ${row("− 住民税（その年に払った額）", r => r.residentPaid == null ? `<span class="muted" title="この年の 1〜5月・6〜12月の住民税を決める年の税金計算が無いので分かりません。上の入力欄に入れてください">—</span>` : yen(r.residentPaid) + (r.residentPaidEstimated ? `<br><span class="muted" title="給与明細の無い月は、その年度の住民税の見込みで埋めています">${r.residentPaidEstimated}か月は見込み</span>` : ""))}
-      ${row("可処分所得", r => `<b>${r.disposable == null ? "—" : yen(r.disposable)}</b>`, "sum")}
-      ${row("月平均", r => r.disposable == null ? "" : yen(r.disposableMonthly))}
-      ${row("給与収入に対する割合", r => r.disposable == null ? "" : pct(r.disposableRate))}
-      ${sec("ふるさと納税")}
-      ${row("控除上限の目安", r => `<span class="${(Number(inp(r.year, "furusato")) || 0) > r.furusatoLimit ? "neg" : ""}">${yen(r.furusatoLimit)}</span>`)}
-      </tbody></table></div>
+  <div class="period">
+    <button class="b ic" id="tyPrev" title="前の年" aria-label="前の年" ${yi <= 0 ? "disabled" : ""}>‹</button>
+    <select class="f" id="tyYear" aria-label="年">${yl.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年（R${v - 2018}）</option>`).join("")}</select>
+    <button class="b ic" id="tyNext" title="次の年" aria-label="次の年" ${yi >= yl.length - 1 ? "disabled" : ""}>›</button>
+    <span class="hint">${y}年の所得の税金。住民税は ${y + 1}年度（${y + 1}年6月〜翌5月）に引かれる分</span>
+    ${y === now || !yl.includes(now) ? "" : `<button class="b" id="tyNow">今年へ</button>`}
   </div>
   <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定</summary><div class="body">
     <div class="row" style="justify-content:flex-end;margin-bottom:8px"><button class="b" id="addRs">＋ 行</button></div>
@@ -85,6 +50,62 @@ export function renderTax(){
         <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}</tbody></table></div>
     <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
   </div></details>
+  <div class="kpis">
+    <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
+    <div class="kpi"><div class="l">${ty}年分 年末調整の見込み</div><div class="v ${t ? sgn(t.yearEnd) : ""}">${t ? (t.yearEnd >= 0 ? "還付 " : "徴収 ") + yen(Math.abs(t.yearEnd)) : ""}</div></div>
+    <div class="kpi"><div class="l">${t ? t.fiscal : ""}年度 住民税（6月〜翌5月）</div><div class="v">${yen(t?.resident)}</div><div class="hint">月 ${yen(t?.residentMonthly)}（6月 ${yen(t?.residentFirst)}）</div></div>
+    <div class="kpi"><div class="l">${ty}年 可処分所得</div><div class="v">${t?.disposable == null ? "—" : yen(t.disposable)}</div><div class="hint">${t?.disposable == null ? "住民税の額が分かりません" : `月平均 ${yen(t.disposableMonthly)}（収入の ${pct(t.disposableRate)}）`}</div></div>
+    <div class="kpi"><div class="l">${ty}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
+  </div>
+  <div class="card">
+    <h2>${y}年の税金計算</h2>
+    <div id="taxt" class="tgrid">
+      <div class="tcol">
+      ${section("入力（薄い数字は給与タブから自動）", [
+        irow("給与収入", "salary", "salary"),
+        irow("社会保険料", "social", "social"),
+        irow("源泉徴収された所得税", "withheld", "withheld"),
+        irow("生命保険料（一般）", "lifeGeneral"),
+        irow("介護医療保険料", "lifeKaigo"),
+        irow("個人年金保険料", "lifePension"),
+        irow("地震保険料", "quake"),
+        srow("障害者控除（本人）", "disability", DISABILITY_KINDS),
+        irow("その他の所得控除", "otherDed"),
+        irow("ふるさと納税の寄附額", "furusato"),
+        irow("住民税（その年に払った額）", "residentPaid", y => R.tax[y]?.residentPaidAuto)
+      ], true)}
+      </div>
+      <div class="tcol">
+      ${section("所得税（その年の分）", [
+        row("給与所得（控除後）", r => yen(r.gIT)),
+        row("基礎控除", r => yen(r.basicIT)),
+        row("生命保険料控除", r => yen(r.lifeIT)),
+        row("障害者控除", r => yen(r.disabIT)),
+        row("所得控除の合計", r => yen(r.dedIT)),
+        row("課税所得", r => yen(r.taxableIT)),
+        row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum"),
+        row("年末調整（＋還付／−徴収）", r => `<span class="${sgn(r.yearEnd)}">${yen(r.yearEnd)}</span>`)
+      ])}
+      ${section("ふるさと納税", [
+        row("控除上限の目安", r => `<span class="${(Number(inp(r.year, "furusato")) || 0) > r.furusatoLimit ? "neg" : ""}">${yen(r.furusatoLimit)}</span>`)
+      ])}
+      </div>
+      <div class="tcol">
+      ${section("住民税（翌年度）", [
+        row("年度", r => `${r.fiscal}年度`),
+        row("所得控除の合計", r => yen(r.dedRT)),
+        row("課税所得", r => yen(r.taxableRT)),
+        row("所得割（控除前）市／県", r => `${yen(r.preCity)}<br><span class="muted">${yen(r.prePref)}</span>`),
+        row("調整控除 市／県", r => `${yen(r.adjCity)}<br><span class="muted">${yen(r.adjPref)}</span>`),
+        row("ふるさと納税の控除 市／県", r => `${yen(r.furuCity)}<br><span class="muted">${yen(r.furuPref)}</span>`),
+        row("所得割 市／県", r => `${yen(r.wariCity)}<br><span class="muted">${yen(r.wariPref)}</span>`),
+        row("均等割 市／県", r => `${yen(r.flatCity)}<br><span class="muted">${yen(r.flatPref)}</span>`),
+        row("住民税の合計", r => `<b>${yen(r.resident)}</b>`, "sum"),
+        row("月額（6月／7月〜翌5月）", r => `${yen(r.residentFirst)}<br><span class="muted">${yen(r.residentMonthly)}</span>`)
+      ])}
+      </div>
+    </div>
+  </div>
   <details class="fold" data-fold="tax-basis"><summary>📖 計算の前提</summary><div class="body">
     <div class="note">
       <b>所得税</b>: 2025年分は基礎控除の特例（所得 489万以下 68万 など）と給与所得控除の最低 65万。2026・2027年分は基礎控除 104万（所得 489万以下）／67万（655万以下）／62万、給与所得控除の最低 74万。<br>
@@ -99,5 +120,9 @@ export function renderTax(){
   $("#addRs").onclick = () => S.addResidentSetting(now);
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
   $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
-  const sc = $("#taxt").closest(".scroll"); const cur = $("#taxt th.cur"); if (cur) sc.scrollLeft = cur.offsetLeft - 260;
+  const go = v => { V.taxYear = v; app.render(); };
+  $("#tyYear").onchange = e => go(Number(e.target.value));
+  $("#tyPrev").onclick = () => yi > 0 && go(yl[yi - 1]);
+  $("#tyNext").onclick = () => yi < yl.length - 1 && go(yl[yi + 1]);
+  $("#tyNow") && ($("#tyNow").onclick = () => go(now));
 }
