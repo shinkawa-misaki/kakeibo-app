@@ -235,6 +235,19 @@ eq("税金タブ: 次の年に送ると、表の入力欄とカードがその�
 await js(`document.querySelector("#tyNow").click(); return 1;`);
 eq("税金タブ: 今年へで戻る", await js(`return document.querySelector("#tyYear").value`), String(Y));
 
+/* ---------- 7b. 表の枠と見出し ---------- */
+// 明細・予算・固定費・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
+const frameInfo = {};
+for (const [i, id] of [[2, "txt"], [3, "bt"], [4, "fxt"], [5, "salt"]]) {
+  await tab(i);
+  frameInfo[id] = await js(`const t = document.querySelector("#${id}"), th = t.querySelector("thead th"), td = t.querySelector("tbody tr td + td");
+    return { frames: t.classList.contains("frames"), outer: getComputedStyle(th).borderLeftWidth, inner: getComputedStyle(td).borderLeftWidth, radius: getComputedStyle(th).borderTopLeftRadius };`);
+}
+eq("明細・予算・固定費・給与の表に外枠と縦線", frameInfo, Object.fromEntries(["txt", "bt", "fxt", "salt"].map(id => [id, { frames: true, outer: "2px", inner: "1px", radius: "12px" }])));
+const aligns = new Set();
+for (let i = 1; i <= 6; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
+eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
+
 /* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");
 eq("画面のファイルは毎回新しいかを確かめさせる", head.headers.get("cache-control"), "no-cache");
