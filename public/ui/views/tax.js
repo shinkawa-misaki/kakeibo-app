@@ -10,6 +10,13 @@ import { PREF_NAMES, citiesOf, presetWarnings } from "../../domain/tax/municipal
 
 const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
 
+// 取得の結果を知らせる文
+function fetchedMessage(){
+  const I = app.rates.info, n = (I.errors || []).length;
+  if (!I.fetchedAt) return "国税庁・総務省の税率は取れていません（組み込みの値で計算します）";
+  return n ? `税率・控除のうち ${n} 件が読めませんでした（前の値か組み込みの値で計算します）` : `${I.fetchedAt.slice(0, 4)}年の税率・控除の金額はすべて取得済みです`;
+}
+
 export function renderTax(){
   const D = app.store.doc, S = app.services, R = computeAll(D), T = D.tax, ys = R.years;
   const now = new Date().getFullYear();
@@ -38,13 +45,13 @@ export function renderTax(){
   // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
   const fy = y, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
   const reiwa = v => `R${v - 2018}`;
-  // 控除の金額を国税庁から取った日と、読めなかった項目
+  // 税率・控除の金額を取った日と、読めなかった項目
   const ratesInfo = () => {
     const I = app.rates?.info || {}, d = s => s ? s.slice(0, 10).replaceAll("-", "/") : "";
     const head = I.fetchedAt
-      ? `配偶者・扶養などの所得税の金額は、国税庁のタックスアンサー${I.asOf ? `（${I.asOf}年 時点の法令）` : ""}から ${d(I.fetchedAt)} に取得。1 年たつと自動で取り直します`
-      : "配偶者・扶養などの金額は、まだ国税庁から取っていません（アプリに組み込んだ値で計算）";
-    const err = (I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった項目は組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : "";
+      ? `所得税の税率・控除（国税庁）と住民税の標準税率（総務省）${I.asOf ? `（${I.asOf}年時点の法令）` : ""}を ${d(I.fetchedAt)} に取得。1 年たつと自動で取り直します`
+      : "税率・控除の金額は、まだ国税庁から取っていません（アプリに組み込んだ値で計算）";
+    const err = (I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった項目は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : "";
     return `${head} <button class="b" id="ratesNow">今すぐ取得</button>${err}`;
   };
   $("#view").innerHTML = `
@@ -62,7 +69,7 @@ export function renderTax(){
       <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>市区町村 <select class="f" id="rsCity" aria-label="市区町村" ${rs.pref ? "" : "disabled"}><option value="">選ぶ</option>${
         [...new Set([...citiesOf(rs.pref), ...(rs.city ? [rs.city] : [])])].map(n => `<option ${rs.city === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
-      <span class="hint">${fy}年1月1日に住民票があった自治体を選ぶと、税率と均等割が入ります（会社の所在地ではありません）</span>
+      <span class="hint">${fy}年1月1日に住民票があった自治体を選ぶと、税率と均等割が入り、今年の税率をまだ取っていなければ国税庁・総務省から取ります。以後は年に 1 回、自動で更新します（会社の所在地ではありません）</span>
     </div>
     ${presetWarnings(rs.pref, rs.city, fy).map(w => `<p class="hint neg">⚠️ ${esc(w)}。延長されていればそのまま、終わっていれば均等割・税率を直してください</p>`).join("")}
     <div class="scroll"><table id="rst" class="frames boxed">
@@ -71,7 +78,7 @@ export function renderTax(){
         <td data-l="適用年度">${rs.from}年度（${reiwa(rs.from)}）</td><td data-l="市民税率 %">${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td data-l="県民税率 %">${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
         <td class="t" data-l="指定都市"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
         <td data-l="均等割 市">${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td data-l="均等割 県">${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td></tr></tbody></table></div>
-    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。</p>
+    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。手で直した設定は自動で更新しません。</p>
   </div></details>
   <div class="kpis center">
     <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
@@ -159,12 +166,19 @@ export function renderTax(){
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
   $("#ratesNow").onclick = async e => {
     e.target.disabled = true; e.target.textContent = "取得中…";
-    try { await app.rates.refresh(); app.setStatus("控除の金額を国税庁から取り直しました"); }
-    catch (err) { app.setStatus("控除の金額を取れませんでした: " + err.message); }
+    try { await app.rates.refresh(); S.syncResidentRates(now); app.setStatus(fetchedMessage()); }
+    catch (err) { app.setStatus("税率・控除の金額を取れませんでした: " + err.message); }
     app.render();
   };
   // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
-  const place = () => S.applyMunicipality(ri, $("#rsPref").value, $("#rsCity").value, fy);
+  const place = async () => {
+    const city = $("#rsCity").value;
+    if (!S.applyMunicipality(ri, $("#rsPref").value, city, fy)) return;
+    app.setStatus(`${city}の税率を入れました。今年の税率を確かめています…`);
+    try { await app.rates.ensureThisYear(); S.syncResidentRates(fy); app.setStatus(`${city}の税率を入れました。${fetchedMessage()}`); }
+    catch (err) { app.setStatus(`${city}の税率を入れました（今年の税率は取れなかったので、組み込みの値で計算します: ${err.message}）`); }
+    app.render();
+  };
   $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
   $("#rsCity").onchange = place;
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };

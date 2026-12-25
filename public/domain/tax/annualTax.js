@@ -1,7 +1,7 @@
 // 1 年分（所得の年 y）の所得税・年末調整と、翌年度の住民税・ふるさと納税の上限目安
 // ふるさと納税はワンストップ特例（確定申告なし）を前提にする。
 import { floor, f100, f1000, pick } from "../shared/rounding.js";
-import { kyuyoShotoku, basicIT, lifeIT, bracket, incomeTax } from "./incomeTax.js";
+import { kyuyoShotoku, basicIT, lifeIT, lifeMaxIT, quakeMaxIT, bracket, incomeTax } from "./incomeTax.js";
 import { basicRT, lifeRT } from "./residentTax.js";
 import { disabilityDeduction } from "./disability.js";
 import { personalDeductions } from "./personalDeductions.js";
@@ -14,19 +14,19 @@ export function taxYear(y, inp, auto, rs) {
   r.social = pick(inp.social, auto ? auto.social : 0);
   r.withheld = pick(inp.withheld, auto ? auto.withheld : 0);
   const other = pick(inp.otherDed, 0);
-  const dis = disabilityDeduction(inp.disability);
+  const dis = disabilityDeduction(inp.disability, y);
   r.gIT = kyuyoShotoku(r.salary, y, false);
   r.gRT = kyuyoShotoku(r.salary, y, true);
   const pd = personalDeductions(y, inp, r.gIT, r.gRT);
   r.persIT = pd.it; r.persRT = pd.rt;
   // 所得税
-  r.lifeIT = Math.min(120000, lifeIT(inp.lifeGeneral) + lifeIT(inp.lifeKaigo) + lifeIT(inp.lifePension));
-  r.quakeIT = Math.min(50000, pick(inp.quake, 0));
+  r.lifeIT = Math.min(lifeMaxIT(y), lifeIT(inp.lifeGeneral, y) + lifeIT(inp.lifeKaigo, y) + lifeIT(inp.lifePension, y));
+  r.quakeIT = Math.min(quakeMaxIT(y), pick(inp.quake, 0));
   r.basicIT = basicIT(y, r.gIT);
   r.disabIT = dis.it;
   r.dedIT = r.social + r.lifeIT + r.quakeIT + r.basicIT + r.disabIT + pd.it.total + other;
   r.taxableIT = f1000(Math.max(0, r.gIT - r.dedIT));
-  r.incomeTax = incomeTax(r.taxableIT);
+  r.incomeTax = incomeTax(r.taxableIT, y);
   r.yearEnd = r.withheld - r.incomeTax; // プラスなら還付
   // 住民税（翌年度）
   r.lifeRT = Math.min(70000, lifeRT(inp.lifeGeneral) + lifeRT(inp.lifeKaigo) + lifeRT(inp.lifePension));
@@ -47,7 +47,7 @@ export function taxYear(y, inp, auto, rs) {
   const aftC = r.preCity - r.adjCity, aftP = r.prePref - r.adjPref;
   // ふるさと納税
   const D = pick(inp.furusato, 0), base = Math.max(0, D - 2000);
-  const b = bracket(Math.max(0, r.taxableRT - diff)), itr = r.taxableRT - diff > 0 ? b[1] / 100 * 1.021 : 0;
+  const b = bracket(Math.max(0, r.taxableRT - diff), y), itr = r.taxableRT - diff > 0 ? b[1] / 100 * 1.021 : 0;
   r.itRate = r.taxableRT - diff > 0 ? b[1] : 0;
   const tok = base * (0.9 - itr);
   const tC = Math.min(floor(tok * cShare), floor(aftC * 0.2)), tP = Math.min(floor(tok * (1 - cShare)), floor(aftP * 0.2));

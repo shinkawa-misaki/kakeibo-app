@@ -86,6 +86,9 @@ async function load() {
 /* ---------- 架空のデータを入れる ---------- */
 const now = new Date(), Y = now.getFullYear();
 const D0 = await serverDoc();
+eq("空の家計簿に収支の項目が最初から入っている", [D0.overview.incomes.map(r => r.name).slice(0, 2), D0.overview.expenses.some(r => r.name === "食費"), D0.overview.expenses.every(r => r.group && !Object.keys(r.values).length)], [["給与", "ボーナス"], true, true]);
+await load();
+eq("既定の項目が収支表に出る", await js(`return [...document.querySelectorAll("#ovt input")].filter(e => ["給与", "家賃・住宅ローン", "食費"].includes(e.value)).length`), 3);
 const dates = payDates(Y);
 D0.overview.year = Y;
 D0.overview.incomes = [{ id: "in1", name: "給与", account: "A銀行", values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 300000])) }];
@@ -275,7 +278,12 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   await pick("rsCity", "大阪市"); await waitSaved();
   const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
+  eq("税金タブ: 選んだ自治体は年 1 回の自動更新の対象になり、取得の結果を知らせる", [r.auto, await js(`return document.querySelector("#status").textContent.includes("大阪市の税率を入れました")`)], [true, true]);
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
+  await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`); await sleep(100);
+  await typeInto('#rst input[data-path$="|flatCity"]', "3100"); await waitSaved();
+  const m = (await serverDoc()).tax.resident.find(x => x.from === r.from);
+  eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);
 }
 
 /* ---------- 7a. スマホの幅: どのタブも画面からはみ出さず、タブは 1 行に収まる ---------- */

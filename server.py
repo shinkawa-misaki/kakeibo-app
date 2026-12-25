@@ -3,7 +3,7 @@
     python3 server.py          # http://127.0.0.1:8765 を開く
     python3 server.py 9000     # ポートを変える
     python3 server.py 8766 --data sandbox   # 別のデータで動かす（無ければ空の家計簿を作る。今のデータには触れない）
-    python3 server.py 8765 --no-fetch       # 控除の金額を国税庁から取りにいかない
+    python3 server.py 8765 --no-fetch       # 税率・控除の金額を国税庁・総務省から自動で取りにいかない
 
 HTTP の受け口だけを持つ。データの読み書きは data_repository.py、シートの取り込みは import_sheet.py。
 """
@@ -35,7 +35,8 @@ def data_dir(argv):
 
 DATA_DIR = data_dir(sys.argv)
 SANDBOX = DATA_DIR != HERE  # 別のデータで動かしているか
-RATES = os.path.join(DATA_DIR, deduction_fetch.FILE)  # 国税庁から取った控除の金額
+RATES = os.path.join(DATA_DIR, deduction_fetch.FILE)  # 国税庁・総務省から取った税率と控除の金額
+NO_FETCH = "--no-fetch" in sys.argv
 RATES_LOCK = threading.Lock()
 
 
@@ -47,35 +48,78 @@ def read_rates():
         return "{}"
 
 
-def update_rates(force=False):
+def update_rates(force=False, this_year=False):
     with RATES_LOCK:
-        return deduction_fetch.update(RATES, force=force)
+        return deduction_fetch.update(RATES, force=force, this_year=this_year)
 
 
-def rates_loop():
-    """1 時間ごとに、前に取ってから 1 年たったかを確かめる（たっていなければ通信しない）。
+def backup_year():
+    """年末のバックアップ。書けなくても家計簿は動かし続ける"""
+    try:
+        path = REPO.backup_year()
+        if path and datetime.date.today() not in BACKED_UP:
+            BACKED_UP.add(datetime.date.today())
+            print("1 年分のバックアップ:", path)
+    except Exception as e:  # noqa: BLE001
+        print("1 年分のバックアップを書けませんでした:", e, file=sys.stderr)
+
+
+def yearly_loop():
+    """1 時間ごとに、年末のバックアップと、前に税率を取ってから 1 年たったかを確かめる（たっていなければ通信しない）。
     Mac のスリープ中は time.sleep の時計が止まるので、間隔を短くして、起きてから 1 時間以内に気づけるようにする"""
     while True:
+        backup_year()
         try:
-            update_rates()
+            if not NO_FETCH:
+                update_rates()
         except Exception as e:  # noqa: BLE001  取れなくても家計簿は動かし続ける
-            print("控除の金額を取れませんでした:", e, file=sys.stderr)
+            print("税率・控除の金額を取れませんでした:", e, file=sys.stderr)
         time.sleep(60 * 60)
+
+
+BACKED_UP = set()  # 知らせを出した日（大みそかは保存のたびに書き直すので、知らせは 1 回だけ）
 REPO = JsonFileRepository(os.path.join(DATA_DIR, "data.json"), os.path.join(DATA_DIR, "backups"))
 
 
+# 空の家計簿に最初から入れておく収支の項目（金額は空）。「給与」「ボーナス」は給与タブの手取りの反映先と同じ名前
+DEFAULT_INCOMES = ["給与", "ボーナス", "副業", "その他の収入"]
+DEFAULT_EXPENSES = [
+    ("住居", ["家賃・住宅ローン"]),
+    ("水道光熱", ["電気", "ガス", "水道"]),
+    ("通信", ["スマホ", "インターネット"]),
+    ("保険", ["保険料"]),
+    ("生活", ["食費", "日用品", "交通費", "医療費"]),
+    ("娯楽", ["サブスク", "趣味・交際"]),
+    ("貯蓄", ["貯金・投資"]),
+    ("その他", ["クレジットカード", "その他"]),
+]
+
+
+def default_overview(year):
+    rows = [(group, name) for group, names in DEFAULT_EXPENSES for name in names]
+    return {"year": year,
+            "incomes": [{"id": f"in{i}", "name": n, "account": "", "values": {}} for i, n in enumerate(DEFAULT_INCOMES, 1)],
+            "expenses": [{"id": f"ex{i}", "group": g, "name": n, "budget": None, "values": {}} for i, (g, n) in enumerate(rows, 1)]}
+
+
 def blank_document():
-    """空の家計簿。税額表などの参照表（公開の表）だけ、いつもの data.json から借りる"""
-    ref = {}
+    """空の家計簿。収支の項目と、税額表などの参照表（公開の表）だけ入れておく。
+    参照表は seed/ のもの。いつもの data.json があれば、そちらを優先する"""
+    from import_sheet import DEFAULT_RESIDENT, load_seed_json  # noqa: E402
+    ref = {
+        "stdTable": load_seed_json("標準報酬月額表.json"),
+        "withholding": load_seed_json("源泉徴収税額表(R8).json"),
+        "withholding2027": load_seed_json("源泉徴収税額表(R9).json"),
+        "bonusRates": load_seed_json("賞与の算出率表.json"),
+    }
     main = os.path.join(HERE, "data.json")
     if os.path.exists(main):
         with open(main, encoding="utf-8") as f:
-            ref = json.load(f).get("ref", {})
-    from import_sheet import DEFAULT_RESIDENT, YEAR  # noqa: E402
+            ref.update(json.load(f).get("ref", {}))
     return {
         "version": 1,
         "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
-        "overview": {"year": YEAR, "incomes": [], "expenses": []},
+        "overview": default_overview(datetime.date.today().year),
         "transactions": [],
         "budget": {"pattern": "normal", "items": []},
         "fixed": {"months": [datetime.date.today().strftime("%Y-%m")], "items": [], "refunds": {}, "halfAdjust": {}, "startBalance": 0},
@@ -131,12 +175,18 @@ class Handler(SimpleHTTPRequestHandler):
             REPO.save(self.rfile.read(n))
         except ValueError as e:
             return self._json(400, json.dumps({"error": str(e)}))
+        today = datetime.date.today()
+        if (today.month, today.day) == (12, 31):  # 大みそかの入力も 1 年分のバックアップに入れる
+            backup_year()
         return self._json(200, '{"ok":true}')
 
     def do_POST(self):
-        if self.path == "/api/deduction-rates/refresh":  # 「今すぐ取る」
+        if self.path == "/api/deduction-rates/this-year" and NO_FETCH:
+            return self._json(200, read_rates())
+        if self.path in ("/api/deduction-rates/refresh", "/api/deduction-rates/this-year"):  # 「今すぐ取る」／自治体を選んだとき
+            force = self.path.endswith("/refresh")
             try:
-                return self._json(200, json.dumps(update_rates(force=True), ensure_ascii=False))
+                return self._json(200, json.dumps(update_rates(force=force, this_year=not force), ensure_ascii=False))
             except Exception as e:  # noqa: BLE001
                 return self._json(500, json.dumps({"error": str(e)}, ensure_ascii=False))
         if self.path != "/api/reimport":
@@ -157,6 +207,5 @@ class Handler(SimpleHTTPRequestHandler):
 if __name__ == "__main__":
     port = int(sys.argv[1]) if len(sys.argv) > 1 and sys.argv[1].isdigit() else 8765
     print(f"家計簿: http://127.0.0.1:{port}" + (f"（データ: {DATA_DIR}）" if SANDBOX else ""))
-    if "--no-fetch" not in sys.argv:
-        threading.Thread(target=rates_loop, daemon=True).start()
+    threading.Thread(target=yearly_loop, daemon=True).start()
     ThreadingHTTPServer(("127.0.0.1", port), Handler).serve_forever()

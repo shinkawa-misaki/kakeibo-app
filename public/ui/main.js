@@ -72,6 +72,8 @@ document.addEventListener("keydown", e => {
 (async () => {
   try {
     await Promise.all([store.load(), app.rates.load()]);
+    const year = new Date().getFullYear();
+    if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
     render();
   } catch (e) { setStatus("読み込みに失敗しました: " + e.message); }
 })();

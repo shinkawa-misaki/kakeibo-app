@@ -1,6 +1,6 @@
 // ユースケース: 画面からの操作を受けて、ドメインのルールで文書を変え、保存を依頼する
 import { setPath } from "./editing.js";
-import { addResidentSettingFrom } from "../domain/tax/residentTax.js";
+import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
@@ -16,10 +16,13 @@ export function createServices(store) {
   const D = () => store.doc;
   const commit = () => store.commit();
 
+  // 自治体の税率を手で直したら、年 1 回の自動更新の対象から外す
+  const markManualRate = path => { const k = path.split("|"); if (k[0] === "tax" && k[1] === "resident") D().tax.resident[k[2]].auto = false; };
+
   return {
     // 入力セルの値を書き込む
     // 読めない入力なら false（元の値のまま描き直す）
-    edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) commit(); return ok; },
+    edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(); },
@@ -86,13 +89,15 @@ export function createServices(store) {
 
     /* ---------- 税金 ---------- */
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
-    setDesignated(i, on) { D().tax.resident[i].designated = on; commit(); },
+    setDesignated(i, on) { D().tax.resident[i].designated = on; D().tax.resident[i].auto = false; commit(); },
     // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
     // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
     applyMunicipality(i, pref, city, fiscal) {
       const rs = D().tax.resident[i], name = (city || "").trim(), v = name && municipalityPreset(pref, name, fiscal);
-      if (!v) { rs.pref = pref || ""; rs.city = name; commit(); return false; }
-      Object.assign(rs, v); commit(); return true;
+      if (!v) { rs.pref = pref || ""; rs.city = name; rs.auto = false; commit(); return false; }
+      Object.assign(rs, v, { auto: true }); commit(); return true;
     },
+    // 取り直した税率を、fiscal 年度の自治体の設定に反映する。変わったら true
+    syncResidentRates(fiscal) { const c = syncResidentSetting(D().tax.resident, fiscal, municipalityPreset); if (c) commit(); return c; },
   };
 }

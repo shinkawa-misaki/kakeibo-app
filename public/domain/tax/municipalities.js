@@ -9,6 +9,12 @@ import { PREFECTURES, DESIGNATED_CITIES, OTHER_CITIES } from "./municipalityData
 import { MUNICIPALITIES } from "./municipalityList.js";
 
 export const FOREST_TAX = 1000; // 国の森林環境税（均等割と一緒に課税）
+// 標準税率（組み込みの値）。自治体の税率は、ここからの上乗せ・引き下げの分を標準税率に足して出す
+const STANDARD = { city: 6, pref: 4, desCity: 8, desPref: 2, flatCity: 3000, flatPref: 1000, forest: FOREST_TAX };
+// 総務省のページから取った標準税率（from の年度から使う。null なら組み込みの値だけ）
+let F = null;
+export function setFetchedStandard(v) { F = v?.from >= 2024 && Object.keys(STANDARD).every(k => v[k] >= 0) ? v : null; }
+
 export const PREF_NAMES = PREFECTURES.map(p => p.name);
 
 // その都道府県の市区町村（総務省の団体コード表の順）
@@ -23,13 +29,14 @@ export function municipalityPreset(pref, city, fiscal = 9999) {
   const d = DESIGNATED_CITIES.find(x => x.pref === pref && x.name === name);
   const o = d ? null : OTHER_CITIES.find(x => x.pref === pref && x.name === name);
   const c = d || o || {};
-  const designated = !!d, fukko = fiscal <= 2023;
+  const designated = !!d, fukko = fiscal <= 2023, s = F && fiscal >= F.from ? F : STANDARD;
+  const stdCity = designated ? "desCity" : "city";
   return {
     pref, city: name, designated,
-    cityRate: c.cityRate ?? (designated ? 8 : 6),
-    prefRate: round3((designated ? 2 : 4) + (p.rateAdd || 0)),
-    flatCity: (c.flatCity ?? 3000) + (fukko ? 500 : 0),
-    flatPref: 1000 + (p.flatAdd || 0) + (fukko ? 500 : FOREST_TAX),
+    cityRate: round3(s[stdCity] + (c.cityRate == null ? 0 : c.cityRate - STANDARD[stdCity])),
+    prefRate: round3((designated ? s.desPref : s.pref) + (p.rateAdd || 0)),
+    flatCity: s.flatCity + (c.flatCity == null ? 0 : c.flatCity - STANDARD.flatCity) + (fukko ? 500 : 0),
+    flatPref: s.flatPref + (p.flatAdd || 0) + (fukko ? 500 : s.forest),
   };
 }
 const round3 = x => Math.round(x * 1000) / 1000;
