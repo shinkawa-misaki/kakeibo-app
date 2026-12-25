@@ -1,10 +1,11 @@
 // 税金タブ: 選んだ 1 年分の所得税・年末調整・翌年度の住民税・ふるさと納税の上限目安・可処分所得、自治体の設定
 import { app, viewState as V } from "../app.js";
-import { $, yen, sgn } from "../format.js";
+import { $, yen, sgn, esc } from "../format.js";
 import { cell, acell, rcell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
 import { residentSettingIndex } from "../../domain/tax/residentTax.js";
+import { PREF_NAMES, citiesOf, presetWarnings } from "../../domain/tax/municipalities.js";
 
 const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
 
@@ -46,6 +47,13 @@ export function renderTax(){
   <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
     <div class="row" style="margin-bottom:8px"><span class="hint">${y}年の所得にかかる ${fy}年度（${reiwa(fy)}）の住民税に使う設定${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
       <span class="sp"></span>${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
+    <div class="row rsplace" style="margin-bottom:8px">
+      <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
+      <label>市区町村 <input class="f" id="rsCity" list="rsCities" placeholder="その他の市町村" value="${esc(rs.city || "")}" aria-label="市区町村" ${rs.pref ? "" : "disabled"}></label>
+      <datalist id="rsCities">${citiesOf(rs.pref).map(n => `<option value="${n}">`).join("")}</datalist>
+      <span class="hint">${fy}年1月1日に住民票があった自治体を選ぶと、税率と均等割が入ります（会社の所在地ではありません）</span>
+    </div>
+    ${presetWarnings(rs.pref, rs.city, fy).map(w => `<p class="hint neg">⚠️ ${esc(w)}。延長されていればそのまま、終わっていれば均等割・税率を直してください</p>`).join("")}
     <div class="scroll"><table id="rst" class="frames boxed">
       <thead><tr><th>適用年度〜</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th><th></th></tr></thead>
       <tbody><tr>
@@ -123,6 +131,10 @@ export function renderTax(){
     </div>
   </div></details>`;
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
+  // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
+  const place = () => S.applyMunicipality(ri, $("#rsPref").value, $("#rsCity").value, fy);
+  $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); };
+  $("#rsCity").onchange = place;
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
   $("#rst").onclick = e => { const d = e.target.closest("[data-del]"); if (d && T.resident.length > 1 && confirm("この行を削除しますか？")) S.removeResidentSetting(d.dataset.del); };
   const go = v => { V.taxYear = v; app.render(); };
