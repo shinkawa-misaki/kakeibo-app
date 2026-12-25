@@ -39,7 +39,7 @@ export function renderTx(){
       <button class="b p">追加</button>
     </form>
     <div class="row" style="margin-top:10px">
-      <button class="b" id="csvBtn">CSV ファイルを取り込む</button>
+      <button class="b" id="csvBtn">銀行・カードのCSVファイルを取り込む</button>
       <button class="b" id="pasteBtn">銀行の明細を貼り付けて取り込む</button>
       <button class="b" id="labelBtn">ラベルを編集</button>
       <button class="b" id="autoLabelBtn" title="内容が同じ・似ている過去の明細や、カードの番号が同じ明細からラベルを推測します">🏷️ 未分類にラベルを自動で付ける</button>
