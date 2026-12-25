@@ -192,5 +192,11 @@ var dis2 = function (k) { var r = C.taxYear(2026, { salary: 4500000, social: 700
 eq("調整控除 障害者控除ありは人的控除差 6万", dis2("一般"), 3000);
 eq("調整控除 障害者控除なし", dis2(""), 2500);
 
+// --- 住民税の自治体設定: 年度ごとに使う行 ---
+var RL = [{ from: 2020, cityRate: 6 }, { from: 2028, cityRate: 8 }];
+eq("その年度に使う設定の行", JSON.stringify([2019, 2020, 2027, 2028, 2030].map(function (f) { return C.residentSettingIndex(RL, f); })), "[0,0,0,1,1]");
+eq("年度から設定を足す（使っていた設定を写し、年度の順に並べる）", JSON.stringify([C.addResidentSettingFrom(RL, 2027), RL.map(function (r) { return [r.from, r.cityRate]; })]),
+   "[1,[[2020,6],[2027,6],[2028,8]]]");
+
 console.log("OK " + ok + " / NG " + ng);
 process.exit(ng ? 1 : 0);
