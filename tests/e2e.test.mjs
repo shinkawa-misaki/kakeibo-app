@@ -39,7 +39,7 @@ async function cleanup() {
 }
 process.on("uncaughtException", async e => { console.log("NG 途中で止まりました:", e.message); await cleanup(); process.exit(1); });
 
-procs.push(spawn("python3", [join(ROOT, "server.py"), String(port), "--data", dataDir], { stdio: "ignore" }));
+procs.push(spawn("python3", [join(ROOT, "server.py"), String(port), "--data", dataDir, "--no-fetch"], { stdio: "ignore" }));
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + "/"); break; } catch { await sleep(100); } }
 
 if (!CHROME) { console.log("Chrome が見つかりません（CHROME=... で場所を指定してください）"); process.exit(1); }
@@ -216,6 +216,20 @@ const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await waitSaved();
 eq("障害者控除を選ぶと保存される", (await serverDoc()).tax.years[String(Y)].disability, "一般");
+{ const ded = () => js(`const tr = [...document.querySelectorAll("#taxt tr")].find(r => r.cells[0].textContent === "配偶者・扶養・ひとり親など"); return tr.cells[1].textContent;`);
+  const before = await ded();
+  await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|spouse"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+  await waitSaved();
+  eq("配偶者控除を選ぶと保存され、所得税の控除に 38万が入る", [(await serverDoc()).tax.years[String(Y)].spouse, before, await ded()], ["一般", "0", "380,000"]);
+  await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|spouse"]'); s.value = ""; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+  await waitSaved();
+}
+eq("障害者控除・その他の所得控除は家族・医療費などの控除の枠に入り、取得の状態が出る", await js(`
+  const sec = [...document.querySelectorAll("#taxt .tsec")].find(x => x.querySelector(".ovlabel").textContent.startsWith("家族"));
+  return { dis: !!sec.querySelector('[data-path$="|disability"]'), other: !!sec.querySelector('[data-path$="|otherDed"]'),
+           info: document.querySelector("#ratesInfo").textContent.includes("まだ国税庁から取っていません"), btn: !!document.querySelector("#ratesNow") };`),
+  { dis: true, other: true, info: true, btn: true });
+eq("取得した金額が無ければ /api/deduction-rates は空", await js(`return await (await fetch("/api/deduction-rates")).json();`), {});
 eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクションごとの枠にして横に並べる", await js(`
   const v = document.querySelector("#view"), cols = [...document.querySelectorAll("#taxt .tcol")];
   return { first: v.firstElementChild.className, second: v.children[1].dataset.fold, year: document.querySelector("#tyYear").value,
@@ -224,7 +238,7 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
            perColumn: cols.map(c => c.querySelectorAll(".ovlabel").length),
            sideBySide: innerWidth > 1100 ? new Set(cols.map(c => Math.round(c.getBoundingClientRect().top))).size === 1 : "narrow",
            overflow: [...document.querySelectorAll("#taxt table")].some(t => t.scrollWidth > t.parentElement.clientWidth + 1) };`),
-  { first: "period", second: "tax-resident", year: String(Y), frames: 4, ends: 4, cols: 2, perColumn: [1, 2, 1], sideBySide: true, overflow: false });
+  { first: "period", second: "tax-resident", year: String(Y), frames: 5, ends: 5, cols: 2, perColumn: [2, 2, 1], sideBySide: true, overflow: false });
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
 { const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); }

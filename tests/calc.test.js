@@ -3,7 +3,7 @@
 // 給与・税金の金額は tests/fixture.json の架空データ（ref は公開されている表）
 var path = require("path"), fs = require("fs");
 var P = function (m) { return require(path.join(__dirname, "..", "public", m)); };
-var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"), P("domain/tax/disposableIncome.js"), P("domain/tax/disability.js"),
+var C = Object.assign({}, P("domain/tax/incomeTax.js"), P("domain/tax/residentTax.js"), P("domain/tax/annualTax.js"), P("domain/tax/disposableIncome.js"), P("domain/tax/disability.js"), P("domain/tax/personalDeductions.js"),
   P("domain/payroll/socialInsurance.js"), P("domain/payroll/withholding.js"), P("domain/payroll/payslip.js"), P("domain/payroll/payrollYear.js"));
 var D = JSON.parse(fs.readFileSync(path.join(__dirname, "fixture.json"), "utf8"));
 var ok = 0, ng = 0;
@@ -191,6 +191,56 @@ eq("住民税の所得控除は 26万増える", dis("一般").dedRT - dis("").d
 var dis2 = function (k) { var r = C.taxYear(2026, { salary: 4500000, social: 700000, withheld: 0, disability: k }, null, rs); return r.adjCity + r.adjPref; };
 eq("調整控除 障害者控除ありは人的控除差 6万", dis2("一般"), 3000);
 eq("調整控除 障害者控除なし", dis2(""), 2500);
+
+// --- 家族・医療費などの控除（国税庁 No.1191・1195・1180・1170・1171・1175・1120・1135、財務省 令和8年度税制改正の大綱）---
+// 所得の年 y の所得税と、y+1 年度の住民税。本人の合計所得は給与 500万の 3,560,000
+var PD = function (y, inp, g) { g = g || 3560000; return C.personalDeductions(y, inp, g, g); };
+var sp = function (y, s, g) { var r = PD(y, { spouse: "一般", spouseIncome: s }, g); return [r.it.spouse, r.rt.spouse, r.diff].join(); };
+eq("配偶者控除 配偶者の所得 0（所得税 38万・住民税 33万・調整控除の差 5万）", sp(2026, 0), "380000,330000,50000");
+eq("配偶者控除 老人", JSON.stringify([PD(2026, { spouse: "老人" }).it.spouse, PD(2026, { spouse: "老人" }).rt.spouse, PD(2026, { spouse: "老人" }).diff]), JSON.stringify([480000, 380000, 100000]));
+eq("2026年分は配偶者の所得 62万まで配偶者控除（2027年度の住民税も 62万）", sp(2026, 620000), "380000,330000,50000");
+eq("2025年分は 58万を超えると配偶者特別控除（住民税は 2026年度 58万まで）", sp(2025, 600000), "380000,330000,0");
+eq("配偶者特別控除 配偶者の所得 100万（所得税 36万・住民税 33万・差なし）", sp(2026, 1000000), "360000,330000,0");
+eq("配偶者特別控除 133万を超えるとなし", sp(2026, 1340000), "0,0,0");
+eq("2025年度までは配偶者の所得 50万以上 55万未満で調整控除の差 3万", sp(2024, 520000), "380000,330000,30000");
+eq("本人の所得 950万超 1000万以下は 3 分の 1", sp(2026, 0, 9600000), "130000,110000,20000");
+eq("本人の所得 1000万超は配偶者の控除なし", sp(2026, 0, 10100000), "0,0,0");
+var dp = PD(2026, { depGeneral: "1", depSpecific: "1", depElderly: "1", depParent: "1" });
+eq("扶養控除 一般＋19〜22歳＋70歳以上＋同居の親（所得税）", dp.it.dep, 380000 + 630000 + 480000 + 580000);
+eq("扶養控除 住民税", dp.rt.dep, 330000 + 450000 + 380000 + 450000);
+eq("扶養控除 調整控除の差", dp.diff, 50000 + 180000 + 100000 + 130000);
+var sg = function (y, k, g) { var r = PD(y, { single: k }, g); return [r.it.single, r.rt.single, r.diff].join(); };
+eq("ひとり親（母） 2026年分", sg(2026, "ひとり親（母）"), "350000,300000,50000");
+eq("ひとり親（父） 2027年分は 38万（住民税は 2028年度に 33万）", sg(2027, "ひとり親（父）"), "380000,330000,10000");
+eq("寡婦", sg(2026, "寡婦"), "270000,260000,10000");
+eq("本人の所得 500万超は寡婦・ひとり親なし", sg(2026, "ひとり親（母）", 5100000), "0,0,0");
+var st = function (y, g) { var r = PD(y, { student: "該当" }, g); return [r.it.student, r.rt.student, r.diff].join(); };
+eq("勤労学生 2026年分は所得 89万まで", st(2026, 890000), "270000,260000,10000");
+eq("勤労学生 所得 90万はなし", st(2026, 900000), "0,0,0");
+eq("勤労学生 2024年分は 75万まで（2025年度の住民税も 75万）", st(2024, 800000), "0,0,0");
+eq("医療費控除 30万 − 10万", PD(2026, { medical: 300000 }).it.medical, 200000);
+eq("医療費控除 所得 100万なら 5% の 5万を引く", PD(2026, { medical: 300000 }, 1000000).rt.medical, 250000);
+eq("医療費控除の上限 200万", PD(2026, { medical: 5000000 }).it.medical, 2000000);
+eq("iDeCo は全額", PD(2026, { ideco: 276000 }).rt.ideco, 276000);
+eq("何も無ければ 0", JSON.stringify([PD(2026, {}).it.total, PD(2026, {}).rt.total, PD(2026, {}).diff]), JSON.stringify([0, 0, 0]));
+// 年税額への反映: 給与 500万・社保 70万・2026年分。配偶者控除 38万で課税所得 1,820,000 → 1,440,000 → 72,000 × 1.021 → 73,500
+var fam = function (inp) { return C.taxYear(2026, Object.assign({ salary: 5000000, social: 700000, withheld: 0 }, inp), null, rs); };
+eq("配偶者控除で所得控除が 38万増える", fam({ spouse: "一般" }).dedIT - fam({}).dedIT, 380000);
+eq("配偶者控除ありの所得税", fam({ spouse: "一般" }).incomeTax, 73500);
+eq("配偶者控除で住民税の所得控除が 33万増える", fam({ spouse: "一般" }).dedRT - fam({}).dedRT, 330000);
+// 給与 450万: 住民税の課税所得 2,030,000 − 330,000 = 1,700,000（200万以下）→ 調整控除 = (5万 + 5万) × 5% = 5,000
+var adj = function (inp) { var r = C.taxYear(2026, Object.assign({ salary: 4500000, social: 700000, withheld: 0 }, inp), null, rs); return r.adjCity + r.adjPref; };
+eq("調整控除 配偶者控除ありは人的控除差 10万", adj({ spouse: "一般" }), 5000);
+eq("調整控除 配偶者控除なし", adj({}), 2500);
+
+// 国税庁から取った値: 所得税はその年分から差し替え、住民税は所得要件だけ翌年度から
+C.setFetchedRates({ singleParent: { from: 2026, value: 400000 }, limit: { from: 2028, value: 700000 }, dep: { from: "x", general: 1 } });
+eq("取った金額はその年分から", JSON.stringify([sg(2025, "ひとり親（母）"), sg(2026, "ひとり親（母）")]), JSON.stringify(["350000,300000,50000", "400000,300000,50000"]));
+// 配偶者の所得 68万: 要件 70万の年度なら配偶者控除（調整控除の差 5万）、62万の年度なら配偶者特別控除（差なし）
+eq("取った所得要件は住民税では翌年度から", JSON.stringify([sp(2027, 680000), sp(2028, 680000)]), JSON.stringify(["380000,330000,0", "380000,330000,50000"]));
+eq("形のおかしい値は使わない", PD(2030, { depGeneral: "1" }).it.dep, 380000);
+C.setFetchedRates(null);
+eq("null で組み込みの値に戻る", sp(2028, 680000), "380000,330000,0");
 
 // --- 住民税の自治体設定: 年度ごとに使う行 ---
 var RL = [{ from: 2020, cityRate: 6 }, { from: 2028, cityRate: 8 }];
