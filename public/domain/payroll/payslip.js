@@ -7,6 +7,9 @@ import { withholding, whTable, bonusTax } from "./withholding.js";
 
 export const SALARY = "給与";
 export const BONUS = "賞与";
+// 実績か見込みか（row.note に入れる）
+export const ACTUAL = "実績";
+export const PLAN = "見込み";
 
 /* 給与 1 行の計算（空欄の項目だけ自動計算する）
  * S: 支給月の料率（ratesFor）と扶養親族等の数（dependents）
@@ -42,24 +45,24 @@ export function salaryRow(row, S, ref, stdAuto, prevTaxable) {
 const FIXED_FIELDS = ["std", "health", "pension", "employ", "child", "incomeTax", "residentTax"];
 export function confirmAsActual(row, calc) {
   for (const k of [...FIXED_FIELDS, ...(calc.auto.yearEnd ? ["yearEnd"] : [])]) row[k] = calc[k];
-  row.note = "実績";
+  row.note = ACTUAL;
 }
 
 // 控除の額が 1 つでも入っていれば実績のある行
 export const hasActual = row => [...FIXED_FIELDS, "yearEnd"].some(k => nz(row[k]) !== null);
 export function clearActual(row) {
   for (const k of [...FIXED_FIELDS, "yearEnd"]) delete row[k];
-  if (row.note === "実績") row.note = "見込み";
+  if (row.note === ACTUAL) row.note = PLAN;
 }
 
 // 次の月の給与の見込み（最後の給与の翌月、総支給は同じ額）
 export function nextSalary(rows, id, fallbackYear) {
   const last = rows.filter(r => r.kind === SALARY).sort((a, b) => a.ym.localeCompare(b.ym)).at(-1);
   const ym = last ? addMonths(last.ym, 1) : addMonths(`${fallbackYear}-00`, 1);
-  return { id, ym, kind: SALARY, gross: last ? last.gross : 0, commute: 0, note: "見込み" };
+  return { id, ym, kind: SALARY, gross: last ? last.gross : 0, commute: 0, note: PLAN };
 }
 
-// 行をコピーして、翌月の見込みの行を作る。写すのは入力した額（式も）とメモで、控除の実績は写さず自動計算にする。
+// 行をコピーして、翌月の見込みの行を作る。写すのは入力した額（式も）で、控除の実績は写さず自動計算にする。
 // 翌月に同じ種別の行がもうあれば作らない（二重に計算しないように null）
 const INPUTS = ["gross", "commute", "reimburse"];
 export function copyToNextMonth(rows, row, id) {
@@ -67,9 +70,9 @@ export function copyToNextMonth(rows, row, id) {
   if (rows.some(r => r.ym === ym && r.kind === row.kind)) return null;
   const has = k => nz(row[k]) !== null, fx = Object.fromEntries(INPUTS.filter(k => has(k) && row.formulas?.[k]).map(k => [k, row.formulas[k]]));
   return { id, ym, kind: row.kind, gross: 0, commute: 0, ...Object.fromEntries(INPUTS.filter(has).map(k => [k, row[k]])),
-    note: !row.note || row.note === "実績" ? "見込み" : row.note, ...(Object.keys(fx).length ? { formulas: fx } : {}) };
+    note: !row.note || row.note === ACTUAL ? PLAN : row.note, ...(Object.keys(fx).length ? { formulas: fx } : {}) };
 }
 
 export function newBonus(id, year) {
-  return { id, ym: `${year}-12`, kind: BONUS, gross: 0, commute: 0, note: "見込み" };
+  return { id, ym: `${year}-12`, kind: BONUS, gross: 0, commute: 0, note: PLAN };
 }
