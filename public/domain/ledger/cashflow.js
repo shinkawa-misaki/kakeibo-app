@@ -3,22 +3,28 @@
 import { payDates, addMonths, dayOf } from "../shared/calendar.js";
 
 const isDay = v => Number.isInteger(v) && v >= 1 && v <= 31;
-// 給料日と固定費最終引き落とし日（31 は月末）。決めていなければスプレッドシートと同じ 27日・10日
-export const paydayOf = O => isDay(O.payday) ? O.payday : 27;
-// 引き落とし日は月ごとに変えられる（lastDebits: { "2026-12": 8 }）。変えていない月は、ふだんの日（lastDebit）
-export const usualLastDebit = O => isDay(O.lastDebit) ? O.lastDebit : 10;
-export const lastDebitOf = (O, ym) => isDay(O.lastDebits?.[ym]) ? O.lastDebits[ym] : usualLastDebit(O);
-// ym の月だけ変える。ふだんの日と同じなら、変えていない月に戻す
-export function setLastDebit(O, ym, day) {
-  O.lastDebits ??= {};
-  if (day === usualLastDebit(O)) delete O.lastDebits[ym]; else O.lastDebits[ym] = day;
+// 給料日（payday）と固定費最終引き落とし日（lastDebit）。31 は月末。決めていなければスプレッドシートと同じ 27日・10日
+// 給料日は、変えた月から先すべてに効く（paydays: { "2026-12": 25 } なら 12月から 25日）。
+// 引き落とし日は、その月だけに効く（lastDebits: { "2026-12": 8 }）。どちらにも当たらない月は、ふだんの日
+const DAYS = { payday: { each: "paydays", first: 27, onward: true }, lastDebit: { each: "lastDebits", first: 10 } };
+export const usualDay = (O, key) => isDay(O[key]) ? O[key] : DAYS[key].first;
+export function dayFor(O, key, ym) {
+  const { each, onward } = DAYS[key], days = O[each] || {};
+  const at = onward ? Object.keys(days).filter(k => k <= ym && isDay(days[k])).sort().at(-1) : ym;
+  return isDay(days[at]) ? days[at] : usualDay(O, key);
+}
+// ym の月の日を決める。給料日なら、先の月で決めていた日も消して、ym から先をそろえる
+export function setDay(O, key, ym, day) {
+  const { each, onward } = DAYS[key], days = O[each] ??= {};
+  for (const k of Object.keys(days)) if (k === ym || (onward && k > ym)) delete days[k];
+  if (dayFor(O, key, ym) !== day) days[ym] = day; // 決めなくてもその日になるなら、残さない
 }
 // ふだんの日を変え、月ごとの日を消して、すべての月をそろえる
-export function setAllLastDebits(O, day) { O.lastDebit = day; O.lastDebits = {}; }
+export function setAllDays(O, key, day) { O[key] = day; O[DAYS[key].each] = {}; }
 
 // ym の月の、給料日と固定費最終引き落とし日の日付。引き落とし日が給料日より後の日なら同じ月、そうでなければ翌月
 export function periodOf(O, ym) {
-  const pay = paydayOf(O), last = lastDebitOf(O, ym);
+  const pay = dayFor(O, "payday", ym), last = dayFor(O, "lastDebit", ym);
   return { start: dayOf(ym, pay), end: dayOf(last > pay ? ym : addMonths(ym, 1), last) };
 }
 // 金額の欄の名前（"2026-01-27"・"2026-02-10"）→ 実際の日付

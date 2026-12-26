@@ -2,7 +2,7 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, dLabel } from "../format.js";
 import { cell } from "../cells.js";
-import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, paydayOf, lastDebitOf, usualLastDebit } from "../../domain/ledger/cashflow.js";
+import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, usualDay, dayFor } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
 const dayOptions = v => Array.from({length: 31}, (_, i) => i + 1).map(d => `<option value="${d}" ${d === v ? "selected" : ""}>${d === 31 ? "月末" : d + "日"}</option>`).join("");
@@ -14,8 +14,11 @@ export function renderOverview(){
   if (!V.ovMonth) { V.ovMonth = now || 1; V.ovScroll = true; }
   const cur = V.ovMonth, cm = C.months[cur - 1];
   const per = C.perDate.slice((cur - 1) * 2, cur * 2), slots = per.map(p => p.d); // この月の 2 つの欄
-  const ym = `${O.year}-${String(cur).padStart(2, "0")}`, P = periodOf(O, ym), last = lastDebitOf(O, ym), usual = usualLastDebit(O);
+  const ym = `${O.year}-${String(cur).padStart(2, "0")}`, P = periodOf(O, ym);
   const days = [[P.start, "給料日"], [P.end, "固定費<wbr>最終引き落とし日"]], dayName = d => d === 31 ? "月末" : d + "日";
+  // 選んでいる月の日を選ぶ欄。ふだんと違う日なら、すべての月をそろえるボタンも出す
+  const dayPick = (key, id, name) => { const v = dayFor(O, key, ym), usual = usualDay(O, key);
+    return `<label>${cur}月${key === "payday" ? "から" : ""}の${name} <select class="f" id="${id}">${dayOptions(v)}</select></label>${v === usual ? "" : `<button class="b" data-all="${key}" title="ふだんは${dayName(usual)}。押すと、すべての月の${name}を${dayName(v)}にします">${name}をすべての月で${dayName(v)}にする</button>`}`; };
   const yearInc = C.months.reduce((a, m) => a + m.inc, 0), yearExp = C.months.reduce((a, m) => a + m.exp, 0);
   const max = Math.max(1, ...C.months.map(m => Math.abs(m.diff)));
   const heads = tag => days.map(([d, n]) => `<${tag} class="cur">${dLabel(d)}<br><small>${n}</small></${tag}>`).join("") + `<${tag}>合計</${tag}>`;
@@ -39,9 +42,8 @@ export function renderOverview(){
     ${now && cur === now ? "" : `<button class="b" id="pvNow">今月へ</button>`}
   </div>
   <div class="row paydays">
-    <label>給料日 <select class="f" id="ovPayday">${dayOptions(paydayOf(O))}</select></label>
-    <label>${cur}月の固定費最終引き落とし日 <select class="f" id="ovLastDebit">${dayOptions(last)}</select></label>
-    ${last === usual ? "" : `<button class="b" id="ovAllDebit" title="ふだんは${dayName(usual)}。押すと、すべての月を${dayName(last)}にします">すべての月を${dayName(last)}にする</button>`}
+    ${dayPick("payday", "ovPayday", "給料日")}
+    ${dayPick("lastDebit", "ovLastDebit", "固定費最終引き落とし日")}
     <span class="hint">${cur}月は ${dLabel(P.start)}〜${dLabel(P.end)}。固定費最終引き落とし日を過ぎると、次の月に切り替わります</span>
   </div>
   <div class="kpis">
@@ -80,9 +82,13 @@ export function renderOverview(){
   const go = (y, m) => { V.ovMonth = m; V.ovScroll = true; if (y !== O.year) S.setOverviewYear(y); else app.render(); };
   $("#pvYear").onchange = e => go(Number(e.target.value), cur);
   $("#pvMonth").onchange = e => go(O.year, Number(e.target.value));
-  $("#ovPayday").onchange = e => S.setPayday(Number(e.target.value));
-  $("#ovLastDebit").onchange = e => S.setLastDebit(ym, Number(e.target.value));
-  $("#ovAllDebit") && ($("#ovAllDebit").onclick = () => { if (confirm(`すべての月の固定費最終引き落とし日を${dayName(last)}にしますか？\nほかの月で個別に決めた日も${dayName(last)}になります。金額は変わりません。`)) S.setAllLastDebits(last); });
+  $("#ovPayday").onchange = e => S.setDay("payday", ym, Number(e.target.value));
+  $("#ovLastDebit").onchange = e => S.setDay("lastDebit", ym, Number(e.target.value));
+  $(".paydays").onclick = e => {
+    const b = e.target.closest("[data-all]"); if (!b) return;
+    const key = b.dataset.all, v = dayFor(O, key, ym), name = key === "payday" ? "給料日" : "固定費最終引き落とし日";
+    if (confirm(`すべての月の${name}を${dayName(v)}にしますか？\n前の月も、ほかの月で決めた日も${dayName(v)}になります。金額は変わりません。`)) S.setAllDays(key, v);
+  };
   $("#pvPrev").onclick = () => cur === 1 ? go(O.year - 1, 12) : go(O.year, cur - 1);
   $("#pvNext").onclick = () => cur === 12 ? go(O.year + 1, 1) : go(O.year, cur + 1);
   $("#pvNow") && ($("#pvNow").onclick = () => {

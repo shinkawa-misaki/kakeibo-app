@@ -3,7 +3,7 @@ import { setPath } from "./editing.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
-import { newIncome, newExpense, incomeRowNamed, setLastDebit, setAllLastDebits } from "../domain/ledger/cashflow.js";
+import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
@@ -27,10 +27,9 @@ export function createServices(store) {
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
-    // 給料日と、固定費最終引き落とし日（ym の月だけ・すべての月）を決める。入れた金額は動かさない
-    setPayday(day) { D().overview.payday = day; commit(); },
-    setLastDebit(ym, day) { setLastDebit(D().overview, ym, day); commit(); },
-    setAllLastDebits(day) { setAllLastDebits(D().overview, day); commit(); },
+    // 給料日（payday）・固定費最終引き落とし日（lastDebit）を決める。給料日は ym の月から先、引き落とし日は ym の月だけに効く。setAllDays はすべての月。入れた金額は動かさない
+    setDay(key, ym, day) { setDay(D().overview, key, ym, day); commit(); },
+    setAllDays(key, day) { setAllDays(D().overview, key, day); commit(); },
     addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
     addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
