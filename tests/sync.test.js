@@ -92,9 +92,12 @@ import json, sys
 sys.path[:0] = ["tests", "."]
 import yearly_backup_test as t
 from data_repository import extract_year, has_year
-doc = {**t.DOC, "budget": {"items": []}}
+doc = {**json.loads(json.dumps(t.DOC)), "budget": {"items": []}}
+for box in [doc["fixed"]["refunds"], doc["fixed"]["items"][0]["values"], doc["overview"]["incomes"][0]["values"]]:
+    box["formulas"] = {k: "=1+1" for k in box}
 print(json.dumps({"doc": doc, "years": {str(y): [has_year(doc, y), extract_year(doc, y)] for y in range(2024, 2029)}}))`], { cwd: path.join(__dirname, ".."), encoding: "utf8" }));
   for (const yr of Object.keys(py.years)) eq(`${yr}年の 1 年分が Python 版と同じ`, [hasYear(py.doc, +yr), extractYear(py.doc, +yr)], py.years[yr]);
+  { const has = JSON.stringify(extractYear(py.doc, 2026)); eq("1 年分には、その年の金額の式だけ残る", [has.includes('"formulas":{"2026-'), /"formulas":\{[^}]*"202[57]-0[3-9]/.test(has)], [true, false]); }
   eq("どの年を残すか", [yearToArchive(new Date(2026, 11, 31)), yearToArchive(new Date(2027, 0, 1))], [{ year: 2026, rewrite: true }, { year: 2026, rewrite: false }]);
 
   console.log("OK " + ok + " / NG " + ng);

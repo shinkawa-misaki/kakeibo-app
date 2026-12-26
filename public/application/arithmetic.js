@@ -12,6 +12,11 @@ function normalize(s) {
     .replace(/^=/, "");
 }
 
+// 計算のある入力なら、残しておく式（先頭に「=」を付ける）。ただの数（1,200・-500・3.5万・=5000）なら null
+export function formulaOf(input) {
+  return evalArithmetic(input) !== null && /[-+*/]/.test(normalize(input).replace(/^[-+]+/, "")) ? "=" + String(input).trim().replace(/^[=＝]\s*/, "") : null;
+}
+
 export function evalArithmetic(input) {
   const s = normalize(input);
   if (s === "") return null;

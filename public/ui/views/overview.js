@@ -65,7 +65,7 @@ export function renderOverview(){
       ${O.expenses.map(r => row(r, "ex", "exrow")).join("")}
       <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${per.map(p => `<td>${yen(p.exp || "")}</td>`).join("")}<td>${yen(cm.exp || "")}</td><td></td></tr>
       </tbody></table></div>
-    <p class="hint">セルをクリックして直接編集できます。</p>
+    <p class="hint">セルをクリックして直接編集できます。1200+800 のような式も入れられ、式はそのまま残ります（左上に三角の印が付き、クリックすると式が出ます）。</p>
   </div>
   <details class="fold" data-fold="ov-year"><summary>📊 ${O.year}年の月別の収支差</summary><div class="body">
     <p class="hint">${O.year}年の収支差 <b class="${sgn(yearInc - yearExp)}">${yen(yearInc - yearExp)}</b>（収入 ${yen(yearInc)} ／ 支出 ${yen(yearExp)}）。棒を押すとその月を選びます

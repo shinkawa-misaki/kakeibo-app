@@ -221,6 +221,16 @@ P("application/editing.js").setPath(doc, "a|c", "5000+1500", false);
 eq("セルへの書き込みは計算した値", doc.a.c, 6500);
 eq("読めない入力は書き込まない", [ed.setPath(doc, "a|c", "6500+", false), doc.a.c], [false, 6500]);
 eq("空欄にすると消す（自動計算に戻す）", [ed.setPath(doc, "a|c", "  ", false), "c" in doc.a], [true, false]);
+// 式を残す
+const fxd = { r: { values: {} } }, FX = "r|values|2026-01-27", put = v => { ed.setPath(fxd, FX, v, false); return [fxd.r.values["2026-01-27"], ed.formulaAt(fxd, FX)]; };
+eq("式: 値と一緒に残る", put("1200+800"), [2000, "=1200+800"]);
+eq("式: 書いたとおりに残す（先頭の = は 1 つ）", [put("＝ 1,000×2"), put("(3000-500)/2"), put("-500*2")], [[2000, "=1,000×2"], [1250, "=(3000-500)/2"], [-1000, "=-500*2"]]);
+eq("式: ただの数に直すと消える", [put("1,200"), put("-500"), put("3.5万"), put("=5000"), "formulas" in fxd.r.values], [[1200, ""], [-500, ""], [35000, ""], [5000, ""], false]);
+put("100+1"); eq("式: 読めない入力では値も式も変わらない", put("100+"), [101, "=100+1"]);
+fxd.r.values["2026-01-27"] = 999; eq("式: ほかの操作で値が変わったら、合わない式は出さない", ed.formulaAt(fxd, FX), "");
+put("100+1"); eq("式: 空欄にすると式も消える", [put(""), fxd.r.values], [[undefined, ""], {}]);
+eq("式: 割り切れなくても、保存して開き直して残る", (() => { put("1000/3"); return ed.formulaAt(JSON.parse(JSON.stringify(fxd)), FX); })(), "=1000/3");
+eq("式: 文字の項目には残さない", [ed.setPath(doc, "a|n", "1+1", true), doc.a.n, "formulas" in doc.a], [true, "1+1", false]);
 eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), doc.a.m], [true, "メモ+"]);
 
 console.log("OK " + ok + " / NG " + ng);

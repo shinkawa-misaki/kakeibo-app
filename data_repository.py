@@ -37,20 +37,26 @@ def extract_year(doc, year):
     y, dates = f"{year}-", set(pay_dates(year))
     pick = lambda values, ok: {k: v for k, v in values.items() if ok(k)}  # noqa: E731
     in_year = lambda k: k.startswith(y)  # noqa: E731
+
+    def pick_values(values, ok):
+        """金額の入れ物は、その年の金額に入れた式（formulas）も残す"""
+        formulas = pick(values.get("formulas", {}), ok)
+        return {**pick(values, ok), **({"formulas": formulas} if formulas else {})}
+
     if "transactions" in out:
         out["transactions"] = [t for t in out["transactions"] if in_year(t.get("date", ""))]
     if "overview" in out:
         out["overview"]["year"] = year
         for r in out["overview"].get("incomes", []) + out["overview"].get("expenses", []):
-            r["values"] = pick(r.get("values", {}), lambda k: k in dates)
+            r["values"] = pick_values(r.get("values", {}), lambda k: k in dates)
     if "fixed" in out:
         f = out["fixed"]
         f["startBalance"] = balance_at_first_month(f, year)
         f["months"] = [m for m in f.get("months", []) if in_year(m)]
         for k in ("refunds", "halfAdjust"):
-            f[k] = pick(f.get(k, {}), in_year)
+            f[k] = pick_values(f.get(k, {}), in_year)
         for it in f.get("items", []):
-            it["values"] = pick(it.get("values", {}), in_year)
+            it["values"] = pick_values(it.get("values", {}), in_year)
     if "salary" in out:
         out["salary"]["rows"] = [r for r in out["salary"].get("rows", []) if r.get("ym", "") <= f"{year}-12"]
     if "tax" in out:
