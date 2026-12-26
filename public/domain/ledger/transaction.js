@@ -137,6 +137,6 @@ export function labelTotals(list) {
 // 明細のある月（新しい順）
 export const transactionMonths = transactions => [...new Set(transactions.map(t => ymOf(t.date)))].sort().reverse();
 
-export function newTransaction(id, { date, amount = 0, deposit = 0, description = "", balance = null, label = "", memo = "" }) {
-  return { id, date, amount, deposit, description, balance, memo, label };
+export function newTransaction(id, { date, amount = 0, deposit = 0, description = "", balance = null, label = "", memo = "", formulas }) {
+  return { id, date, amount, deposit, description, balance, memo, label, ...(formulas ? { formulas } : {}) };
 }

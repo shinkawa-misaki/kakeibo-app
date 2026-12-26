@@ -86,6 +86,32 @@ document.addEventListener("change", e => {
   }
   else if (t.matches("select.c[data-path]")) app.services.edit(t.dataset.path, t.value, true);
 });
+// 式で入れた欄は、欄に入ると式を、直さずに出ると計算した値を見せる
+// 書きかけの判定（editing）は defaultValue と比べるので、値と一緒にそろえる
+const show = (t, v) => { t.defaultValue = v; t.value = v; };
+// 長い式は、書いている間だけ欄を左へ伸ばして見せる（表の幅は動かさない）
+function fit(t){
+  t.style.width = t.style.marginLeft = "";
+  const w = t.offsetWidth, room = t.getBoundingClientRect().left - (t.closest(".scroll") || document.body).getBoundingClientRect().left - 4;
+  const more = Math.min(t.scrollWidth - t.clientWidth, room); if (more <= 0) return;
+  t.style.setProperty("width", `${w + more + 2}px`, "important"); t.style.marginLeft = `${-more - 2}px`;
+}
+document.addEventListener("input", e => { if (e.target.matches("input.c[data-path]:not(.w)")) fit(e.target); });
+document.addEventListener("focusin", e => {
+  const t = e.target; if (!t.matches?.("input.c[data-formula]") || t.dataset.result !== undefined) return;
+  const all = t.selectionStart === 0 && t.selectionEnd === t.value.length;
+  const n = t.value.length;
+  t.dataset.result = t.value; show(t, t.dataset.formula); fit(t); if (all) t.select();
+  // 前に全部選んでいた欄に戻ると、ブラウザが値の長さ分だけを選び直すので、式の全部を選び直す
+  setTimeout(() => { if (document.activeElement === t && t.value === t.dataset.formula && t.selectionStart === 0 && t.selectionEnd === n) t.select(); });
+});
+document.addEventListener("focusout", e => {
+  if (document.activeElement === e.target) return; // 別の窓に切り替えただけ（欄は選ばれたまま）
+  if (e.target.matches?.("input.c[data-path]:not(.w)")) e.target.style.width = e.target.style.marginLeft = "";
+  const t = e.target; if (!t.matches?.("input.c[data-formula]") || t.dataset.result === undefined) return;
+  if (t.value === t.dataset.formula) show(t, t.dataset.result);
+  delete t.dataset.result;
+});
 document.addEventListener("keydown", e => {
   // 日本語入力の変換を確定する Enter（isComposing / keyCode 229）では欄を離れない
   if (e.key === "Enter" && !e.isComposing && e.keyCode !== 229 && e.target.matches("input.c")) { e.target.blur(); }

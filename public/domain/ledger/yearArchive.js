@@ -3,6 +3,8 @@ import { payDates } from "../shared/calendar.js";
 
 const num = v => typeof v === "number" ? v : 0;
 const pick = (o, ok) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => ok(k)));
+// 金額の入れ物は、その年の金額に入れた式（formulas）も残す
+const pickValues = (o, ok) => { const f = pick(o?.formulas, ok); return {...pick(o, ok), ...(Object.keys(f).length ? { formulas: f } : {})}; };
 const rowsOf = d => [...(d.overview?.incomes || []), ...(d.overview?.expenses || [])];
 
 // その年の記録（明細・収支・固定費・給与のどれか）があるか
@@ -33,12 +35,12 @@ export function extractYear(doc, year) {
   const out = structuredClone(doc), inYear = k => k.startsWith(`${year}-`), dates = new Set(payDates(year));
   out.transactions = out.transactions.filter(t => inYear(t.date || ""));
   out.overview.year = year;
-  for (const r of rowsOf(out)) r.values = pick(r.values, d => dates.has(d));
+  for (const r of rowsOf(out)) r.values = pickValues(r.values, d => dates.has(d));
   const F = out.fixed;
   F.startBalance = balanceAtFirstMonth(F, year);
   F.months = F.months.filter(inYear);
-  F.refunds = pick(F.refunds, inYear); F.halfAdjust = pick(F.halfAdjust, inYear);
-  for (const it of F.items) it.values = pick(it.values, inYear);
+  F.refunds = pickValues(F.refunds, inYear); F.halfAdjust = pickValues(F.halfAdjust, inYear);
+  for (const it of F.items) it.values = pickValues(it.values, inYear);
   out.salary.rows = out.salary.rows.filter(r => (r.ym || "") <= `${year}-12`);
   out.tax.years = pick(out.tax.years, k => Number(k) <= year);
   return out;

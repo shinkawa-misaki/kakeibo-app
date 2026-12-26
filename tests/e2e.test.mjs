@@ -69,6 +69,7 @@ async function js(expr) {
   return r.result.value;
 }
 await cdp("Runtime.enable"); await cdp("Page.enable");
+await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // 開き直したあとも、欄に入った・出たの知らせが届くように
 // 本物のキー入力: 欄にフォーカスして文字を打ち、Enter を押す
 async function typeInto(selector, text, enter = true) {
   await js(`const e = document.querySelector(${JSON.stringify(selector)}); e.focus(); e.select(); return true;`);
@@ -178,6 +179,15 @@ const smaPath = `overview|expenses|1|values|${Y}-03-27`;
 await typeInto(`[data-path="${smaPath}"]`, "1000+234");
 await waitSaved();
 eq("式を入れて Enter → 計算した値が保存される", (await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], 1234);
+const fxCell = () => js(`const e = document.querySelector('[data-path="${smaPath}"]'); e.blur(); const a = e.value; e.focus(); const b = e.value; e.blur(); return [a, b, e.value];`);
+eq("式: ふだんは計算した値、欄に入ると式、出ると値に戻る", await fxCell(), ["1,234", "=1000+234", "1,234"]);
+await load(); await bset("#pvMonth", 3); await sleep(150); eq("式: 開き直しても残る", await fxCell(), ["1,234", "=1000+234", "1,234"]);
+await js(`document.querySelector('[data-path="${smaPath}"]').focus(); return 1;`);
+await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "End", code: "End", windowsVirtualKeyCode: 35 }); await cdp("Input.insertText", { text: "+66" });
+await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); await waitSaved();
+eq("式: 続きを書き足すと計算し直す", [(await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], await fxCell()], [1300, ["1,300", "=1000+234+66", "1,300"]]);
+await typeInto(`[data-path="${smaPath}"]`, "1,234"); await waitSaved();
+eq("式: 数字に書き直すと式は消える", await fxCell(), ["1,234", "1,234", "1,234"]);
 await typeInto(`[data-path="${smaPath}"]`, "1234+");
 await waitSaved();
 eq("読めない式は元の値のまま", [(await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], await js(`return document.querySelector('[data-path="${smaPath}"]').value`)], [1234, "1,234"]);

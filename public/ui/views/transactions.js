@@ -5,6 +5,7 @@ import { cell, labelOptions } from "../cells.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import { transactionMonths, labelTotals } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
+import { formulaOf } from "../../application/arithmetic.js";
 import { openPaste, openCsv, openLabels, openDuplicates } from "../dialogs/importDialogs.js";
 
 export function renderTx(){
@@ -83,7 +84,8 @@ export function renderTx(){
     }
     const amount = parseNum(f.get("amount")) || 0, deposit = parseNum(f.get("deposit")) || 0;
     if (!amount && !deposit) { form.amount.focus(); return; }
-    S.addTransaction({date: f.get("date"), amount, deposit, description: f.get("description").trim(), label: f.get("label")});
+    const fx = Object.fromEntries(["amount", "deposit"].map(k => [k, formulaOf(f.get(k))]).filter(([, v]) => v)); // 式で入れたら、式も残す
+    S.addTransaction({date: f.get("date"), amount, deposit, formulas: Object.keys(fx).length ? fx : undefined, description: f.get("description").trim(), label: f.get("label")});
     V.txMonth = ym(f.get("date"));
     setTimeout(() => $("#txAdd [name=amount]")?.focus());
   };
