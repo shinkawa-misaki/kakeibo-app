@@ -255,15 +255,15 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
 
 /* ---------- 給与: 自動で計算する欄は直せない・✎ で実績を直す・✓ と ↺ ---------- */
 await tab(5);
-const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.disabled, e.value, e.classList.contains("actual")];`);
-eq("給与: 控除は自動計算で直せない欄、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
+const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value, e.title.startsWith("実績")];`);
+eq("給与: 控除は自動計算で文字、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
 await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
 await typeInto('#salt [data-path="salary|rows|0|health"]', "14000"); await waitSaved();
 await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
-eq("給与: ✎ の行だけ額を直せて、終えると実績の額として直せない欄に戻る", [await slipCell("health"), (await serverDoc()).salary.rows[0].health], [[true, "14,000", true], 14000]);
+eq("給与: ✎ の行だけ額を直せて、終えると実績の額として文字に戻る", [await slipCell("health"), (await serverDoc()).salary.rows[0].health], [[true, "14,000", true], 14000]);
 await js(`window.confirm = () => true; document.querySelector("#salt [data-auto]").click(); return 1;`); await waitSaved();
 eq("給与: ↺ で自動計算に戻る", [(await slipCell("health"))[2], "health" in (await serverDoc()).salary.rows[0]], [false, false]);
-const rateCell = k => js(`const e = document.querySelector('[data-path="salary|settings|${k}"]'); return [e.disabled, e.value];`);
+const rateCell = k => js(`const e = document.querySelector('[data-path="salary|settings|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value];`);
 eq("給与の設定: 厚生年金は自動、健康保険組合などの料率は手入力", [await rateCell("pensionRate"), await rateCell("healthRate")], [[true, "9.15"], [false, "5"]]);
 const setSel = (k, v) => js(`const s = document.querySelector('[data-path="salary|settings|${k}"]'); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await setSel("healthKind", "協会けんぽ"); await sleep(150); await setSel("healthPref", "東京都"); await sleep(150);
@@ -273,7 +273,7 @@ eq("給与の設定: 使っている表が分かる", await js(`return [document
 
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
 await tab(6);
-eq("税金タブ: 給与タブから出る額は直せない欄、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.disabled, e.value !== ""]; };
+eq("税金タブ: 給与タブから出る額は文字、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.tagName === "SPAN", (e.textContent || e.value) !== ""]; };
   return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [true, true], [false, false]]);
 const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
@@ -320,14 +320,14 @@ eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`r
 { const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); }
 await load(); await tab(6);
 await js(`document.querySelector("#tyNext").click(); return 1;`);
-eq("税金タブ: 次の年に送ると、表の入力欄とカードがその年になる", await js(`return { path: document.querySelector("#taxt input[data-path]").dataset.path, kpi: document.querySelector(".kpi .l").textContent.slice(0, 5), now: !!document.querySelector("#tyNow"), next: document.querySelector("#tyNext").disabled };`),
+eq("税金タブ: 次の年に送ると、表の入力欄とカードがその年になる", await js(`return { path: document.querySelector("#taxt [data-path]").dataset.path, kpi: document.querySelector(".kpi .l").textContent.slice(0, 5), now: !!document.querySelector("#tyNow"), next: document.querySelector("#tyNext").disabled };`),
   { path: `tax|years|${Y + 1}|salary`, kpi: `${Y + 1}年`, now: true, next: true });
 await js(`document.querySelector("#tyNow").click(); return 1;`);
 eq("税金タブ: 今年へで戻る", await js(`return document.querySelector("#tyYear").value`), String(Y));
 // 住民税の自治体設定は、表示中の年に払う年度に使う 1 行だけ。「＋ 年度から設定を変える」でその年度の行を足す
 const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resident"]');
   return { summary: f.querySelector("summary").textContent, rows: f.querySelectorAll("#rst tbody tr").length,
-           from: f.querySelector("#rst tbody td").textContent, add: !!document.querySelector("#addRs"), path: f.querySelector("#rst input[data-path]").dataset.path };`);
+           from: f.querySelector("#rst tbody td").textContent, add: !!document.querySelector("#addRs"), path: f.querySelector("#rst [data-path]").dataset.path };`);
 { const before = (await serverDoc()).tax.resident.length, r = await rsInfo();
   eq("税金タブ: 自治体設定は表示中の年に払う年度の 1 行だけ", [r.summary.includes(`${Y}年度`), r.rows], [true, 1]);
   if (r.add) {
@@ -352,12 +352,12 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   const D2 = await serverDoc(), rows = D2.tax.resident, r = rows.filter(x => x.from <= Y).sort((a, b) => a.from - b.from).at(-1);
   eq("税金タブ: 自治体を選ぶと税率・均等割・指定都市が入る", [r.pref, r.city, r.designated, r.cityRate, r.prefRate, r.flatCity, r.flatPref], ["大阪府", "大阪市", true, 8, 2, 3000, 2300]);
   eq("税金タブ: 選んだ自治体は年 1 回の自動更新の対象になり、取得の結果を知らせる", [r.auto, await js(`return document.querySelector("#status").textContent.includes("大阪市の税率を入れました")`)], [true, true]);
-  eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
+  eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst [data-l="指定都市"]').textContent]`), ["大阪府", "大阪市", "該当"]);
   await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`); await sleep(100);
-  const off = () => js(`return [...document.querySelectorAll("#rst input")].map(e => e.disabled)`);
-  eq("税金タブ: 自治体から入れた税率は直せない欄になる", await off(), [true, true, true, true, true]);
+  const off = () => js(`return document.querySelectorAll("#rst input").length`);
+  eq("税金タブ: 自治体から入れた税率は文字で出る", await off(), 0);
   await js(`document.querySelector("#rsManual").click(); return 1;`); await sleep(150);
-  eq("税金タブ: 「税率を手で直す」で入力できる", await off(), [false, false, false, false, false]);
+  eq("税金タブ: 「税率を手で直す」で入力できる", await off(), 5);
   await typeInto('#rst input[data-path$="|flatCity"]', "3100"); await waitSaved();
   const m = (await serverDoc()).tax.resident.find(x => x.from === r.from);
   eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);

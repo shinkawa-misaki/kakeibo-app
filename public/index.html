@@ -7,14 +7,14 @@
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23f28aa5'/><text x='16' y='23' font-size='18' text-anchor='middle' fill='white'>¥</text></svg>">
 <style>
 :root{
-  --bg:#fdf6f1; --panel:#ffffff; --ink:#4a3f46; --muted:#a3959c; --line:#f2e7e2; --soft:#fcf2ed;
+  --field:#d9c3c9; --bg:#fdf6f1; --panel:#ffffff; --ink:#4a3f46; --muted:#a3959c; --line:#f2e7e2; --soft:#fcf2ed;
   --accent:#f28aa5; --accent-strong:#d65a80; --accent-soft:#ffe9ef;
   --pos:#4db590; --neg:#ee7a6e; --warn:#e8a83c; --in:#7ea9ef; --out:#f5a66a;
   --t1:#ffeef2; --t2:#e6f7f0; --t3:#eaf2ff; --t4:#fff6dd; --t5:#f1ecff;
   --shadow:0 2px 12px rgba(190,130,140,.10); --radius:20px;
 }
 @media (prefers-color-scheme: dark){
-  :root{ --bg:#211c21; --panel:#2b252b; --ink:#f4eaef; --muted:#b4a7ae; --line:#3b333a; --soft:#332c32;
+  :root{ --field:#6b5a66; --bg:#211c21; --panel:#2b252b; --ink:#f4eaef; --muted:#b4a7ae; --line:#3b333a; --soft:#332c32;
     --accent:#ff9fb9; --accent-strong:#ff9fb9; --accent-soft:#48303e;
     --pos:#6fd3ad; --neg:#ff958a; --warn:#f2c36b; --in:#9fc2ff; --out:#ffbd8c;
     --t1:#3f2b36; --t2:#253a33; --t3:#283245; --t4:#3d3626; --t5:#332d45;
@@ -83,17 +83,16 @@ tr.sum .sticky2{background:var(--soft)}
 th.sticky3{z-index:3;background:var(--soft)}
 tr.sum .sticky3{background:var(--soft)}
 input,select,textarea,button.b{font:inherit;color:inherit}
-input.c{width:120px;border:1px solid transparent;background:transparent;text-align:right;padding:3px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
+input.c{width:120px;border:1px solid var(--field);background:var(--panel);text-align:right;padding:3px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
 input.c.w{width:150px;text-align:left}
 input.c:hover{background:var(--soft)}
 input.c:focus{outline:none;border-color:var(--accent);background:var(--panel)}
 input.c::placeholder{color:var(--muted);opacity:.85}
 input.c.r{width:64px}
-input.c:disabled.actual{background:transparent;color:var(--ink,inherit);-webkit-text-fill-color:currentColor}
-input.c:disabled{background:var(--soft);color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:1;cursor:not-allowed}
+.fixed{display:inline-block;padding:3px 7px;font-variant-numeric:tabular-nums} /* 入力欄の数字と右端をそろえる */
 #bt input.c:not(.w){width:84px} /* 予算項目の表は、横に送らずに 3 パターンが見えるように詰める */
 input.c[type=month],input.c[type=date]{width:136px!important}
-select.c{border:1px solid transparent;background:transparent;padding:3px 6px;border-radius:8px}
+select.c{border:1px solid var(--field);background:var(--panel);padding:3px 6px;border-radius:8px}
 select.c:hover{background:var(--soft)}
 select.c:focus{outline:none;border-color:var(--accent);background:var(--panel)}
 #taxt select.c{text-align:right;text-align-last:right} /* 選択肢の長い欄（寡婦・ひとり親）も、選んだ文字を金額と同じ右寄せに */
@@ -102,7 +101,7 @@ select.c:focus{outline:none;border-color:var(--accent);background:var(--panel)}
 .stack{display:flex;flex-direction:column-reverse;width:70%;max-width:34px}
 .stack div{width:100%}
 .stack div:last-child{border-radius:8px 8px 0 0}
-input.f,select.f,textarea.f{border:1px solid var(--line);background:var(--panel);border-radius:10px;padding:6px 10px}
+input.f,select.f,textarea.f{border:1px solid var(--field);background:var(--panel);border-radius:10px;padding:6px 10px}
 input.f:focus,select.f:focus,textarea.f:focus{outline:none;border-color:var(--accent)}
 button.b{border:0;background:var(--soft);border-radius:999px;padding:6px 14px;cursor:pointer}
 button.b:hover{background:var(--accent-soft);color:var(--accent-strong)}
