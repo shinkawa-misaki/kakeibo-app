@@ -7,6 +7,7 @@ import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual } from "../../domain/payroll/payslip.js";
 import { ratesFor, dependentsFor, fetchedYears, KYOKAI, HEALTH_KINDS, CARE_KINDS, EMPLOY_KINDS } from "../../domain/payroll/payrollTables.js";
 import { PREF_NAMES } from "../../domain/tax/municipalities.js";
+import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
 export function renderSalary(){
@@ -66,13 +67,13 @@ export function renderSalary(){
         <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
         <td><b>${yen(c.net)}</b></td>
         <td class="t">${cell(p("note"), r.note, "w")}</td>
-        <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
+        <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td>${yen(tot("reimburse"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
   </div>
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
     <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当・立替費だけです。立替費は、給与と一緒に振り込まれる経費の精算です。保険料と税金の計算には入れず、手取りにだけ足します。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
-      実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。<br>
+      実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。「コピー」は、総支給・通勤手当・立替費・メモを写した翌月の行を作ります（控除は自動計算になります）。<br>
       標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
@@ -106,6 +107,12 @@ export function renderSalary(){
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");
     const ed = e.target.closest("[data-edit]"), au = e.target.closest("[data-auto]");
     if (f) Svc.confirmPayslip(f.dataset.fix);
+    const cp = e.target.closest("[data-copy]");
+    if (cp) {
+      const r = SL.rows[cp.dataset.copy], n = Svc.copyPayslip(cp.dataset.copy), name = ym => `${Number(ym.slice(0, 4))}年${Number(ym.slice(5))}月`;
+      if (n) { V.salYear = Number(n.ym.slice(0, 4)); app.setStatus(`${name(n.ym)}の${n.kind}を作りました`); }
+      else app.setStatus(`${name(addMonths(r.ym, 1))}の${r.kind}はもうあるので、作りませんでした`);
+    }
     if (ed) { const id = SL.rows[ed.dataset.edit].id; V.editSlip = V.editSlip === id ? null : id; app.render(); }
     if (au) { const r = SL.rows[au.dataset.auto]; if (confirm(`${r.ym} ${r.kind} の実績の額（標準報酬・保険料・税金）を消して、自動計算に戻しますか？\n総支給・通勤手当・メモは残ります。`)) Svc.clearPayslip(au.dataset.auto); }
     if (d) { const r = SL.rows[d.dataset.del]; if (confirm(`${r.ym} ${r.kind} を削除しますか？`)) Svc.removePayslip(d.dataset.del); }

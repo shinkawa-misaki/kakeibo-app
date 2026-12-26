@@ -8,7 +8,7 @@ import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdj
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
-import { confirmAsActual, clearActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
+import { confirmAsActual, clearActual, copyToNextMonth, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
 import { planNetPayReflection } from "../domain/payroll/netPayReflection.js";
 import { parsePastedText } from "../infrastructure/pasteText.js";
@@ -88,6 +88,8 @@ export function createServices(store) {
     // 次の月の給与の見込みを足し、その年を返す
     addSalaryMonth(year) { const r = nextSalary(D().salary.rows, newId("sl"), year); D().salary.rows.push(r); commit(); return Number(r.ym.slice(0, 4)); },
     addBonus(year) { D().salary.rows.push(newBonus(newId("sl"), year)); commit(); },
+    // 行をコピーして翌月の行を足し、足した行を返す。翌月に同じ種別の行があれば、足さずに null
+    copyPayslip(i) { const rows = D().salary.rows, r = copyToNextMonth(rows, rows[i], newId("sl")); if (r) { rows.push(r); commit(); } return r; },
     setPayslipKind(i, kind) { D().salary.rows[i].kind = kind; commit(); },
     confirmPayslip(i) { const r = D().salary.rows[i]; confirmAsActual(r, computeAll(D()).rows[r.id]); commit(); },
     // 実績の額を消して、自動計算に戻す

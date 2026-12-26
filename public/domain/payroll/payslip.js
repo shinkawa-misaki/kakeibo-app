@@ -59,6 +59,17 @@ export function nextSalary(rows, id, fallbackYear) {
   return { id, ym, kind: SALARY, gross: last ? last.gross : 0, commute: 0, note: "見込み" };
 }
 
+// 行をコピーして、翌月の見込みの行を作る。写すのは入力した額（式も）とメモで、控除の実績は写さず自動計算にする。
+// 翌月に同じ種別の行がもうあれば作らない（二重に計算しないように null）
+const INPUTS = ["gross", "commute", "reimburse"];
+export function copyToNextMonth(rows, row, id) {
+  const ym = addMonths(row.ym, 1);
+  if (rows.some(r => r.ym === ym && r.kind === row.kind)) return null;
+  const has = k => nz(row[k]) !== null, fx = Object.fromEntries(INPUTS.filter(k => has(k) && row.formulas?.[k]).map(k => [k, row.formulas[k]]));
+  return { id, ym, kind: row.kind, gross: 0, commute: 0, ...Object.fromEntries(INPUTS.filter(has).map(k => [k, row[k]])),
+    note: !row.note || row.note === "実績" ? "見込み" : row.note, ...(Object.keys(fx).length ? { formulas: fx } : {}) };
+}
+
 export function newBonus(id, year) {
   return { id, ym: `${year}-12`, kind: BONUS, gross: 0, commute: 0, note: "見込み" };
 }
