@@ -82,7 +82,7 @@ export function renderSalary(){
     if (d) { const r = SL.rows[d.dataset.del]; if (confirm(`${r.ym} ${r.kind} を削除しますか？`)) Svc.removePayslip(d.dataset.del); }
   };
 }
-// 給与の手取りを収支概要の「給与」（給料日）・「ボーナス」（最終引き落とし日）に書き込む
+// 給与の手取りを収支概要の「給与」（給料日）・「ボーナス」（固定費最終引き落とし日）に書き込む
 function reflectToOverview(){
   const O = app.store.doc.overview, Svc = app.services;
   const diffs = Svc.planNetPayReflection();

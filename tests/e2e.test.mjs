@@ -165,8 +165,13 @@ eq("選んだ月の収入・支出・収支差", kpi3, ["300,000", "80,000", "22
 eq("表に出るのは選んだ月の 2 つの日だけ", p.n, 2);
 await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
 { const O = (await serverDoc()).overview, th = () => js(`return [...document.querySelectorAll("#ovt thead th.cur")].map(e => e.firstChild.textContent)`);
-  eq("給料日と最終引き落とし日を変えられ、入れた金額は残る", [O.payday, O.lastDebit, await th(), await js(`return document.querySelector(".kpi .v").textContent`)], [25, 31, ["3/25", "3/31"], "300,000"]);
-  await bset("#ovPayday", 27); await bset("#ovLastDebit", 10); await sleep(150); eq("戻すと翌月 10日まで", await th(), ["3/27", "4/10"]); }
+  eq("給料日と固定費最終引き落とし日を変えられ、入れた金額は残る", [O.payday, O.lastDebits, await th(), await js(`return document.querySelector(".kpi .v").textContent`)], [25, { [`${Y}-03`]: 31 }, ["3/25", "3/31"], "300,000"]);
+  await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(150); eq("引き落とし日は、ほかの月では変わらない", await th(), ["4/25", "5/10"]);
+  await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
+  await js(`window.confirm = () => true; document.querySelector("#ovAllDebit").click(); return 1;`); await sleep(150); await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(150);
+  eq("すべての月をそろえられる", [await th(), await js(`return !!document.querySelector("#ovAllDebit")`)], [["4/25", "4/30"], false]);
+  await bset("#ovLastDebit", 10); await js(`document.querySelector("#ovAllDebit").click(); return 1;`); await sleep(150); await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
+  await bset("#ovPayday", 27); await sleep(150); eq("戻すと翌月 10日まで", await th(), ["3/27", "4/10"]); }
 
 /* ---------- 3. 金額の欄で計算できる・読めない式は元の値のまま・変換の Enter では離れない ---------- */
 const smaPath = `overview|expenses|1|values|${Y}-03-27`;

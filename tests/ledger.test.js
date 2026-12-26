@@ -117,6 +117,10 @@ eq("決めた日で切り替わる", [pm(2027, 1, 5, set), pm(2027, 1, 6, set)],
 eq("引き落としが同じ月のうちに終わるとき", [cf.periodOf(same, "2026-12"), pm(2026, 12, 28, same), pm(2026, 12, 29, same)], [{ start: "2026-12-01", end: "2026-12-28" }, [2026, 12], [2027, 1]]);
 eq("無い日は月末にする", cf.periodOf(ends, "2027-01"), { start: "2027-01-31", end: "2027-02-28" });
 eq("決めていない・おかしい値なら 27日と翌月10日", [cf.periodOf({}, "2026-12"), cf.periodOf({ payday: 0, lastDebit: "x" }, "2026-12").start], [{ start: "2026-12-27", end: "2027-01-10" }, "2026-12-27"]);
+var each = { payday: 27, lastDebit: 10 }; cf.setLastDebit(each, "2026-12", 12);
+eq("引き落とし日は、その月だけ変わる", [cf.periodOf(each, "2026-12").end, cf.periodOf(each, "2026-11").end, pm(2027, 1, 12, each), pm(2027, 1, 13, each)], ["2027-01-12", "2026-12-10", [2026, 12], [2027, 1]]);
+cf.setLastDebit(each, "2026-12", 10); eq("ふだんの日に戻すと、変えていない月になる", each.lastDebits, {});
+cf.setLastDebit(each, "2026-11", 5); cf.setAllLastDebits(each, 8); eq("すべての月をそろえる", [cf.lastDebitOf(each, "2026-11"), cf.lastDebitOf(each, "2027-03")], [8, 8]);
 eq("欄の名前から実際の日付", [cf.slotDate(set, "2026-12-27"), cf.slotDate(set, "2027-01-10"), cf.slotDate(same, "2027-01-10")], ["2026-12-25", "2027-01-05", "2026-12-28"]);
 eq("別の年なら今の月は無い", [cf.currentPeriodMonth(new Date(2027, 0, 5), 2026), cf.currentPeriodMonth(new Date(2027, 0, 5), 2027)], [12, null]);
 var made = 0, row = cf.incomeRowNamed(O, "立替金精算", function () { made++; return "in9"; });

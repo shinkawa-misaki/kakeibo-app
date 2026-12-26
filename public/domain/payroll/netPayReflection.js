@@ -1,5 +1,5 @@
 // 給与の手取りを収支概要（家計の入出金予定）へ反映する計画を立てるドメインサービス
-// 給与 → その月の給料日の欄の「給与」、賞与 → その月の最終引き落とし日の欄の「ボーナス」（欄の名前は calendar.js の payDates）
+// 給与 → その月の給料日の欄の「給与」、賞与 → その月の固定費最終引き落とし日の欄の「ボーナス」（欄の名前は calendar.js の payDates）
 import { addMonths } from "../shared/calendar.js";
 import { SALARY, BONUS } from "./payslip.js";
 

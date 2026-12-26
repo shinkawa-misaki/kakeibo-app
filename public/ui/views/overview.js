@@ -1,20 +1,21 @@
-// 収支概要タブ: 選んだ月（給料日〜最終引き落とし日）の収入・支出の表と、1 年分の月の収支差
+// 収支概要タブ: 選んだ月（給料日〜固定費最終引き落とし日）の収入・支出の表と、1 年分の月の収支差
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, dLabel } from "../format.js";
 import { cell } from "../cells.js";
-import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, paydayOf, lastDebitOf } from "../../domain/ledger/cashflow.js";
+import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, paydayOf, lastDebitOf, usualLastDebit } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
 const dayOptions = v => Array.from({length: 31}, (_, i) => i + 1).map(d => `<option value="${d}" ${d === v ? "selected" : ""}>${d === 31 ? "月末" : d + "日"}</option>`).join("");
 
 export function renderOverview(){
   const D = app.store.doc, S = app.services, O = D.overview, C = summarizeCashflow(O);
-  const now = currentPeriodMonth(new Date(), O.year, O); // 今の月（最終引き落とし日までは、その月のまま）
+  const now = currentPeriodMonth(new Date(), O.year, O); // 今の月（固定費最終引き落とし日までは、その月のまま）
   // 選んでいる月（年は O.year）。未選択なら今の月、今年でなければ 1月
   if (!V.ovMonth) { V.ovMonth = now || 1; V.ovScroll = true; }
   const cur = V.ovMonth, cm = C.months[cur - 1];
   const per = C.perDate.slice((cur - 1) * 2, cur * 2), slots = per.map(p => p.d); // この月の 2 つの欄
-  const P = periodOf(O, `${O.year}-${String(cur).padStart(2, "0")}`), days = [[P.start, "給料日"], [P.end, "最終引き落とし日"]];
+  const ym = `${O.year}-${String(cur).padStart(2, "0")}`, P = periodOf(O, ym), last = lastDebitOf(O, ym), usual = usualLastDebit(O);
+  const days = [[P.start, "給料日"], [P.end, "固定費<wbr>最終引き落とし日"]], dayName = d => d === 31 ? "月末" : d + "日";
   const yearInc = C.months.reduce((a, m) => a + m.inc, 0), yearExp = C.months.reduce((a, m) => a + m.exp, 0);
   const max = Math.max(1, ...C.months.map(m => Math.abs(m.diff)));
   const heads = tag => days.map(([d, n]) => `<${tag} class="cur">${dLabel(d)}<br><small>${n}</small></${tag}>`).join("") + `<${tag}>合計</${tag}>`;
@@ -39,8 +40,9 @@ export function renderOverview(){
   </div>
   <div class="row paydays">
     <label>給料日 <select class="f" id="ovPayday">${dayOptions(paydayOf(O))}</select></label>
-    <label>最終引き落とし日 <select class="f" id="ovLastDebit">${dayOptions(lastDebitOf(O))}</select></label>
-    <span class="hint">${cur}月は ${dLabel(P.start)}〜${dLabel(P.end)}。最終引き落とし日を過ぎると、次の月に切り替わります</span>
+    <label>${cur}月の固定費最終引き落とし日 <select class="f" id="ovLastDebit">${dayOptions(last)}</select></label>
+    ${last === usual ? "" : `<button class="b" id="ovAllDebit" title="ふだんは${dayName(usual)}。押すと、すべての月を${dayName(last)}にします">すべての月を${dayName(last)}にする</button>`}
+    <span class="hint">${cur}月は ${dLabel(P.start)}〜${dLabel(P.end)}。固定費最終引き落とし日を過ぎると、次の月に切り替わります</span>
   </div>
   <div class="kpis">
     <div class="kpi"><div class="l">${cur}月の収入</div><div class="v">${yen(cm.inc)}</div></div>
@@ -78,8 +80,9 @@ export function renderOverview(){
   const go = (y, m) => { V.ovMonth = m; V.ovScroll = true; if (y !== O.year) S.setOverviewYear(y); else app.render(); };
   $("#pvYear").onchange = e => go(Number(e.target.value), cur);
   $("#pvMonth").onchange = e => go(O.year, Number(e.target.value));
-  $("#ovPayday").onchange = e => S.setPeriodDay("payday", Number(e.target.value));
-  $("#ovLastDebit").onchange = e => S.setPeriodDay("lastDebit", Number(e.target.value));
+  $("#ovPayday").onchange = e => S.setPayday(Number(e.target.value));
+  $("#ovLastDebit").onchange = e => S.setLastDebit(ym, Number(e.target.value));
+  $("#ovAllDebit") && ($("#ovAllDebit").onclick = () => { if (confirm(`すべての月の固定費最終引き落とし日を${dayName(last)}にしますか？\nほかの月で個別に決めた日も${dayName(last)}になります。金額は変わりません。`)) S.setAllLastDebits(last); });
   $("#pvPrev").onclick = () => cur === 1 ? go(O.year - 1, 12) : go(O.year, cur - 1);
   $("#pvNext").onclick = () => cur === 12 ? go(O.year + 1, 1) : go(O.year, cur + 1);
   $("#pvNow") && ($("#pvNow").onclick = () => {
