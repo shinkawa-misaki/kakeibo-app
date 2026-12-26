@@ -267,6 +267,10 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
 await tab(5);
 const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value, e.title.startsWith("実績")];`);
 eq("給与: 控除は自動計算で文字、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
+{ const net = () => js(`return +[...document.querySelectorAll(".kpi .v")][1].textContent.replaceAll(",", "")`), before = await net();
+  await typeInto('#salt [data-path="salary|rows|0|reimburse"]', "3000+240"); await waitSaved();
+  eq("給与: 立替費を入れると手取りにだけ足され、式も残る", [await net() - before, (await serverDoc()).salary.rows[0].reimburse, await js(`return document.querySelector('#salt [data-path="salary|rows|0|reimburse"]').dataset.formula`)], [3240, 3240, "=3000+240"]);
+  await typeInto('#salt [data-path="salary|rows|0|reimburse"]', ""); await waitSaved(); eq("給与: 立替費を消すと元の手取りに戻る", await net(), before); }
 await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
 await typeInto('#salt [data-path="salary|rows|0|health"]', "14000"); await waitSaved();
 await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
