@@ -17,7 +17,7 @@ export function renderSalary(){
   const rows = SL.rows.filter(r => r.ym.startsWith(V.salYear + "-")).sort((a, b) => a.ym.localeCompare(b.ym) || (a.kind === "賞与") - (b.kind === "賞与"));
   const cs = rows.map(r => R.rows[r.id]);
   const tot = k => cs.reduce((a, c) => a + (Number(c[k]) || 0), 0);
-  const max = Math.max(1, ...cs.map(c => c.gross + c.commute));
+  const max = Math.max(1, ...cs.map(c => c.gross + c.commute + c.reimburse));
   const S = SL.settings;
   // 設定に見せる料率: 今年なら今月、ほかの年なら 12月の支給分
   const now = new Date(), rm = V.salYear === now.getFullYear() ? `${V.salYear}-${String(now.getMonth() + 1).padStart(2, "0")}` : `${V.salYear}-12`;
@@ -52,11 +52,11 @@ export function renderSalary(){
       <button class="b" id="addMonth">＋ 月</button><button class="b" id="addBonus">＋ 賞与</button>
       <button class="b" id="toOverview">収支概要に手取りを反映</button></h2>
     <div class="scroll" style="max-height:65vh"><table id="salt" class="frames boxed">
-      <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
+      <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th title="立て替えた経費の精算。保険料と税金はかからず、手取りにだけ足す">立替費</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
       <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`, ed = V.editSlip === r.id; return `<tr>
         <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}"></td>
         <td class="t"><select class="f" data-kind="${i}"><option ${r.kind === "給与" ? "selected" : ""}>給与</option><option ${r.kind === "賞与" ? "selected" : ""}>賞与</option></select></td>
-        <td>${cell(p("gross"), r.gross)}</td><td>${cell(p("commute"), r.commute || null)}</td>
+        <td>${cell(p("gross"), r.gross)}</td><td>${cell(p("commute"), r.commute || null)}</td><td>${cell(p("reimburse"), r.reimburse || null)}</td>
         <td>${payCell(p("std"), r.std, c.std, ed)}</td><td>${payCell(p("health"), r.health, c.health, ed)}</td>
         <td>${payCell(p("pension"), r.pension, c.pension, ed)}</td><td>${payCell(p("employ"), r.employ, c.employ, ed)}</td>
         <td>${payCell(p("child"), r.child, c.child, ed)}</td>
@@ -67,11 +67,11 @@ export function renderSalary(){
         <td><b>${yen(c.net)}</b></td>
         <td class="t">${cell(p("note"), r.note, "w")}</td>
         <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
-      <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
+      <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td>${yen(tot("reimburse"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
   </div>
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
-    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当だけです。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
+    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当・立替費だけです。立替費は、給与と一緒に振り込まれる経費の精算です。保険料と税金の計算には入れず、手取りにだけ足します。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
       実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。<br>
       標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>

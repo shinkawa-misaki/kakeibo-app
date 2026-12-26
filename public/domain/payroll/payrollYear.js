@@ -80,7 +80,7 @@ export function computeAll(D) {
       c.yearEnd = ye !== null ? ye : (ty ? ty.yearEnd : 0);
       if (ye === null) c.auto.yearEnd = true;
     }
-    c.net = c.gross + c.commute - c.social - c.incomeTax - c.residentTax + c.yearEnd;
+    c.net = c.gross + c.commute + c.reimburse - c.social - c.incomeTax - c.residentTax + c.yearEnd;
   });
   // 可処分所得: 住民税は明細の額を暦年で足す。給与収入を手入力した年は、明細の無い月を年度の見込みで埋める
   // （給与収入が明細の集計なら、住民税も明細の月だけにして期間をそろえる）

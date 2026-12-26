@@ -34,6 +34,7 @@ export function salaryRow(row, S, ref, stdAuto, prevTaxable) {
     set("incomeTax", bt.tax);
   } else set("incomeTax", withholding(whTable(ref, row.ym), c.taxable, S.dependents));
   c.gross = gross; c.commute = commute;
+  c.reimburse = pick(row.reimburse, 0); // 立替費（立て替えた経費の精算）。給与ではないので、保険料も税金もかけず、手取りにだけ足す
   return c;
 }
 

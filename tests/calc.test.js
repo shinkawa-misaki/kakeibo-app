@@ -205,6 +205,10 @@ eq("可処分所得 月平均", C.disposableIncome(ty, null, { amount: 200000, e
 var net2026 = 0;
 D.salary.rows.forEach(function (r) { if (r.ym.slice(0, 4) === "2026") net2026 += R.rows[r.id].net - R.rows[r.id].commute; });
 eq("2026 可処分所得 = 手取りの合計 − 通勤手当", R.tax[2026].disposable, net2026);
+{ // 立替費は手取りにだけ足され、保険料・税金・ほかの月は変わらない
+  const D2 = JSON.parse(JSON.stringify(D)), r = D2.salary.rows.find(r => r.ym === "2026-05" && r.kind === "給与"); r.reimburse = 12345;
+  const R2 = C.computeAll(D2), diff = Object.keys(R.rows).flatMap(id => Object.keys(R.rows[id]).filter(k => JSON.stringify(R.rows[id][k]) !== JSON.stringify(R2.rows[id][k])).map(k => [id === r.id, k, R2.rows[id][k] - R.rows[id][k]]));
+  eq("立替費: 手取りにだけ足される", [JSON.stringify(diff.sort()), JSON.stringify(R2.tax) === JSON.stringify(R.tax)].join(), [JSON.stringify([[true, "net", 12345], [true, "reimburse", 12345]]), true].join()); }
 
 // --- 障害者控除（本人） ---
 eq("障害者控除 一般 所得税", C.disabilityDeduction("一般").it, 270000);
