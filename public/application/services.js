@@ -98,6 +98,8 @@ export function createServices(store) {
     /* ---------- 税金 ---------- */
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; D().tax.resident[i].auto = false; commit(); },
+    // 自治体から入れた税率を、手で直せるようにする（年 1 回の自動更新の対象からも外れる）
+    unlockResident(i) { D().tax.resident[i].auto = false; commit(); },
     // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
     // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
     applyMunicipality(i, pref, city, fiscal) {

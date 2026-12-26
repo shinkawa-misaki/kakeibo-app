@@ -255,6 +255,8 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
 
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
 await tab(6);
+eq("税金タブ: 給与タブから出る額は直せない欄、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.disabled, e.value !== ""]; };
+  return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [true, true], [false, false]]);
 const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await waitSaved();
@@ -321,6 +323,10 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   eq("税金タブ: 選んだ自治体は年 1 回の自動更新の対象になり、取得の結果を知らせる", [r.auto, await js(`return document.querySelector("#status").textContent.includes("大阪市の税率を入れました")`)], [true, true]);
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
   await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`); await sleep(100);
+  const off = () => js(`return [...document.querySelectorAll("#rst input")].map(e => e.disabled)`);
+  eq("税金タブ: 自治体から入れた税率は直せない欄になる", await off(), [true, true, true, true, true]);
+  await js(`document.querySelector("#rsManual").click(); return 1;`); await sleep(150);
+  eq("税金タブ: 「税率を手で直す」で入力できる", await off(), [false, false, false, false, false]);
   await typeInto('#rst input[data-path$="|flatCity"]', "3100"); await waitSaved();
   const m = (await serverDoc()).tax.resident.find(x => x.from === r.from);
   eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);

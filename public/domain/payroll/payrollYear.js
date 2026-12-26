@@ -8,13 +8,14 @@ import { nz, pick } from "../shared/rounding.js";
 import { addMonths } from "../shared/calendar.js";
 import { stdMonthly } from "./socialInsurance.js";
 import { salaryRow, BONUS } from "./payslip.js";
+import { annualInput, resolveInputs } from "./annualInputs.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
 import { residentPaidInYear, disposableIncome } from "../tax/disposableIncome.js";
 
 export function computeAll(D) {
   const S = D.salary.settings, ref = D.ref, rows = D.salary.rows;
-  const calc = {}, auto = {};
+  const calc = {}, auto = {}, seen = new Set();
   // 定時決定: その年の 4〜6月の報酬の平均で標準報酬月額を決め、10月支給分（9月分の保険料）から翌年9月支給分まで使う。
   // 4〜6月の給与が無い年は、その月の報酬で決める（随時改定は扱わない）
   const pay = {};
@@ -35,15 +36,18 @@ export function computeAll(D) {
     const c = salaryRow(r, S, ref, bonus ? null : stdOf(m >= 10 ? y : y - 1), bonus ? prevTaxable[addMonths(r.ym, -1)] : null); calc[r.id] = c;
     if (!bonus) prevTaxable[r.ym] = c.taxable;
     auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0 };
-    auto[y].salary += c.gross; auto[y].social += c.social; auto[y].withheld += c.incomeTax; auto[y].months++;
+    auto[y].salary += c.gross; auto[y].social += c.social; auto[y].withheld += c.incomeTax; if (!bonus) seen.add(r.ym);
   });
+  // 給与の明細がある月の数（賞与は数えない）
+  Object.keys(auto).forEach(y => { auto[y].months = [...seen].filter(k => k.startsWith(y + "-")).length; });
   const ys = {};
   Object.keys(D.tax.years).forEach(y => { ys[y] = 1; });
   Object.keys(auto).forEach(y => { ys[y] = 1; });
   const years = Object.keys(ys).map(Number).sort();
-  const tax = {};
+  const tax = {}, inputs = {};
   years.forEach(y => {
-    tax[y] = taxYear(y, D.tax.years[y] || {}, auto[y], residentSetting(D.tax.resident, y + 1));
+    inputs[y] = resolveInputs(D.tax.years[y] || {}, auto[y]);
+    tax[y] = taxYear(y, inputs[y].inp, auto[y], residentSetting(D.tax.resident, y + 1));
   });
   // 住民税（給与天引き）: 6月〜翌5月が 1 年度。前年の所得で決まる。
   // 同じ年度の 7月以降に実額（手入力）があれば、その年度の残りの月もその額にする（決定通知の額が正）
@@ -79,8 +83,11 @@ export function computeAll(D) {
   rows.forEach(r => { if (r.kind !== BONUS) paid[r.ym] = calc[r.id].residentTax; });
   years.forEach(y => {
     if (!tax[y]) return;
-    const inp = D.tax.years[y] || {}, fill = !auto[y] || nz(inp.salary) !== null;
-    Object.assign(tax[y], disposableIncome(tax[y], inp.residentPaid, residentPaidInYear(y, paid, tax, fill)));
+    const { inp, from } = inputs[y], fill = !auto[y] || nz(inp.salary) !== null;
+    const sum = residentPaidInYear(y, paid, tax, fill);
+    from.residentPaid = annualInput(inp.residentPaid, sum.missing ? null : sum.amount, auto[y]?.months === 12);
+    if (from.residentPaid.locked) delete inp.residentPaid;
+    Object.assign(tax[y], disposableIncome(tax[y], inp.residentPaid, sum));
   });
-  return { rows: calc, tax, years, auto };
+  return { rows: calc, tax, years, auto, inputs };
 }

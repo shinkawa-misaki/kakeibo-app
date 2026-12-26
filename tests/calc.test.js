@@ -121,6 +121,19 @@ var t5 = C.taxYear(2025, withF(70000), null, rs);
 eq("住民税 月額（端数あり）", t5.residentMonthly, Math.floor(t5.resident / 12 / 100) * 100);
 eq("住民税 6月（端数あり）", t5.residentFirst + t5.residentMonthly * 11, t5.resident);
 
+// --- 税金タブの年額: 給与タブの値と手入力のどちらを使うか ---
+var yr = function (months, inp) {
+  var rows = []; for (var m = 1; m <= months; m++) rows.push({ id: "p" + m, ym: "2026-" + (m < 10 ? "0" : "") + m, kind: "給与", gross: 300000, residentTax: 1000 });
+  rows.push({ id: "pb", ym: "2026-06", kind: "賞与", gross: 100000 });
+  var r = C.computeAll({ salary: { settings: D.salary.settings, rows: rows }, ref: D.ref, tax: { years: { 2026: inp }, resident: [Object.assign({ from: 2024 }, rs)] } });
+  return { salary: r.tax[2026].salary, paid: r.tax[2026].residentPaid, months: r.auto[2026].months, f: r.inputs[2026].from };
+};
+var full = yr(12, { salary: 5000000, residentPaid: 99 });
+eq("年額: 12 か月分そろえば、手入力があっても給与タブの額", [full.salary, full.f.salary.locked, full.f.salary.unused, full.paid, full.f.residentPaid.locked].join(), [3700000, true, 5000000, 12000, true].join());
+var part = yr(11, { salary: 5000000 });
+eq("年額: 賞与は月数に数えず、そろわない年の手入力は残す", [part.months, part.salary, part.f.salary.locked, part.f.social.locked].join(), [11, 5000000, false, true].join());
+eq("年額: そろわない年でも、手入力が無ければ給与タブの額", [yr(3, {}).salary, yr(3, {}).f.salary.locked].join(), [1000000, true].join());
+
 // --- 住民税: 同じ年度の実額を残りの月に引き継ぐ ---
 eq("2027-01 の住民税は 2026年度の実額（2026-07 に入れた 20,000）", byYm("2027-01").residentTax, 20000);
 eq("2027-05 も 20,000", byYm("2027-05").residentTax, 20000);

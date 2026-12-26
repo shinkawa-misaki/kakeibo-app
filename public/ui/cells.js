@@ -12,6 +12,10 @@ export function acell(path, value, autoVal, cls = ""){
   const has = value !== null && value !== undefined && value !== "";
   return `<input class="c ${cls}" data-path="${esc(path)}" value="${has ? esc(yen(value)) : ""}" placeholder="${esc(yen(autoVal))}" title="${has ? "手入力（消すと自動計算に戻る）" : "自動計算"}。${CALC_HINT}">`;
 }
+// 自動で入る額（直せない欄）
+export function fixedCell(path, text, title, cls = ""){
+  return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ?? "")}" title="${esc(title)}" disabled>`;
+}
 // ラベルの選択肢。今のラベルがラベルの一覧に無くても（消した・取り込んだラベル）選んだ状態で出す
 export function labelOptions(labels, current){
   const list = current && !labels.includes(current) ? [...labels, current] : labels;
