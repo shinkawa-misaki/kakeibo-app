@@ -7,10 +7,10 @@ import { nz } from "../shared/rounding.js";
 
 export const FROM_PAYROLL = ["salary", "social", "withheld"];
 
-// 返り値: auto（自動の額。無ければ null）・locked（自動の額を使うので直せない）・unused（使わない手入力。あれば額）
+// 返り値: auto（自動の額。無ければ null）・locked（自動の額を使うので直せない）
 export function annualInput(manual, auto, full) {
   const m = nz(manual), a = auto ?? null, locked = a !== null && (full || m === null);
-  return { auto: a, locked, unused: locked && m !== null && m !== a ? m : null };
+  return { auto: a, locked };
 }
 
 // 税金の計算に渡す入力。自動の額を使う項目は、手入力を外す（データからは消さない）
