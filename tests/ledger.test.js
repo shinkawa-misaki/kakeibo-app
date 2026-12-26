@@ -176,6 +176,9 @@ eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
 // --- 給与明細 ---
 var rows = [{ ym: "2026-03", kind: "給与", gross: 300000 }, { ym: "2026-05", kind: "給与", gross: 310000 }, { ym: "2026-06", kind: "賞与", gross: 500000 }];
 eq("次の月の給与は最後の給与の翌月・同じ額", ps.nextSalary(rows, "sl1", 2026), { id: "sl1", ym: "2026-06", kind: "給与", gross: 310000, commute: 0, note: "見込み" });
+var src = { id: "a", ym: "2026-12", kind: "給与", gross: 320000, commute: 9000, reimburse: 1500, note: "実績", health: 1, incomeTax: 2, yearEnd: 3, formulas: { reimburse: "=1000+500", health: "=1" } };
+eq("行のコピー: 入力した額と式だけを翌月（年またぎ）に写し、控除の実績は写さない", ps.copyToNextMonth([src], src, "b"), { id: "b", ym: "2027-01", kind: "給与", gross: 320000, commute: 9000, reimburse: 1500, note: "見込み", formulas: { reimburse: "=1000+500" } });
+eq("行のコピー: 翌月に同じ種別があれば作らない（賞与だけなら作る）・メモは写す", [ps.copyToNextMonth([src, { ym: "2027-01", kind: "給与" }], src, "b"), ps.copyToNextMonth([src, { ym: "2027-01", kind: "賞与" }], { ...src, note: "時短" }, "b").note], [null, "時短"]);
 eq("給与が無ければその年の 1 月", ps.nextSalary([], "sl2", 2027).ym, "2027-01");
 var r = { ym: "2026-12", kind: "給与", note: "見込み" };
 ps.confirmAsActual(r, { std: 1, health: 2, pension: 3, employ: 4, child: 5, incomeTax: 6, residentTax: 7, yearEnd: 8, auto: { yearEnd: true } });
