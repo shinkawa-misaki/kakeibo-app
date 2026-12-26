@@ -10,6 +10,7 @@ server.py が起動中に 1 時間ごとに、前に取ってから 1 年たっ�
 - 国税庁のページは所得税だけ。住民税の控除は扶養の所得要件と勤労学生の所得要件だけを、所得税の翌年度から同じ値にする
   （令和7・8年度の改正はどちらもそうなった）。住民税の金額は画面に組み込んだ値のまま。
 - ページの形が変わって読めない項目は使わず、errors に理由を残す（前に取れた値はそのまま使う）。
+- 給与の計算に使う表と料率（payroll）は payroll_fetch.py が取る。要る年の分が無いときだけ取るので、時期は税率とは別。
 - 送るのはページの取得だけで、家計簿のデータはどこにも送らない。
 """
 import datetime
@@ -21,6 +22,8 @@ import sys
 import time
 import unicodedata
 import urllib.request
+
+import payroll_fetch
 
 BASE = "https://www.nta.go.jp/taxes/shiraberu/taxanswer/shotoku/"
 PAGES = {"spouse": "1191", "special": "1195", "dep": "1180", "widow": "1170", "single": "1171", "student": "1175",
@@ -397,9 +400,24 @@ def update(path, get=download, force=False, today=None, this_year=False):
                 saved = json.load(f)
         except (OSError, ValueError):
             saved = None
-    if not force and not due(saved, today, this_year):
-        return saved
     today = today or now()
+    pay = (saved or {}).get("payroll")
+    taxes, payroll = force or due(saved, today, this_year), force or payroll_fetch.due(pay, today, this_year)
+    if not taxes and not payroll:
+        return saved
+    if payroll:
+        pay = payroll_fetch.refresh(pay, today, force)
+    out = fetch_taxes(saved, get, today) if taxes else dict(saved)
+    out["payroll"] = pay
+    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # 起動中にフォルダが移されていても書けるように
+    tmp = path + ".tmp"
+    with open(tmp, "w", encoding="utf-8") as f:
+        json.dump(out, f, ensure_ascii=False)
+    os.replace(tmp, path)
+    return out
+
+
+def fetch_taxes(saved, get, today):
     r = fetch(get, today.year)
     t = today.isoformat()
     out = {"version": VERSION, "triedAt": t, "fetchedAt": (saved or {}).get("fetchedAt"), "asOf": r["asOf"] or (saved or {}).get("asOf"),
@@ -407,11 +425,6 @@ def update(path, get=download, force=False, today=None, this_year=False):
     out["items"].update({k: keep_since(out["items"].get(k), v) for k, v in r["items"].items()})
     if r["items"]:
         out["fetchedAt"] = t
-    os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # 起動中にフォルダが移されていても書けるように
-    tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(out, f, ensure_ascii=False, indent=1)
-    os.replace(tmp, path)
     return out
 
 

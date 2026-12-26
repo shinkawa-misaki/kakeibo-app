@@ -1,6 +1,37 @@
 // 収支概要（支払日ごとの収入・支出の予定と実績）
-// 月の収支差は「その月の 27日」と「翌月 10日」の合計（スプレッドシートと同じ区切り）
-import { payDates } from "../shared/calendar.js";
+// 1 か月は、給料日から固定費最終引き落とし日まで。月の収支差は、その 2 つの日の合計
+import { payDates, addMonths, dayOf } from "../shared/calendar.js";
+
+const isDay = v => Number.isInteger(v) && v >= 1 && v <= 31;
+// 給料日（payday）と固定費最終引き落とし日（lastDebit）。31 は月末。決めていなければスプレッドシートと同じ 27日・10日
+// 給料日は、変えた月から先すべてに効く（paydays: { "2026-12": 25 } なら 12月から 25日）。
+// 引き落とし日は、その月だけに効く（lastDebits: { "2026-12": 8 }）。どちらにも当たらない月は、ふだんの日
+const DAYS = { payday: { each: "paydays", first: 27, onward: true }, lastDebit: { each: "lastDebits", first: 10 } };
+export const usualDay = (O, key) => isDay(O[key]) ? O[key] : DAYS[key].first;
+export function dayFor(O, key, ym) {
+  const { each, onward } = DAYS[key], days = O[each] || {};
+  const at = onward ? Object.keys(days).filter(k => k <= ym && isDay(days[k])).sort().at(-1) : ym;
+  return isDay(days[at]) ? days[at] : usualDay(O, key);
+}
+// ym の月の日を決める。給料日なら、先の月で決めていた日も消して、ym から先をそろえる
+export function setDay(O, key, ym, day) {
+  const { each, onward } = DAYS[key], days = O[each] ??= {};
+  for (const k of Object.keys(days)) if (k === ym || (onward && k > ym)) delete days[k];
+  if (dayFor(O, key, ym) !== day) days[ym] = day; // 決めなくてもその日になるなら、残さない
+}
+// ふだんの日を変え、月ごとの日を消して、すべての月をそろえる
+export function setAllDays(O, key, day) { O[key] = day; O[DAYS[key].each] = {}; }
+
+// ym の月の、給料日と固定費最終引き落とし日の日付。引き落とし日が給料日より後の日なら同じ月、そうでなければ翌月
+export function periodOf(O, ym) {
+  const pay = dayFor(O, "payday", ym), last = dayFor(O, "lastDebit", ym);
+  return { start: dayOf(ym, pay), end: dayOf(last > pay ? ym : addMonths(ym, 1), last) };
+}
+// 金額の欄の名前（"2026-01-27"・"2026-02-10"）→ 実際の日付
+export function slotDate(O, slot) {
+  const ym = slot.slice(0, 7);
+  return slot.endsWith("-27") ? periodOf(O, ym).start : periodOf(O, addMonths(ym, -1)).end;
+}
 
 export function summarizeCashflow(O) {
   const dates = payDates(O.year);
@@ -15,15 +46,15 @@ export function summarizeCashflow(O) {
   return {dates, perDate, months, budgetExp};
 }
 
-// 今日が属する期（当月 27日〜翌月 10日）の年と月。27日より前なら前月の期（1月の 26日までは前の年の 12月）
-export function currentPeriod(now) {
-  const y = now.getFullYear(), m = now.getMonth() + 1;
-  if (now.getDate() >= 27) return { y, m };
-  return m === 1 ? { y: y - 1, m: 12 } : { y, m: m - 1 };
+// 今見せる月。固定費最終引き落とし日まではその月を見せ、過ぎたら次の月にする（27日・10日なら、2/10 までは 1月、2/11 からは 2月）
+export function currentPeriod(now, O = {}) {
+  const pad = n => String(n).padStart(2, "0"), ym = `${now.getFullYear()}-${pad(now.getMonth() + 1)}`, today = `${ym}-${pad(now.getDate())}`;
+  const k = [-1, 0, 1].map(n => addMonths(ym, n)).find(k => periodOf(O, k).end >= today);
+  return { y: Number(k.slice(0, 4)), m: Number(k.slice(5)) };
 }
-// 今の期の月。表示中の年の期でなければ null
-export function currentPeriodMonth(now, year) {
-  const p = currentPeriod(now);
+// 今見せる月。表示中の年でなければ null
+export function currentPeriodMonth(now, year, O) {
+  const p = currentPeriod(now, O);
   return p.y === year ? p.m : null;
 }
 

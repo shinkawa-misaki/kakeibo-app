@@ -10,6 +10,8 @@ import unittest
 sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 import deduction_fetch as d  # noqa: E402
 
+d.payroll_fetch.refresh = lambda saved, today, force=False: {"triedAt": today.isoformat(), "errors": []}  # 給与の表は payroll_fetch_test.py で確かめる
+
 
 def page(*tables, before="", note=""):
     t = "".join(f"<p>{b}</p><table>{''.join('<tr>' + ''.join(f'<td>{c}</td>' for c in row) + '</tr>' for row in rows)}</table>"

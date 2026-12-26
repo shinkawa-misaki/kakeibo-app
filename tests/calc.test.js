@@ -59,7 +59,7 @@ eq("所得税 7,000,000", C.incomeTax(7000000), 994400);
 // --- 源泉徴収（月額表 甲欄、令和8年分） ---
 eq("源泉 R8 104,999 は 0", C.withholding(D.ref.withholding, 104999, 0), 0);
 eq("源泉 R8 299,000 は 7,930", C.withholding(D.ref.withholding, 299000, 0), 7930);
-eq("源泉 800,000 扶養0（78万超は 23.483%）", C.withholding(D.ref.withholding, 800000, 0), 86256);
+eq("源泉 800,000 扶養0（79万超は 81,890＋23.483%）", C.withholding(D.ref.withholding, 800000, 0), 84238);
 
 // --- 社会保険（実績の明細と同じ料率で再計算） ---
 var S = { healthRate: 5, pensionRate: 9.15, employRate: 0.5, dependents: 0, bonusTaxRate: 20.42, childRate: 0 };
@@ -68,7 +68,7 @@ eq("標準報酬 400,000（395,000〜425,000）", a.std, 410000);
 eq("健保 410,000×5%", a.health, 20500);
 eq("厚年 410,000×9.15%", a.pension, 37515);
 eq("雇用 400,000×0.5%", a.employ, 2000);
-eq("雇用 451,000×0.55%（2,480.5 → 50銭以下切り捨て）", C.salaryRow({ ym: "2026-01", kind: "給与", gross: 451000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.55, childRate: 0 }, D.ref).employ, 2480);
+eq("雇用 451,000×0.55%（2,480.5 → 切り捨て）", C.salaryRow({ ym: "2026-01", kind: "給与", gross: 451000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.55, childRate: 0 }, D.ref).employ, 2480);
 eq("厚年の上限 2027-09 支給は 65万", C.pensionCap("2027-09"), 650000);
 eq("厚年の上限 2027-10 支給は 68万", C.pensionCap("2027-10"), 680000);
 eq("厚年の上限 2029-10 支給は 75万", C.pensionCap("2029-10"), 750000);
@@ -78,8 +78,28 @@ eq("賞与 厚年", b.pension, 27450);
 var ch = C.salaryRow({ ym: "2026-05", kind: "給与", gross: 400000 }, { healthRate: 4.885, pensionRate: 9.15, employRate: 0.5, childRate: 0.115, childFrom: "2026-05" }, D.ref);
 eq("子ども・子育て支援金 410,000×0.115%（471.5 → 471）", ch.child, 471);
 eq("健保は（健保＋支援金）410,000×5% − 支援金", ch.health, 20500 - 471);
-var ch2 = C.salaryRow({ ym: "2026-04", kind: "給与", gross: 400000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.5, childRate: 0.115, childFrom: "2026-05" }, D.ref);
-eq("支援金は開始月より前は 0", ch2.child, 0);
+var ch2 = C.salaryRow({ ym: "2026-04", kind: "給与", gross: 400000 }, { healthRate: 5, pensionRate: 9.15, employRate: 0.5, childRate: 0 }, D.ref);
+eq("雇用 400,199×0.5%（2,000.995 → 切り捨て）", C.salaryRow({ ym: "2026-05", kind: "給与", gross: 400199 }, S, D.ref).employ, 2000);
+eq("厚年は標準報酬 88,000 が下限", C.salaryRow({ ym: "2026-05", kind: "給与", gross: 60000 }, Object.assign({ pensionMin: 88000 }, S), D.ref).pension, 8052);
+// 料率は支給月で決まる（保険料率は 4月支給分、支援金は 5月支給分から新しい年度）
+var PT = P("domain/payroll/payrollTables.js"), KS = { healthKind: "協会けんぽ", healthPref: "東京都", healthRate: 4 };
+var rt = function (ym, s) { var r = PT.ratesFor(Object.assign({}, KS, s), ym); return [r.healthRate, r.pensionRate, r.childRate, r.employRate, r.separate].join(); };
+eq("協会けんぽ 東京 2026-03 は 2025年度", rt("2026-03"), "4.955,9.15,0,0.55,true");
+eq("協会けんぽ 東京 2026-04 は 2026年度・支援金はまだ", rt("2026-04"), "4.925,9.15,0,0.5,true");
+eq("協会けんぽ 東京 2026-05・40歳〜・建設など", rt("2026-05", { care: "40〜64歳", employKind: "建設" }), "5.735,9.15,0.115,0.6,true");
+eq("健保組合などは手入力の料率のまま", rt("2026-05", { healthKind: "" }), "4,9.15,0.115,0.5,false");
+eq("協会けんぽ 標準報酬 134,000（額表の折半額 6,599.5 → 切り捨て）", C.salaryRow({ ym: "2026-05", kind: "給与", gross: 134000 }, PT.ratesFor(KS, "2026-05"), D.ref).health, 6599);
+var dp = function (s, i, g) { var r = PT.dependentsFor(s, i, 2026, g || 5000000); return r.n + "," + r.locked; };
+eq("扶養の数: 家族の入力が無ければ設定の人数", [dp({ dependents: 2 }, {}), dp({ dependents: 0 }, {})].join("/"), "2,false/0,true");
+eq("扶養の数: 配偶者＋扶養＋障害者", dp({ dependents: 9 }, { spouse: "一般", spouseIncome: 950000, depSpecific: "1", depParent: "1", disability: "一般" }), "4,true");
+eq("扶養の数: 配偶者の所得 95万超・本人の所得 900万超は数えない", [dp({}, { spouse: "一般", spouseIncome: 950001 }), dp({}, { spouse: "一般" }, 12000000)].join("/"), "0,true/0,true");
+// 取った表は、その年度から組み込みの値より優先する。形のおかしいものは使わない
+var ins27 = { std: D.ref.stdTable.map(function (r, i) { return i === 49 ? [1400000, r[1]] : r; }), care: 1.6, child: 0.24, pension: 18.3, pensionMin: 88000, health: Object.fromEntries(Array.from({ length: 47 }, function (_, i) { return [i === 12 ? "東京都" : "県" + i, 10]; })) };
+PT.setFetchedPayroll({ insurance: { 2027: ins27 }, employment: { 2027: { general: 0.45, other: 0.55 }, 2028: {} }, withholding: { 2028: { table: [] } }, bonus: null });
+eq("取った表: 2027-04 から新しい料率", [rt("2027-03"), rt("2027-04"), rt("2027-05")].join("/"), "4.925,9.15,0.115,0.5,true/5,9.15,0.115,0.45,true/5,9.15,0.12,0.45,true");
+eq("取った表: 標準報酬は年度の表", [C.stdMonthly(PT.stdTable(D.ref, "2027-03"), 9e6), C.stdMonthly(PT.stdTable(D.ref, "2027-04"), 9e6)].join(), "1390000,1400000");
+eq("取った表: 空の税額表は使わない", PT.withholdingTable(D.ref, "2028-01") === D.ref.withholding2027, true);
+PT.setFetchedPayroll(null);
 
 // --- 定時決定（4〜6月の平均で 10月支給分から） ---
 var R = C.computeAll(D);
@@ -120,6 +140,19 @@ eq("住民税 6月", t.residentFirst, 25800);
 var t5 = C.taxYear(2025, withF(70000), null, rs);
 eq("住民税 月額（端数あり）", t5.residentMonthly, Math.floor(t5.resident / 12 / 100) * 100);
 eq("住民税 6月（端数あり）", t5.residentFirst + t5.residentMonthly * 11, t5.resident);
+
+// --- 税金タブの年額: 給与タブの値と手入力のどちらを使うか ---
+var yr = function (months, inp) {
+  var rows = []; for (var m = 1; m <= months; m++) rows.push({ id: "p" + m, ym: "2026-" + (m < 10 ? "0" : "") + m, kind: "給与", gross: 300000, residentTax: 1000 });
+  rows.push({ id: "pb", ym: "2026-06", kind: "賞与", gross: 100000 });
+  var r = C.computeAll({ salary: { settings: D.salary.settings, rows: rows }, ref: D.ref, tax: { years: { 2026: inp }, resident: [Object.assign({ from: 2024 }, rs)] } });
+  return { salary: r.tax[2026].salary, paid: r.tax[2026].residentPaid, months: r.auto[2026].months, f: r.inputs[2026].from };
+};
+var full = yr(12, { salary: 5000000, residentPaid: 99 });
+eq("年額: 12 か月分そろえば、手入力があっても給与タブの額", [full.salary, full.f.salary.locked, full.f.salary.unused, full.paid, full.f.residentPaid.locked].join(), [3700000, true, 5000000, 12000, true].join());
+var part = yr(11, { salary: 5000000 });
+eq("年額: 賞与は月数に数えず、そろわない年の手入力は残す", [part.months, part.salary, part.f.salary.locked, part.f.social.locked].join(), [11, 5000000, false, true].join());
+eq("年額: そろわない年でも、手入力が無ければ給与タブの額", [yr(3, {}).salary, yr(3, {}).f.salary.locked].join(), [1000000, true].join());
 
 // --- 住民税: 同じ年度の実額を残りの月に引き継ぐ ---
 eq("2027-01 の住民税は 2026年度の実額（2026-07 に入れた 20,000）", byYm("2027-01").residentTax, 20000);

@@ -1,7 +1,8 @@
 // 税金タブ: 選んだ 1 年分の所得税・年末調整・翌年度の住民税・ふるさと納税の上限目安・可処分所得、自治体の設定
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc } from "../format.js";
-import { cell, acell, rcell } from "../cells.js";
+import { cell, acell, rcell, fixedCell } from "../cells.js";
+import { openSlip } from "../dialogs/slipDialog.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
 import { SPOUSE_KINDS, SINGLE_KINDS, STUDENT_KINDS } from "../../domain/tax/personalDeductions.js";
@@ -27,11 +28,17 @@ export function renderTax(){
   const y = V.taxYear, t = R.tax[y], ty = y, yi = yl.indexOf(y);
   const inp = (y, k) => T.years[y]?.[k];
   const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td><td>${t ? f(t, y) : ""}</td></tr>`;
-  const irow = (label, k, autoK) => `<tr class=""><td class="t sticky">${label}</td><td>${acell(`tax|years|${y}|${k}`, inp(y, k), typeof autoK === "function" ? (autoK(y) ?? "") : autoK && R.auto[y] ? R.auto[y][autoK] : (autoK ? "" : 0))}</td></tr>`;
+  const irow = (label, k) => `<tr class=""><td class="t sticky">${label}</td><td>${acell(`tax|years|${y}|${k}`, inp(y, k), 0)}</td></tr>`;
+  // 給与タブか計算から出る額。出たら直せない欄にし、出ない年だけ入力できる
+  const arow = (label, k, how) => {
+    const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
+    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}${
+      f?.unused != null ? `<div class="hint">前の手入力 ${yen(f.unused)} は使っていません</div>` : ""}</td></tr>`;
+  };
   const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
   // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
-  const partial = R.auto[y] && R.auto[y].months < 12 && inp(y, "salary") == null
-    ? `<br><span class="neg" style="font-weight:400" title="給与タブにこの年の明細が ${R.auto[y].months} 件しかないので、年額として不完全">${R.auto[y].months}件のみ</span>` : "";
+  const partial = R.auto[y] && R.auto[y].months < 12 && R.inputs[y].from.salary.locked
+    ? `<br><span class="neg" style="font-weight:400" title="給与タブにこの年の給与の明細が ${R.auto[y].months} か月分しかないので、年額として不完全">${R.auto[y].months}か月分のみ</span>` : "";
   // セクションごとに 1 つの表。枠の外に見出し、枠の一番上に年の行を置き、行を角丸の外枠で囲む
   const section = (title, rows, full = false) => {
     const body = rows.join("\n"), i = body.lastIndexOf('<tr class="');
@@ -44,6 +51,8 @@ export function renderTax(){
   // 住民税の自治体設定は、表示中の年に払う年度（その年の 6月〜翌5月に天引きされる分）に使う 1 行だけを見せる。
   // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
   const fy = y, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
+  // 自治体を選んで入れた税率は直せない欄にする。「手で直す」を押すと入力できる
+  const lock = !!(rs.auto && rs.city), rate = (k, plain) => lock ? fixedCell(`tax|resident|${ri}|${k}`, plain ? rs[k] : yen(rs[k]), "自治体から自動で入れた値", plain ? "r" : "") : (plain ? rcell : cell)(`tax|resident|${ri}|${k}`, rs[k]);
   const reiwa = v => `R${v - 2018}`;
   // 税率・控除の金額を取った日と、読めなかった項目
   const ratesInfo = () => {
@@ -64,7 +73,7 @@ export function renderTax(){
   </div>
   <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
     <div class="row" style="margin-bottom:8px"><span class="hint">${fy}年度（${reiwa(fy)}）の住民税（${fy}年6月〜${fy + 1}年5月に天引き・${fy - 1}年の所得から計算）に使う設定。${y}年の所得の住民税（${y + 1}年度）は ${y + 1}年の画面の設定を使います${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
-      <span class="sp"></span>${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
+      <span class="sp"></span>${lock ? `<button class="b" id="rsManual" title="自治体独自の上乗せなどを直すとき。年 1 回の自動更新は止まります（自治体を選び直すと自動に戻ります）">税率を手で直す</button>` : ""}${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
     <div class="row rsplace" style="margin-bottom:8px">
       <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
       <label>市区町村 <select class="f" id="rsCity" aria-label="市区町村" ${rs.pref ? "" : "disabled"}><option value="">選ぶ</option>${
@@ -75,10 +84,10 @@ export function renderTax(){
     <div class="scroll"><table id="rst" class="frames boxed">
       <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th></tr></thead>
       <tbody><tr>
-        <td data-l="適用年度">${rs.from}年度（${reiwa(rs.from)}）</td><td data-l="市民税率 %">${rcell(`tax|resident|${ri}|cityRate`, rs.cityRate)}</td><td data-l="県民税率 %">${rcell(`tax|resident|${ri}|prefRate`, rs.prefRate)}</td>
-        <td class="t" data-l="指定都市"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市"></td>
-        <td data-l="均等割 市">${cell(`tax|resident|${ri}|flatCity`, rs.flatCity)}</td><td data-l="均等割 県">${cell(`tax|resident|${ri}|flatPref`, rs.flatPref)}</td></tr></tbody></table></div>
-    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。手で直した設定は自動で更新しません。</p>
+        <td data-l="適用年度">${rs.from}年度（${reiwa(rs.from)}）</td><td data-l="市民税率 %">${rate("cityRate", true)}</td><td data-l="県民税率 %">${rate("prefRate", true)}</td>
+        <td class="t" data-l="指定都市"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} ${lock ? "disabled" : ""} aria-label="指定都市"></td>
+        <td data-l="均等割 市">${rate("flatCity")}</td><td data-l="均等割 県">${rate("flatPref")}</td></tr></tbody></table></div>
+    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。自治体から入れた値は色つきの直せない欄になり、「税率を手で直す」を押すと直せます。手で直した設定は自動で更新しません（自治体を選び直すと自動に戻ります）。</p>
   </div></details>
   <div class="kpis center">
     <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
@@ -88,19 +97,19 @@ export function renderTax(){
     <div class="kpi"><div class="l">${ty}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
   </div>
   <div class="card">
-    <h2>${y}年の税金計算</h2>
+    <h2>${y}年の税金計算 <span class="sp"></span><button class="b" id="slipBtn">📄 源泉徴収票（PDF）を取り込む</button></h2>
     <div id="taxt" class="tgrid">
       <div class="tcol">
-      ${section("入力（薄い数字は給与タブから自動）", [
-        irow("給与収入", "salary", "salary"),
-        irow("社会保険料", "social", "social"),
-        irow("源泉徴収された所得税", "withheld", "withheld"),
+      ${section("給与・保険料・寄附（色つきの欄は自動）", [
+        arow("給与収入", "salary", "給与タブの総支給の合計（賞与込み）。直すときは給与タブで"),
+        arow("社会保険料", "social", "給与タブの社会保険料の合計。直すときは給与タブで"),
+        arow("源泉徴収された所得税", "withheld", "給与タブの所得税の合計。直すときは給与タブで"),
         irow("生命保険料（一般）", "lifeGeneral"),
         irow("介護医療保険料", "lifeKaigo"),
         irow("個人年金保険料", "lifePension"),
         irow("地震保険料", "quake"),
         irow("ふるさと納税の寄附額", "furusato"),
-        irow("住民税（その年に払った額）", "residentPaid", y => R.tax[y]?.residentPaidAuto)
+        arow("住民税（その年に払った額）", "residentPaid", "給与タブの住民税の合計。明細の無い月は、前の年の所得から計算した額")
       ], true)}
       ${section("家族・医療費などの控除（年齢は 12/31 時点）", [
         srow("配偶者（70歳以上は老人）", "spouse", SPOUSE_KINDS),
@@ -159,11 +168,13 @@ export function renderTax(){
       <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円（障害者控除があればその差の分だけ増える）。生命保険料控除は新制度で計算。<br>
       <b>可処分所得</b>: 給与収入 − 社会保険料 − 所得税（年税額）− その年の 1〜12月に払った住民税。住民税は給与明細の額を使い、明細の無い月は年度の見込み（前年の所得から計算した額）で埋める。通勤手当は含めず、ふるさと納税の寄附は引かない。<br>
       <b>ふるさと納税</b>: ワンストップ特例（確定申告なし）を前提に、基本分・特例分・申告特例分を住民税から控除。上限目安は特例分が所得割の 2 割に収まる寄附額。<br>
-      <b>源泉徴収</b>: 2026年の支払分までは令和8年分、2027年1月の支払分からは令和9年分の月額表（甲欄）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
+      <b>源泉徴収</b>: 支払った年の分の月額表（甲欄。年に 1 回、自動で取得）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
       配偶者・扶養・医療費・iDeCo などは「その他の所得控除」に合計で入れてください。
     </div>
   </div></details>`;
+  $("#slipBtn").onclick = openSlip;
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
+  $("#rsManual") && ($("#rsManual").onclick = () => S.unlockResident(ri));
   $("#ratesNow").onclick = async e => {
     e.target.disabled = true; e.target.textContent = "取得中…";
     try { await app.rates.refresh(); app.setStatus(fetchedMessage()); }

@@ -5,7 +5,7 @@
 //
 // いつもの data.json には触れない（server.py --data で一時フォルダを使う）。明細などは架空のデータ。
 import { spawn } from "node:child_process";
-import { mkdtempSync, rmSync, existsSync } from "node:fs";
+import { mkdtempSync, rmSync, existsSync, readFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
@@ -135,9 +135,9 @@ eq("6 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, 
 
 /* ---------- 2. 収支: 年月の選択 ---------- */
 await tab(1);
-const nowM = now.getDate() >= 27 ? now.getMonth() + 1 : now.getMonth(); // 0 は前の年の 12 月
+const nowM = now.getDate() > 10 ? now.getMonth() + 1 : now.getMonth(); // 最終引き落とし日（10日）まではその月。0 は前の年の 12 月
 const pv = () => js(`return { y: +document.querySelector("#pvYear").value, m: +document.querySelector("#pvMonth").value,
-  th: document.querySelector("#ovt thead th.cur")?.textContent, kpi: document.querySelector(".kpi .l").textContent,
+  th: document.querySelector("#ovt thead th.cur")?.firstChild.textContent, n: document.querySelectorAll("#ovt thead th.cur").length, kpi: document.querySelector(".kpi .l").textContent,
   // 選んだ月の列が、予算の列のすぐ右（横に送れる限り）に見えているか
   shown: (() => { const th = document.querySelector("#ovt thead th.cur").getBoundingClientRect(), left = document.querySelector("#ovt thead th.sticky3").getBoundingClientRect(),
     sc = document.querySelector("#ovt").closest(".scroll"), view = sc.getBoundingClientRect();
@@ -161,6 +161,17 @@ await js(`document.querySelector('.chart [data-m="3"]').click(); return 1;`); aw
 p = await pv(); eq("グラフの棒を押すとその月", [p.m, p.th], [3, "3/27"]);
 const kpi3 = await js(`return [...document.querySelectorAll(".kpi .v")].slice(0, 3).map(e => e.textContent)`);
 eq("選んだ月の収入・支出・収支差", kpi3, ["300,000", "80,000", "220,000"]);
+
+eq("表に出るのは選んだ月の 2 つの日だけ", p.n, 2);
+await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
+{ const O = (await serverDoc()).overview, th = () => js(`return [...document.querySelectorAll("#ovt thead th.cur")].map(e => e.firstChild.textContent)`);
+  eq("給料日と固定費最終引き落とし日を変えられ、入れた金額は残る", [O.paydays, O.lastDebits, await th(), await js(`return document.querySelector(".kpi .v").textContent`)], [{ [`${Y}-03`]: 25 }, { [`${Y}-03`]: 31 }, ["3/25", "3/31"], "300,000"]);
+  await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(150); eq("給料日は次の月にも効き、引き落とし日は効かない", await th(), ["4/25", "5/10"]);
+  await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
+  await js(`window.confirm = () => true; document.querySelector("[data-all=lastDebit]").click(); return 1;`); await sleep(150); await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(150);
+  eq("すべての月をそろえられる", [await th(), await js(`return !!document.querySelector("[data-all=lastDebit]")`)], [["4/25", "4/30"], false]);
+  await bset("#ovLastDebit", 10); await js(`document.querySelector("[data-all=lastDebit]").click(); return 1;`); await sleep(150); await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
+  await bset("#ovPayday", 27); await sleep(150); eq("戻すと翌月 10日まで", await th(), ["3/27", "4/10"]); }
 
 /* ---------- 3. 金額の欄で計算できる・読めない式は元の値のまま・変換の Enter では離れない ---------- */
 const smaPath = `overview|expenses|1|values|${Y}-03-27`;
@@ -242,8 +253,28 @@ doc = await serverDoc();
 const added = doc.transactions.filter(t => t.date.startsWith(`${Y}-12`));
 eq("取り込むとラベル付きで 4 件増える（もう入っているものは除く）", [doc.transactions.length, added.map(t => t.label)], [8, ["食費", "外食費", "日用品", "日用品"]]);
 
+/* ---------- 給与: 自動で計算する欄は直せない・✎ で実績を直す・✓ と ↺ ---------- */
+await tab(5);
+const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.disabled, e.value, e.classList.contains("actual")];`);
+eq("給与: 控除は自動計算で直せない欄、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
+await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
+await typeInto('#salt [data-path="salary|rows|0|health"]', "14000"); await waitSaved();
+await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
+eq("給与: ✎ の行だけ額を直せて、終えると実績の額として直せない欄に戻る", [await slipCell("health"), (await serverDoc()).salary.rows[0].health], [[true, "14,000", true], 14000]);
+await js(`window.confirm = () => true; document.querySelector("#salt [data-auto]").click(); return 1;`); await waitSaved();
+eq("給与: ↺ で自動計算に戻る", [(await slipCell("health"))[2], "health" in (await serverDoc()).salary.rows[0]], [false, false]);
+const rateCell = k => js(`const e = document.querySelector('[data-path="salary|settings|${k}"]'); return [e.disabled, e.value];`);
+eq("給与の設定: 厚生年金は自動、健康保険組合などの料率は手入力", [await rateCell("pensionRate"), await rateCell("healthRate")], [[true, "9.15"], [false, "5"]]);
+const setSel = (k, v) => js(`const s = document.querySelector('[data-path="salary|settings|${k}"]'); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+await setSel("healthKind", "協会けんぽ"); await sleep(150); await setSel("healthPref", "東京都"); await sleep(150);
+eq("給与の設定: 協会けんぽと都道府県を選ぶと健康保険料率も自動", (await rateCell("healthRate"))[0], true);
+await setSel("healthKind", ""); await waitSaved();
+eq("給与の設定: 使っている表が分かる", await js(`return [document.querySelector("#payInfo").textContent.includes("組み込んだ表"), !!document.querySelector("#payNow")]`), [true, true]);
+
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
 await tab(6);
+eq("税金タブ: 給与タブから出る額は直せない欄、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.disabled, e.value !== ""]; };
+  return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [true, true], [false, false]]);
 const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await waitSaved();
@@ -271,6 +302,19 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
            sideBySide: innerWidth > 1100 ? new Set(cols.map(c => Math.round(c.getBoundingClientRect().top))).size === 1 : "narrow",
            overflow: [...document.querySelectorAll("#taxt table")].some(t => t.scrollWidth > t.parentElement.clientWidth + 1) };`),
   { first: "period", second: "tax-resident", year: String(Y), frames: 5, ends: 5, cols: 2, perColumn: [2, 2, 1], sideBySide: true, overflow: false });
+// 源泉徴収票の PDF を取り込む（tests/slip.pdf は架空の値。パスワード 0401）
+{ await js(`document.querySelector("#slipBtn").click(); await new Promise(r => setTimeout(r, 100));
+    const b = Uint8Array.from(atob("${readFileSync(join(ROOT, "tests/slip.pdf")).toString("base64")}"), c => c.charCodeAt(0));
+    const dt = new DataTransfer(); dt.items.add(new File([b], "slip.pdf", { type: "application/pdf" }));
+    const inp = document.querySelector("#slipFile"); inp.files = dt.files; inp.dispatchEvent(new Event("change")); return 1;`);
+  const until = async e => { for (let i = 0; i < 100; i++) { if (await js(`return !!(${e})`)) return true; await sleep(100); } return false; };
+  eq("源泉徴収票: パスワードのかかった PDF は聞く", [await until(`!document.querySelector("#slipPass").hidden`), await js(`return document.querySelector("#slipGo").disabled`)], [true, true]);
+  await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`);
+  eq("源泉徴収票: 読み取った額を見せる", [await until(`document.querySelector("#slipT")`), await js(`return [document.querySelector("#slipYear").value, [...document.querySelectorAll("#slipT tbody tr")].slice(0, 3).map(r => r.cells[3].textContent)]`)], [true, ["2024", ["3,500,000", "512,345", "69,900"]]]);
+  await js(`document.querySelector("#slipGo").click(); return 1;`); await waitSaved();
+  const D1 = await serverDoc(), t = D1.tax.years["2024"];
+  eq("源泉徴収票: 選んだ項目がその年に入り、その年を表示する", [t.salary, t.social, t.withheld, t.quake, t.single, t.depGeneral, "lifeKaigo" in t, await js(`return document.querySelector("#tyYear").value`)], [3500000, 512345, 69900, 5000, "寡婦", "2", false, "2024"]);
+  delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); await load(); await tab(6); }
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
 { const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); }
@@ -310,6 +354,10 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   eq("税金タブ: 選んだ自治体は年 1 回の自動更新の対象になり、取得の結果を知らせる", [r.auto, await js(`return document.querySelector("#status").textContent.includes("大阪市の税率を入れました")`)], [true, true]);
   eq("税金タブ: 選んだ自治体が画面に残り、税率の欄にも出る", await js(`return [document.querySelector("#rsPref").value, document.querySelector("#rsCity").value, document.querySelector('#rst input[type=checkbox]').checked]`), ["大阪府", "大阪市", true]);
   await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`); await sleep(100);
+  const off = () => js(`return [...document.querySelectorAll("#rst input")].map(e => e.disabled)`);
+  eq("税金タブ: 自治体から入れた税率は直せない欄になる", await off(), [true, true, true, true, true]);
+  await js(`document.querySelector("#rsManual").click(); return 1;`); await sleep(150);
+  eq("税金タブ: 「税率を手で直す」で入力できる", await off(), [false, false, false, false, false]);
   await typeInto('#rst input[data-path$="|flatCity"]', "3100"); await waitSaved();
   const m = (await serverDoc()).tax.resident.find(x => x.from === r.from);
   eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);

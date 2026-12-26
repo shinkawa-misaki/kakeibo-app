@@ -3,12 +3,12 @@ import { setPath } from "./editing.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
-import { newIncome, newExpense, incomeRowNamed } from "../domain/ledger/cashflow.js";
+import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
-import { confirmAsActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
+import { confirmAsActual, clearActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
 import { planNetPayReflection } from "../domain/payroll/netPayReflection.js";
 import { parsePastedText } from "../infrastructure/pasteText.js";
@@ -27,6 +27,9 @@ export function createServices(store) {
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
+    // 給料日（payday）・固定費最終引き落とし日（lastDebit）を決める。給料日は ym の月から先、引き落とし日は ym の月だけに効く。setAllDays はすべての月。入れた金額は動かさない
+    setDay(key, ym, day) { setDay(D().overview, key, ym, day); commit(); },
+    setAllDays(key, day) { setAllDays(D().overview, key, day); commit(); },
     addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
     addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
@@ -87,14 +90,24 @@ export function createServices(store) {
     addBonus(year) { D().salary.rows.push(newBonus(newId("sl"), year)); commit(); },
     setPayslipKind(i, kind) { D().salary.rows[i].kind = kind; commit(); },
     confirmPayslip(i) { const r = D().salary.rows[i]; confirmAsActual(r, computeAll(D()).rows[r.id]); commit(); },
+    // 実績の額を消して、自動計算に戻す
+    clearPayslip(i) { clearActual(D().salary.rows[i]); commit(); },
     removePayslip(i) { D().salary.rows.splice(i, 1); commit(); },
     // 手取りを収支概要へ反映する計画（[行名, 日付, 新しい値] の配列）
     planNetPayReflection() { return planNetPayReflection(D().overview, D().salary.rows, computeAll(D())); },
     applyNetPayReflection(diffs) { for (const [n, d, v] of diffs) incomeRowNamed(D().overview, n, () => newId("in")).values[d] = v; commit(); },
 
     /* ---------- 税金 ---------- */
+    // 源泉徴収票から読み取った値を、その年の入力に入れる。空の値は、入力を消す
+    applySlip(year, values) {
+      const y = D().tax.years[year] ??= {};
+      for (const [k, v] of Object.entries(values)) if (v === "") delete y[k]; else y[k] = v;
+      commit();
+    },
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; D().tax.resident[i].auto = false; commit(); },
+    // 自治体から入れた税率を、手で直せるようにする（年 1 回の自動更新の対象からも外れる）
+    unlockResident(i) { D().tax.resident[i].auto = false; commit(); },
     // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
     // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
     applyMunicipality(i, pref, city, fiscal) {
