@@ -9,7 +9,8 @@ export AWS_PAGER="" AWS_DEFAULT_REGION="${AWS_REGION:-${AWS_DEFAULT_REGION:-ap-n
 STACK="${STACK:-kakeibo}"
 command -v aws >/dev/null || { echo "AWS CLI が要ります: https://docs.aws.amazon.com/cli/latest/userguide/getting-started-install.html"; exit 1; }
 WHO="$(aws sts get-caller-identity --query Account --output text)" || { echo "先に AWS にログインしてください"; exit 1; }
-echo "AWS アカウント $WHO（$AWS_DEFAULT_REGION）の $STACK に置きます"
+# 変数のすぐ後ろに全角文字が続くときは ${} で囲む（Mac の bash 3.2 は、全角文字を変数名の続きと読むことがある）
+echo "AWS アカウント ${WHO}（${AWS_DEFAULT_REGION}）の ${STACK} に置きます"
 if [ -t 0 ]; then read -r -p "よろしければ y: " A; [ "$A" = y ] || exit 1; fi
 
 echo "1/4 アプリを組み立てる"; python3 build_app.py
