@@ -32,8 +32,7 @@ export function renderTax(){
   // 給与タブか計算から出る額。出たら直せない欄にし、出ない年だけ入力できる
   const arow = (label, k, how) => {
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
-    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}${
-      f?.unused != null ? `<div class="hint">前の手入力 ${yen(f.unused)} は使っていません</div>` : ""}</td></tr>`;
+    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}</td></tr>`;
   };
   const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
   // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
