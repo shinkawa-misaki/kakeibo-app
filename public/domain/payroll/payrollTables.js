@@ -1,0 +1,77 @@
+// 給与の計算に使う表と料率を、支給月に合わせて選ぶ
+//   優先順: 年に 1 回取った値（setFetchedPayroll）→ 組み込みの値・家計簿の参照表（ref）→ 家計簿の設定（手入力）
+import { PREF_NAMES } from "../tax/municipalities.js";
+import { kyuyoShotoku } from "../tax/incomeTax.js";
+import { nz } from "../shared/rounding.js";
+import { INSURANCE, EMPLOYMENT } from "./insuranceRates.js";
+
+export const KYOKAI = "協会けんぽ";
+export const HEALTH_KINDS = ["", KYOKAI];                      // "" は健康保険組合など（料率は手入力）
+export const CARE_KINDS = ["", "40〜64歳"];
+export const EMPLOY_KINDS = ["", "農林水産・清酒製造・建設"];  // "" は一般の事業
+
+const builtIn = Object.fromEntries(Object.entries(INSURANCE).map(([y, v]) => [y, {...v, health: Object.fromEntries(v.health.map((r, i) => [PREF_NAMES[i], r]))}]));
+let F = { withholding: {}, bonus: {}, insurance: {}, employment: {} };
+
+const num = v => typeof v === "number" && isFinite(v);
+const CHECK = {
+  withholding: v => Array.isArray(v?.table) && v.table.length > 100 && v.table.every(r => r.length === 3 && r[2].length === 8) && v.over?.length > 0,
+  bonus: v => v?.rates?.length > 10 && v.lows?.length === 8 && v.lows.every(l => l.length === v.rates.length),
+  insurance: v => v?.std?.length > 30 && v.std.every(r => num(r[0]) && num(r[1])) && [v.care, v.child, v.pension, v.pensionMin].every(num) && Object.keys(v.health || {}).length === 47,
+  employment: v => num(v?.general) && num(v?.other),
+};
+// 取った値（deduction_rates.json の payroll）を入れる。形のおかしいものは使わない
+export function setFetchedPayroll(p) {
+  F = Object.fromEntries(Object.entries(CHECK).map(([k, ok]) => [k, Object.fromEntries(Object.entries(p?.[k] || {}).filter(([y, v]) => /^\d{4}$/.test(y) && ok(v)))]));
+}
+export const fetchedYears = k => Object.keys(F[k]).map(Number).sort();
+
+// 年ごとの表から、year 年のもの。まだ無ければ、それより前でいちばん新しいもの
+const latest = (byYear, year) => byYear[Object.keys(byYear).filter(y => Number(y) <= year).sort().at(-1)];
+const split = ym => [Number(ym.slice(0, 4)), Number(ym.slice(5, 7))];
+// ym の支給に使う年度。料率が変わる月（start）より前なら前の年度
+const fiscal = (ym, start) => { const [y, m] = split(ym); return m >= start ? y : y - 1; };
+
+// 源泉徴収の月額表・賞与の算出率は、支払った年の分
+export function withholdingTable(ref, ym) {
+  const byYear = {...(ref.withholding2027 ? { [ref.withholding2027.from.slice(0, 4)]: ref.withholding2027 } : {}), ...F.withholding};
+  return latest(byYear, split(ym)[0]) || ref.withholding;
+}
+export function bonusTable(ref, ym) {
+  const own = Object.fromEntries(Object.entries(ref.bonusRates || {}).filter(([k]) => /^\d{4}$/.test(k)));
+  return latest({...own, ...F.bonus}, split(ym)[0]);
+}
+
+// 保険料額表は 3月分（4月支給の給与で引く分）から、子ども・子育て支援金は 4月分（5月支給）から変わる
+const insuranceFor = y => latest({...builtIn, ...F.insurance}, y);
+export const stdTable = (ref, ym) => latest(F.insurance, fiscal(ym, 4))?.std || ref.stdTable;
+
+const half = v => Math.round(v / 2 * 1e6) / 1e6; // 折半。小数の誤差（9.85 ÷ 2 など）を残さない
+
+// 支給月 ym の料率（本人負担、%）。auto は自動で決まった項目
+export function ratesFor(S, ym) {
+  const ins = insuranceFor(fiscal(ym, 4)), kid = insuranceFor(fiscal(ym, 5)), emp = latest({...EMPLOYMENT, ...F.employment}, fiscal(ym, 4));
+  const pref = S.healthKind === KYOKAI ? ins?.health[S.healthPref] : undefined, auto = {};
+  const pick = (k, v) => { if (v !== undefined) auto[k] = true; return v ?? nz(S[k]) ?? 0; };
+  return {
+    healthRate: pick("healthRate", pref === undefined ? undefined : half(pref + (S.care ? ins.care : 0))),
+    separate: pref !== undefined, // 協会けんぽは、健康保険料と支援金を別々に計算する
+    pensionRate: pick("pensionRate", ins && half(ins.pension)),
+    pensionMin: ins?.pensionMin || 0,
+    childRate: pick("childRate", kid && half(kid.child)),
+    employRate: pick("employRate", emp && (S.employKind ? emp.other : emp.general)),
+    bonusTaxRate: S.bonusTaxRate, auto,
+  };
+}
+
+// 源泉徴収の「扶養親族等の数」。税金タブのその年の入力から数える
+//   源泉控除対象配偶者（配偶者の所得 95万以下・本人の所得 900万以下）、16歳以上の扶養親族、本人の障害者・寡婦／ひとり親・勤労学生が 1 人ずつ
+// 税金タブに家族の入力が無く、設定に人数を入れてあるときは、その人数を使う
+const count = v => Math.max(0, Math.floor(Number(v) || 0));
+export function dependentsFor(S, inp = {}, y, gross = 0) {
+  const people = ["depGeneral", "depSpecific", "depElderly", "depParent"].reduce((a, k) => a + count(inp[k]), 0);
+  const manual = count(S.dependents);
+  if (!inp.spouse && !people && !inp.single && !inp.student && !inp.disability) return { n: manual, locked: manual === 0 };
+  const spouse = inp.spouse && (Number(inp.spouseIncome) || 0) <= 950000 && kyuyoShotoku(gross, y, false) <= 9000000 ? 1 : 0;
+  return { n: spouse + people + (inp.single ? 1 : 0) + (inp.student ? 1 : 0) + (inp.disability ? 1 : 0), locked: true };
+}

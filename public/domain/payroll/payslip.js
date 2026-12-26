@@ -1,27 +1,31 @@
 // 給与明細（給与・賞与 1 回分）
-import { f1000, rhd, nz, pick } from "../shared/rounding.js";
+import { f1000, floor, nz, pick } from "../shared/rounding.js";
 import { addMonths } from "../shared/calendar.js";
 import { stdMonthly, pensionCap } from "./socialInsurance.js";
+import { stdTable } from "./payrollTables.js";
 import { withholding, whTable, bonusTax } from "./withholding.js";
 
 export const SALARY = "給与";
 export const BONUS = "賞与";
 
 /* 給与 1 行の計算（空欄の項目だけ自動計算する）
+ * S: 支給月の料率（ratesFor）と扶養親族等の数（dependents）
  * stdAuto: 定時決定で決まった標準報酬月額（computeAll が渡す。無ければその月の報酬から）
  * prevTaxable: 賞与のとき、前月の給与の社会保険料控除後の額（算出率の表を引くのに使う） */
 export function salaryRow(row, S, ref, stdAuto, prevTaxable) {
   const c = { auto: {} };
   const gross = pick(row.gross, 0), commute = pick(row.commute, 0), bonus = row.kind === BONUS;
   const set = (k, v) => { const n = nz(row[k]); c[k] = n === null ? v : n; if (n === null) c.auto[k] = true; };
-  set("std", bonus ? f1000(gross) : (stdAuto || stdMonthly(ref.stdTable, gross + commute)));
+  set("std", bonus ? f1000(gross) : (stdAuto || stdMonthly(stdTable(ref, row.ym), gross + commute)));
+  // どの額も、円未満は切り捨てる
   // 子ども・子育て支援金（本人負担）。健康保険と同じ標準報酬にかかる
-  const childOn = nz(S.childRate) && row.ym >= (S.childFrom || "2026-05");
-  set("child", childOn ? rhd(c.std * S.childRate / 100) : 0);
-  // 健康保険は（健保＋支援金）の料率でまとめて端数処理し、支援金を引いた額（例: 標準報酬 300,000、健保 4.885%＋支援金 0.115% → 300,000×5%=15,000 − 345 = 14,655）
-  set("health", childOn ? rhd(c.std * (S.healthRate + S.childRate) / 100) - c.child : rhd(c.std * S.healthRate / 100));
-  set("pension", rhd(Math.min(c.std, bonus ? 1500000 : pensionCap(row.ym)) * S.pensionRate / 100));
-  set("employ", rhd((gross + commute) * S.employRate / 100));
+  set("child", floor(c.std * (S.childRate || 0) / 100));
+  // 健康保険組合などは（健保＋支援金）の料率の額から支援金を引く（例: 標準報酬 300,000、健保 4.885%＋支援金 0.115% → 300,000×5%=15,000 − 345 = 14,655）。
+  // 協会けんぽは保険料額表のとおり、別々に計算する
+  set("health", S.separate ? floor(c.std * S.healthRate / 100) : floor(c.std * (S.healthRate + (S.childRate || 0)) / 100) - c.child);
+  // 厚生年金は標準報酬の幅が健康保険と違う（月額は 88,000 が下限）
+  set("pension", floor((bonus ? Math.min(c.std, 1500000) : Math.min(Math.max(c.std, S.pensionMin || 0), pensionCap(row.ym))) * S.pensionRate / 100));
+  set("employ", floor((gross + commute) * S.employRate / 100));
   c.social = c.health + c.pension + c.employ + c.child;
   c.taxable = gross - c.social; // 通勤手当は非課税
   if (bonus) {
@@ -38,6 +42,13 @@ const FIXED_FIELDS = ["std", "health", "pension", "employ", "child", "incomeTax"
 export function confirmAsActual(row, calc) {
   for (const k of [...FIXED_FIELDS, ...(calc.auto.yearEnd ? ["yearEnd"] : [])]) row[k] = calc[k];
   row.note = "実績";
+}
+
+// 控除の額が 1 つでも入っていれば実績のある行
+export const hasActual = row => [...FIXED_FIELDS, "yearEnd"].some(k => nz(row[k]) !== null);
+export function clearActual(row) {
+  for (const k of [...FIXED_FIELDS, "yearEnd"]) delete row[k];
+  if (row.note === "実績") row.note = "見込み";
 }
 
 // 次の月の給与の見込み（最後の給与の翌月、総支給は同じ額）

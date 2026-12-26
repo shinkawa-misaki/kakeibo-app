@@ -2,8 +2,11 @@
 import { app, viewState } from "../app.js";
 import { slotDate } from "../../domain/ledger/cashflow.js";
 import { $, yen, esc, dLabel, ymLabel } from "../format.js";
-import { cell, acell, rcell } from "../cells.js";
+import { cell, rcell, fixedCell, payCell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
+import { hasActual } from "../../domain/payroll/payslip.js";
+import { ratesFor, dependentsFor, fetchedYears, KYOKAI, HEALTH_KINDS, CARE_KINDS, EMPLOY_KINDS } from "../../domain/payroll/payrollTables.js";
+import { PREF_NAMES } from "../../domain/tax/municipalities.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
 export function renderSalary(){
@@ -16,6 +19,18 @@ export function renderSalary(){
   const tot = k => cs.reduce((a, c) => a + (Number(c[k]) || 0), 0);
   const max = Math.max(1, ...cs.map(c => c.gross + c.commute));
   const S = SL.settings;
+  // 設定に見せる料率: 今年なら今月、ほかの年なら 12月の支給分
+  const now = new Date(), rm = V.salYear === now.getFullYear() ? `${V.salYear}-${String(now.getMonth() + 1).padStart(2, "0")}` : `${V.salYear}-12`;
+  const q = ratesFor(S, rm), dep = dependentsFor(S, D.tax.years[V.salYear], V.salYear, tot("gross")), kyokai = S.healthKind === KYOKAI;
+  const rate = k => q.auto[k] ? fixedCell(`salary|settings|${k}`, String(q[k]), "公式の資料から自動で入れた値", "r") : rcell(`salary|settings|${k}`, S[k]);
+  const pick = (k, opts, none) => `<select class="c" data-path="salary|settings|${k}">${opts.map(o => `<option value="${o}" ${(S[k] || "") === o ? "selected" : ""}>${o || none}</option>`).join("")}</select>`;
+  // 使っている表と料率、取った日
+  const tableInfo = () => {
+    const I = app.rates.info.payroll || {}, ys = (k, u) => { const l = fetchedYears(k); return l.length ? l.map(y => y + u).join("・") : "組み込みの表"; };
+    const head = I.fetchedAt ? `${I.fetchedAt.slice(0, 10).replaceAll("-", "/")} に取得した公式の資料を使っています` : "まだ取得していないので、アプリに組み込んだ表と料率で計算しています";
+    return `📄 ${head}。標準報酬月額の表・健康保険料率（協会けんぽ）: ${ys("insurance", "年度")} ／ 源泉徴収税額表（国税庁）: ${ys("withholding", "年分")} ／ 賞与の算出率（国税庁）: ${ys("bonus", "年分")} ／ 雇用保険料率（厚生労働省）: ${ys("employment", "年度")}<br>
+      年に 1 回、自動で取ります（保険の表と料率は 4月、税額表は翌年分を 12月）。 <button class="b" id="payNow">今すぐ取得</button>${(I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった資料は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : ""}`;
+  };
   $("#view").innerHTML = `
   <div class="kpis">
     <div class="kpi"><div class="l">${V.salYear}年 総支給（賞与込み）</div><div class="v">${yen(tot("gross"))}</div></div>
@@ -38,36 +53,47 @@ export function renderSalary(){
       <button class="b" id="toOverview">収支概要に手取りを反映</button></h2>
     <div class="scroll" style="max-height:65vh"><table id="salt" class="frames boxed">
       <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">メモ</th><th></th></tr></thead>
-      <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`; return `<tr>
+      <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`, ed = V.editSlip === r.id; return `<tr>
         <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}"></td>
         <td class="t"><select class="f" data-kind="${i}"><option ${r.kind === "給与" ? "selected" : ""}>給与</option><option ${r.kind === "賞与" ? "selected" : ""}>賞与</option></select></td>
         <td>${cell(p("gross"), r.gross)}</td><td>${cell(p("commute"), r.commute || null)}</td>
-        <td>${acell(p("std"), r.std, c.std)}</td><td>${acell(p("health"), r.health, c.health)}</td>
-        <td>${acell(p("pension"), r.pension, c.pension)}</td><td>${acell(p("employ"), r.employ, c.employ)}</td>
-        <td>${acell(p("child"), r.child, c.child)}</td>
+        <td>${payCell(p("std"), r.std, c.std, ed)}</td><td>${payCell(p("health"), r.health, c.health, ed)}</td>
+        <td>${payCell(p("pension"), r.pension, c.pension, ed)}</td><td>${payCell(p("employ"), r.employ, c.employ, ed)}</td>
+        <td>${payCell(p("child"), r.child, c.child, ed)}</td>
         <td>${yen(c.social)}</td>
-        <td>${acell(p("incomeTax"), r.incomeTax, c.incomeTax)}${r.kind === "賞与" ? `<div class="hint" title="前月の給与（社会保険料控除後）で算出率の表を引いた値">${c.bonusSpecial ? "月額表で計算" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算 ${yen(c.bonusTaxCalc)}` : ""}</div>` : ""}</td>
-        <td>${acell(p("residentTax"), r.residentTax, c.residentUnknown ? "?" : c.residentTax)}</td>
-        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? acell(p("yearEnd"), r.yearEnd, c.yearEnd) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
+        <td>${payCell(p("incomeTax"), r.incomeTax, c.incomeTax, ed)}${r.kind === "賞与" ? `<div class="hint" title="前月の給与（社会保険料控除後）で算出率の表を引いた値">${c.bonusSpecial ? "月額表で計算" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算 ${yen(c.bonusTaxCalc)}` : ""}</div>` : ""}</td>
+        <td>${payCell(p("residentTax"), r.residentTax, c.residentUnknown ? "?" : c.residentTax, ed)}</td>
+        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
         <td><b>${yen(c.net)}</b></td>
         <td class="t">${cell(p("note"), r.note, "w")}</td>
-        <td><button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
+        <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
   </div>
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
-    <p class="note" style="margin:0">薄い色の数字は自動計算です（標準報酬月額表・源泉徴収税額表・料率の設定から）。数字を入れるとその値で固定、消すと自動計算に戻ります。✓ で今の自動計算値を実績として固定します。
-      住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は空欄なら税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
+    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当だけです。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算し、直せない欄にしています（色つきの欄が自動計算、色の無い欄は実績として入っている額）。円未満は切り捨てます。
+      実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。<br>
+      標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
-    <div class="scroll"><table>
-      <tr><td class="t">健康保険料率（本人負担 %）</td><td>${rcell("salary|settings|healthRate", S.healthRate)}</td><td class="t hint">子ども・子育て支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す</td></tr>
-      <tr><td class="t">厚生年金保険料率（本人負担 %）</td><td>${rcell("salary|settings|pensionRate", S.pensionRate)}</td><td class="t hint">18.3% の半分</td></tr>
-      <tr><td class="t">雇用保険料率（本人負担 %）</td><td>${rcell("salary|settings|employRate", S.employRate)}</td><td class="t hint">総支給＋通勤手当にかける</td></tr>
-      <tr><td class="t">子ども・子育て支援金率（本人負担 %）</td><td>${rcell("salary|settings|childRate", S.childRate)}</td><td class="t hint"><input class="c w" style="width:110px" type="month" data-path="salary|settings|childFrom" value="${esc(S.childFrom || "2026-05")}"> 支給分から。2026年度は 0.115%</td></tr>
-      <tr><td class="t">扶養親族等の数</td><td>${rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列</td></tr>
+    <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。色つきの欄は自動で入り、支給月に合わせて変わります</p>
+    <div class="scroll"><table class="setting">
+      <tr><td class="t">健康保険</td><td class="t">${pick("healthKind", HEALTH_KINDS, "健康保険組合・共済など")}</td><td class="t hint">${kyokai ? `${pick("healthPref", ["", ...PREF_NAMES], "都道府県を選ぶ")} 勤め先の支部の都道府県（保険証・資格情報の「全国健康保険協会 ○○支部」）` : "協会けんぽなら、選ぶと料率が自動で入る"}</td></tr>
+      ${kyokai ? `<tr><td class="t">介護保険</td><td class="t">${pick("care", CARE_KINDS, "対象外（40歳未満・65歳以上）")}</td><td class="t hint">40〜64歳は健康保険料に足される</td></tr>` : ""}
+      <tr><td class="t">健康保険料率 %</td><td>${rate("healthRate")}</td><td class="t hint">${q.auto.healthRate ? "協会けんぽの保険料額表から" : `組合ごとに違い、まとめて公表されていないので手入力。子ども・子育て支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す`}</td></tr>
+      <tr><td class="t">厚生年金保険料率 %</td><td>${rate("pensionRate")}</td><td class="t hint">18.3% の半分</td></tr>
+      <tr><td class="t">雇用保険料率 %</td><td>${rate("employRate")}</td><td class="t hint">${pick("employKind", EMPLOY_KINDS, "一般の事業")} 総支給＋通勤手当にかける</td></tr>
+      <tr><td class="t">子ども・子育て支援金率 %</td><td>${rate("childRate")}</td><td class="t hint">2026年5月支給分から</td></tr>
+      <tr><td class="t">扶養親族等の数</td><td>${dep.locked ? fixedCell("salary|settings|dependents", String(dep.n), "税金タブの家族の入力から数えた人数", "r") : rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列。税金タブの ${rm.slice(0, 4)}年の配偶者・扶養・障害者などから数える${dep.locked ? "" : "（家族の入力が無いので、ここに入れた人数を使用中）"}</td></tr>
     </table></div>
+    <p class="hint" id="payInfo">${tableInfo()}</p>
   </div></details>`;
+  $("#payNow").onclick = async e => {
+    e.target.disabled = true; e.target.textContent = "取得中…";
+    try { await app.rates.refresh(); app.setStatus((app.rates.info.payroll?.errors || []).length ? "読めなかった資料があります（前の値か組み込みの値で計算します）" : "給与の計算に使う表と料率を取得しました"); }
+    catch (err) { app.setStatus("表と料率を取れませんでした: " + err.message); }
+    app.whenIdle(() => {});
+  };
   $("#salYear").onchange = e => { V.salYear = Number(e.target.value); app.render(); };
   $("#addMonth").onclick = () => { V.salYear = Svc.addSalaryMonth(V.salYear); };
   $("#addBonus").onclick = () => Svc.addBonus(V.salYear);
@@ -78,7 +104,10 @@ export function renderSalary(){
   };
   $("#salt").onclick = e => {
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");
+    const ed = e.target.closest("[data-edit]"), au = e.target.closest("[data-auto]");
     if (f) Svc.confirmPayslip(f.dataset.fix);
+    if (ed) { const id = SL.rows[ed.dataset.edit].id; V.editSlip = V.editSlip === id ? null : id; app.render(); }
+    if (au) { const r = SL.rows[au.dataset.auto]; if (confirm(`${r.ym} ${r.kind} の実績の額（標準報酬・保険料・税金）を消して、自動計算に戻しますか？\n総支給・通勤手当・メモは残ります。`)) Svc.clearPayslip(au.dataset.auto); }
     if (d) { const r = SL.rows[d.dataset.del]; if (confirm(`${r.ym} ${r.kind} を削除しますか？`)) Svc.removePayslip(d.dataset.del); }
   };
 }

@@ -2,6 +2,7 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc } from "../format.js";
 import { cell, acell, rcell, fixedCell } from "../cells.js";
+import { openSlip } from "../dialogs/slipDialog.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
 import { SPOUSE_KINDS, SINGLE_KINDS, STUDENT_KINDS } from "../../domain/tax/personalDeductions.js";
@@ -96,7 +97,7 @@ export function renderTax(){
     <div class="kpi"><div class="l">${ty}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
   </div>
   <div class="card">
-    <h2>${y}年の税金計算</h2>
+    <h2>${y}年の税金計算 <span class="sp"></span><button class="b" id="slipBtn">📄 源泉徴収票（PDF）を取り込む</button></h2>
     <div id="taxt" class="tgrid">
       <div class="tcol">
       ${section("給与・保険料・寄附（色つきの欄は自動）", [
@@ -167,10 +168,11 @@ export function renderTax(){
       <b>住民税</b>: 基礎控除 43万、単身として調整控除 2,500円（障害者控除があればその差の分だけ増える）。生命保険料控除は新制度で計算。<br>
       <b>可処分所得</b>: 給与収入 − 社会保険料 − 所得税（年税額）− その年の 1〜12月に払った住民税。住民税は給与明細の額を使い、明細の無い月は年度の見込み（前年の所得から計算した額）で埋める。通勤手当は含めず、ふるさと納税の寄附は引かない。<br>
       <b>ふるさと納税</b>: ワンストップ特例（確定申告なし）を前提に、基本分・特例分・申告特例分を住民税から控除。上限目安は特例分が所得割の 2 割に収まる寄附額。<br>
-      <b>源泉徴収</b>: 2026年の支払分までは令和8年分、2027年1月の支払分からは令和9年分の月額表（甲欄）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
+      <b>源泉徴収</b>: 支払った年の分の月額表（甲欄。年に 1 回、自動で取得）。賞与は「賞与に対する源泉徴収税額の算出率の表」で、前月の給与（社会保険料控除後）から率を引く。前月の給与が無いか賞与がその 10 倍を超えるときは月額表で計算（計算期間 6 か月とみなす）。<br>
       配偶者・扶養・医療費・iDeCo などは「その他の所得控除」に合計で入れてください。
     </div>
   </div></details>`;
+  $("#slipBtn").onclick = openSlip;
   $("#addRs") && ($("#addRs").onclick = () => S.addResidentSetting(fy));
   $("#rsManual") && ($("#rsManual").onclick = () => S.unlockResident(ri));
   $("#ratesNow").onclick = async e => {

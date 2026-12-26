@@ -16,6 +16,12 @@ export function acell(path, value, autoVal, cls = ""){
 export function fixedCell(path, text, title, cls = ""){
   return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ?? "")}" title="${esc(title)}" disabled>`;
 }
+// 給与明細の、自動で計算する欄。ふだんは直せない欄にし、「実績を直す」を押した行だけ入力できる。actual は実績として入っている額
+export function payCell(path, value, autoVal, editing){
+  if (editing) return acell(path, value, autoVal);
+  const has = value !== null && value !== undefined && value !== "";
+  return fixedCell(path, has ? yen(value) : typeof autoVal === "number" ? yen(autoVal) : autoVal, has ? "実績の額（✎ で直せます）" : "自動計算", has ? "actual" : "");
+}
 // ラベルの選択肢。今のラベルがラベルの一覧に無くても（消した・取り込んだラベル）選んだ状態で出す
 export function labelOptions(labels, current){
   const list = current && !labels.includes(current) ? [...labels, current] : labels;

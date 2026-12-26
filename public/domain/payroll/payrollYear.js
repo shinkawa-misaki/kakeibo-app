@@ -8,6 +8,7 @@ import { nz, pick } from "../shared/rounding.js";
 import { addMonths } from "../shared/calendar.js";
 import { stdMonthly } from "./socialInsurance.js";
 import { salaryRow, BONUS } from "./payslip.js";
+import { stdTable, ratesFor, dependentsFor } from "./payrollTables.js";
 import { annualInput, resolveInputs } from "./annualInputs.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
@@ -24,16 +25,20 @@ export function computeAll(D) {
   const stdOf = y => {
     if (!(y in teiji)) {
       const ms = [y + "-04", y + "-05", y + "-06"].filter(k => k in pay);
-      teiji[y] = ms.length ? stdMonthly(ref.stdTable, ms.reduce((a, k) => a + pay[k], 0) / ms.length) : null;
+      teiji[y] = ms.length ? stdMonthly(stdTable(ref, y + "-10"), ms.reduce((a, k) => a + pay[k], 0) / ms.length) : null;
     }
     return teiji[y];
   };
+  // 源泉徴収の扶養親族等の数は、税金タブのその年の入力から
+  const gross = {}, deps = {};
+  rows.forEach(r => { const y = r.ym.slice(0, 4); gross[y] = (gross[y] || 0) + pick(r.gross, 0); });
+  const depOf = y => deps[y] ??= dependentsFor(S, D.tax.years[y], y, gross[y]);
   // 給与を先に計算し、賞与はその前月の給与（社会保険料控除後）で算出率を引く
   const prevTaxable = {};
   const ordered = rows.filter(r => r.kind !== BONUS).concat(rows.filter(r => r.kind === BONUS));
   ordered.forEach(r => {
     const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), bonus = r.kind === BONUS;
-    const c = salaryRow(r, S, ref, bonus ? null : stdOf(m >= 10 ? y : y - 1), bonus ? prevTaxable[addMonths(r.ym, -1)] : null); calc[r.id] = c;
+    const c = salaryRow(r, {...ratesFor(S, r.ym), dependents: depOf(y).n}, ref, bonus ? null : stdOf(m >= 10 ? y : y - 1), bonus ? prevTaxable[addMonths(r.ym, -1)] : null); calc[r.id] = c;
     if (!bonus) prevTaxable[r.ym] = c.taxable;
     auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0 };
     auto[y].salary += c.gross; auto[y].social += c.social; auto[y].withheld += c.incomeTax; if (!bonus) seen.add(r.ym);

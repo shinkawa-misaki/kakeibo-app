@@ -24,7 +24,7 @@ echo "3/4 サーバの処理を入れる"
 TMP="$(mktemp -d)"; trap 'rm -rf "$TMP"' EXIT
 python3 - "$TMP" <<'PY'
 import sys, zipfile
-for name, files in {"sync": ["aws/sync_api.py"], "rates": ["aws/rates_job.py", "deduction_fetch.py"]}.items():
+for name, files in {"sync": ["aws/sync_api.py"], "rates": ["aws/rates_job.py", "deduction_fetch.py", "payroll_fetch.py", "sheet_reader.py", "pdf_text.py"]}.items():
     with zipfile.ZipFile(f"{sys.argv[1]}/{name}.zip", "w", zipfile.ZIP_DEFLATED) as z:
         for f in files:
             z.write(f, f.rsplit("/", 1)[-1])

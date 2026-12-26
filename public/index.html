@@ -89,6 +89,7 @@ input.c:hover{background:var(--soft)}
 input.c:focus{outline:none;border-color:var(--accent);background:var(--panel)}
 input.c::placeholder{color:var(--muted);opacity:.85}
 input.c.r{width:64px}
+input.c:disabled.actual{background:transparent;color:var(--ink,inherit);-webkit-text-fill-color:currentColor}
 input.c:disabled{background:var(--soft);color:var(--muted);-webkit-text-fill-color:var(--muted);opacity:1;cursor:not-allowed}
 #bt input.c:not(.w){width:84px} /* 予算項目の表は、横に送らずに 3 パターンが見えるように詰める */
 input.c[type=month],input.c[type=date]{width:136px!important}
@@ -203,6 +204,12 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .qr{background:#fff;border-radius:14px;max-width:300px;margin:0 auto}
 .qr svg{display:block;width:100%;height:auto}
 .cam{width:100%;max-height:50vh;border-radius:14px;background:#000;object-fit:cover}
+#slipT td.t{white-space:normal;min-width:110px}
+@media(max-width:700px){ /* 設定の表は、説明を下の段に回して横に送らずに見せる */
+  table.setting tr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
+  table.setting,table.setting tbody{display:block}
+  table.setting td{border:0;padding:2px 6px} table.setting td.hint{flex-basis:100%;white-space:normal} table.setting select.c{max-width:200px}
+}
 </style>
 </head>
 <body>

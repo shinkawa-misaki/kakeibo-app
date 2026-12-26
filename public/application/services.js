@@ -8,7 +8,7 @@ import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdj
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
-import { confirmAsActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
+import { confirmAsActual, clearActual, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
 import { planNetPayReflection } from "../domain/payroll/netPayReflection.js";
 import { parsePastedText } from "../infrastructure/pasteText.js";
@@ -90,12 +90,20 @@ export function createServices(store) {
     addBonus(year) { D().salary.rows.push(newBonus(newId("sl"), year)); commit(); },
     setPayslipKind(i, kind) { D().salary.rows[i].kind = kind; commit(); },
     confirmPayslip(i) { const r = D().salary.rows[i]; confirmAsActual(r, computeAll(D()).rows[r.id]); commit(); },
+    // 実績の額を消して、自動計算に戻す
+    clearPayslip(i) { clearActual(D().salary.rows[i]); commit(); },
     removePayslip(i) { D().salary.rows.splice(i, 1); commit(); },
     // 手取りを収支概要へ反映する計画（[行名, 日付, 新しい値] の配列）
     planNetPayReflection() { return planNetPayReflection(D().overview, D().salary.rows, computeAll(D())); },
     applyNetPayReflection(diffs) { for (const [n, d, v] of diffs) incomeRowNamed(D().overview, n, () => newId("in")).values[d] = v; commit(); },
 
     /* ---------- 税金 ---------- */
+    // 源泉徴収票から読み取った値を、その年の入力に入れる。空の値は、入力を消す
+    applySlip(year, values) {
+      const y = D().tax.years[year] ??= {};
+      for (const [k, v] of Object.entries(values)) if (v === "") delete y[k]; else y[k] = v;
+      commit();
+    },
     addResidentSetting(fiscal) { addResidentSettingFrom(D().tax.resident, fiscal); commit(); },
     setDesignated(i, on) { D().tax.resident[i].designated = on; D().tax.resident[i].auto = false; commit(); },
     // 自治体から入れた税率を、手で直せるようにする（年 1 回の自動更新の対象からも外れる）

@@ -2,6 +2,7 @@
 import { setFetchedRates } from "../domain/tax/personalDeductions.js";
 import { setFetchedIncomeTax } from "../domain/tax/incomeTax.js";
 import { setFetchedDisability } from "../domain/tax/disability.js";
+import { setFetchedPayroll } from "../domain/payroll/payrollTables.js";
 import { setFetchedStandard } from "../domain/tax/municipalities.js";
 
 export function createDeductionRates(api) {
@@ -10,6 +11,7 @@ export function createDeductionRates(api) {
     info = r || {};
     const items = info.items || {};
     setFetchedRates(items); setFetchedIncomeTax(items); setFetchedDisability(items.disability); setFetchedStandard(items.resident);
+    setFetchedPayroll(info.payroll);
   };
   return {
     get info() { return info; },
