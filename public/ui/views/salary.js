@@ -22,7 +22,7 @@ export function renderSalary(){
   // 設定に見せる料率: 今年なら今月、ほかの年なら 12月の支給分
   const now = new Date(), rm = V.salYear === now.getFullYear() ? `${V.salYear}-${String(now.getMonth() + 1).padStart(2, "0")}` : `${V.salYear}-12`;
   const q = ratesFor(S, rm), dep = dependentsFor(S, D.tax.years[V.salYear], V.salYear, tot("gross")), kyokai = S.healthKind === KYOKAI;
-  const rate = k => q.auto[k] ? fixedCell(`salary|settings|${k}`, String(q[k]), "公式の資料から自動で入れた値", "r") : rcell(`salary|settings|${k}`, S[k]);
+  const rate = k => q.auto[k] ? fixedCell(`salary|settings|${k}`, String(q[k]), "公式の資料から自動で入れた値") : rcell(`salary|settings|${k}`, S[k]);
   const pick = (k, opts, none) => `<select class="c" data-path="salary|settings|${k}">${opts.map(o => `<option value="${o}" ${(S[k] || "") === o ? "selected" : ""}>${o || none}</option>`).join("")}</select>`;
   // 使っている表と料率、取った日
   const tableInfo = () => {
@@ -71,12 +71,12 @@ export function renderSalary(){
       </tbody></table></div>
   </div>
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
-    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当だけです。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算し、直せない欄にしています（色つきの欄が自動計算、色の無い欄は実績として入っている額）。円未満は切り捨てます。
+    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当だけです。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
       実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。<br>
       標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
-    <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。色つきの欄は自動で入り、支給月に合わせて変わります</p>
+    <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。入力欄になっていない数字は自動で入り、支給月に合わせて変わります</p>
     <div class="scroll"><table class="setting">
       <tr><td class="t">健康保険</td><td class="t">${pick("healthKind", HEALTH_KINDS, "健康保険組合・共済など")}</td><td class="t hint">${kyokai ? `${pick("healthPref", ["", ...PREF_NAMES], "都道府県を選ぶ")} 勤め先の支部の都道府県（保険証・資格情報の「全国健康保険協会 ○○支部」）` : "協会けんぽなら、選ぶと料率が自動で入る"}</td></tr>
       ${kyokai ? `<tr><td class="t">介護保険</td><td class="t">${pick("care", CARE_KINDS, "対象外（40歳未満・65歳以上）")}</td><td class="t hint">40〜64歳は健康保険料に足される</td></tr>` : ""}
@@ -84,7 +84,7 @@ export function renderSalary(){
       <tr><td class="t">厚生年金保険料率 %</td><td>${rate("pensionRate")}</td><td class="t hint">18.3% の半分</td></tr>
       <tr><td class="t">雇用保険料率 %</td><td>${rate("employRate")}</td><td class="t hint">${pick("employKind", EMPLOY_KINDS, "一般の事業")} 総支給＋通勤手当にかける</td></tr>
       <tr><td class="t">子ども・子育て支援金率 %</td><td>${rate("childRate")}</td><td class="t hint">2026年5月支給分から</td></tr>
-      <tr><td class="t">扶養親族等の数</td><td>${dep.locked ? fixedCell("salary|settings|dependents", String(dep.n), "税金タブの家族の入力から数えた人数", "r") : rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列。税金タブの ${rm.slice(0, 4)}年の配偶者・扶養・障害者などから数える${dep.locked ? "" : "（家族の入力が無いので、ここに入れた人数を使用中）"}</td></tr>
+      <tr><td class="t">扶養親族等の数</td><td>${dep.locked ? fixedCell("salary|settings|dependents", String(dep.n), "税金タブの家族の入力から数えた人数") : rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列。税金タブの ${rm.slice(0, 4)}年の配偶者・扶養・障害者などから数える${dep.locked ? "" : "（家族の入力が無いので、ここに入れた人数を使用中）"}</td></tr>
     </table></div>
     <p class="hint" id="payInfo">${tableInfo()}</p>
   </div></details>`;

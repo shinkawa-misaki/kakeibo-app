@@ -12,15 +12,15 @@ export function acell(path, value, autoVal, cls = ""){
   const has = value !== null && value !== undefined && value !== "";
   return `<input class="c ${cls}" data-path="${esc(path)}" value="${has ? esc(yen(value)) : ""}" placeholder="${esc(yen(autoVal))}" title="${has ? "手入力（消すと自動計算に戻る）" : "自動計算"}。${CALC_HINT}">`;
 }
-// 自動で入る額（直せない欄）
-export function fixedCell(path, text, title, cls = ""){
-  return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ?? "")}" title="${esc(title)}" disabled>`;
+// 自動で入る額。直せないので、入力欄にせず文字で出す
+export function fixedCell(path, text, title){
+  return `<span class="fixed" data-path="${esc(path)}" title="${esc(title)}">${esc(text ?? "")}</span>`;
 }
-// 給与明細の、自動で計算する欄。ふだんは直せない欄にし、「実績を直す」を押した行だけ入力できる。actual は実績として入っている額
+// 給与明細の、自動で計算する欄。ふだんは文字で出し、✎ を押した行だけ入力欄にする
 export function payCell(path, value, autoVal, editing){
   if (editing) return acell(path, value, autoVal);
   const has = value !== null && value !== undefined && value !== "";
-  return fixedCell(path, has ? yen(value) : typeof autoVal === "number" ? yen(autoVal) : autoVal, has ? "実績の額（✎ で直せます）" : "自動計算", has ? "actual" : "");
+  return fixedCell(path, has ? yen(value) : typeof autoVal === "number" ? yen(autoVal) : autoVal, has ? "実績の額（✎ で直せます）" : "自動計算");
 }
 // ラベルの選択肢。今のラベルがラベルの一覧に無くても（消した・取り込んだラベル）選んだ状態で出す
 export function labelOptions(labels, current){

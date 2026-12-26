@@ -29,7 +29,7 @@ export function renderTax(){
   const inp = (y, k) => T.years[y]?.[k];
   const row = (label, f, cls = "") => `<tr class="${cls}"><td class="t sticky">${label}</td><td>${t ? f(t, y) : ""}</td></tr>`;
   const irow = (label, k) => `<tr class=""><td class="t sticky">${label}</td><td>${acell(`tax|years|${y}|${k}`, inp(y, k), 0)}</td></tr>`;
-  // 給与タブか計算から出る額。出たら直せない欄にし、出ない年だけ入力できる
+  // 給与タブか計算から出る額。出たら文字で見せ、出ない年だけ入力できる
   const arow = (label, k, how) => {
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
     return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}</td></tr>`;
@@ -50,8 +50,8 @@ export function renderTax(){
   // 住民税の自治体設定は、表示中の年に払う年度（その年の 6月〜翌5月に天引きされる分）に使う 1 行だけを見せる。
   // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
   const fy = y, ri = residentSettingIndex(T.resident, fy), rs = T.resident[ri];
-  // 自治体を選んで入れた税率は直せない欄にする。「手で直す」を押すと入力できる
-  const lock = !!(rs.auto && rs.city), rate = (k, plain) => lock ? fixedCell(`tax|resident|${ri}|${k}`, plain ? rs[k] : yen(rs[k]), "自治体から自動で入れた値", plain ? "r" : "") : (plain ? rcell : cell)(`tax|resident|${ri}|${k}`, rs[k]);
+  // 自治体を選んで入れた税率は文字で見せる。「手で直す」を押すと入力できる
+  const lock = !!(rs.auto && rs.city), rate = (k, plain) => lock ? fixedCell(`tax|resident|${ri}|${k}`, plain ? rs[k] : yen(rs[k]), "自治体から自動で入れた値") : (plain ? rcell : cell)(`tax|resident|${ri}|${k}`, rs[k]);
   const reiwa = v => `R${v - 2018}`;
   // 税率・控除の金額を取った日と、読めなかった項目
   const ratesInfo = () => {
@@ -84,9 +84,9 @@ export function renderTax(){
       <thead><tr><th>適用年度</th><th>市民税率 %</th><th>県民税率 %</th><th class="t">指定都市</th><th>均等割 市</th><th>均等割 県</th></tr></thead>
       <tbody><tr>
         <td data-l="適用年度">${rs.from}年度（${reiwa(rs.from)}）</td><td data-l="市民税率 %">${rate("cityRate", true)}</td><td data-l="県民税率 %">${rate("prefRate", true)}</td>
-        <td class="t" data-l="指定都市"><input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} ${lock ? "disabled" : ""} aria-label="指定都市"></td>
+        <td class="t" data-l="指定都市">${lock ? `<span class="fixed">${rs.designated ? "該当" : "—"}</span>` : `<input type="checkbox" data-des="${ri}" ${rs.designated ? "checked" : ""} aria-label="指定都市">`}</td>
         <td data-l="均等割 市">${rate("flatCity")}</td><td data-l="均等割 県">${rate("flatPref")}</td></tr></tbody></table></div>
-    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。自治体から入れた値は色つきの直せない欄になり、「税率を手で直す」を押すと直せます。手で直した設定は自動で更新しません（自治体を選び直すと自動に戻ります）。</p>
+    <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。自治体から入れた値は「税率を手で直す」を押すと直せます。手で直した設定は自動で更新しません（自治体を選び直すと自動に戻ります）。</p>
   </div></details>
   <div class="kpis center">
     <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
@@ -99,7 +99,7 @@ export function renderTax(){
     <h2>${y}年の税金計算 <span class="sp"></span><button class="b" id="slipBtn">📄 源泉徴収票（PDF）を取り込む</button></h2>
     <div id="taxt" class="tgrid">
       <div class="tcol">
-      ${section("給与・保険料・寄附（色つきの欄は自動）", [
+      ${section("給与・保険料・寄附", [
         arow("給与収入", "salary", "給与タブの総支給の合計（賞与込み）。直すときは給与タブで"),
         arow("社会保険料", "social", "給与タブの社会保険料の合計。直すときは給与タブで"),
         arow("源泉徴収された所得税", "withheld", "給与タブの所得税の合計。直すときは給与タブで"),
