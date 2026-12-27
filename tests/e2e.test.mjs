@@ -94,20 +94,28 @@ await load();
   await js(`window.confirm = () => true; return 1;`);
   const step = () => q(`document.querySelector(".steps .on")?.textContent.replace(/^\\S+ /, "") || ""`);
   eq("空の家計簿を開くと、初期設定が出る", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`!!document.querySelector("nav button.on")`)], ["資産", 2, false]);
-  await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-name="電子マネー"]');
+  await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-kind="emoney"]');
   eq("初期設定: 資産の残高を入れ、選んだ名前で足せる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => [...r.querySelectorAll("input")].map(i => i.value))`), [["現金", ""], ["銀行口座", "300,000"], ["電子マネー", ""]]);
   await press('[data-asdel="2"]'); eq("初期設定: 資産を消せる", await q(`document.querySelectorAll("#suAs [data-asdel]").length`), 2);
+  const say = () => q(`document.querySelector("#status").textContent`), kinds = () => q(`[...document.querySelectorAll("[data-kind]")].map(s => s.value)`);
+  await press('[data-asdel="0"]'); const why = await say(); await choose('[data-kind="1"]', "card");
+  eq("初期設定: 最後の現金・銀行口座は、消せず種類も変えられない", [why.includes("1 件ずつ必ず"), await kinds()], [true, ["cash", "bank"]]);
+  await typeInto('[data-path="assets|0|name"]', ""); await sleep(150); const gate = () => q(`[document.querySelector("#suNext").disabled, document.querySelector('[data-step="3"]').disabled, !!document.querySelector("#suNeed")]`), g1 = await gate();
+  await typeInto('[data-path="assets|0|name"]', "財布"); await sleep(150); await typeInto('[data-path="assets|1|name"]', "みずほ"); await sleep(150); eq("初期設定: 現金と銀行口座がそろうまで、次へ進めない", [g1, await gate(), await kinds()], [[true, true, true], [false, false, false], ["cash", "bank"]]);
   await press("#suNext"); await choose('[data-day="payday"]', "25"); await press("#suNext"); const n = await q(`document.querySelectorAll("#suExT tbody tr").length`);
   await press("#suEx"); const added = await q(`document.querySelectorAll("#suExT tbody tr").length`); await js(`[...document.querySelectorAll('#suExT [data-del]')].at(-1).click(); return 1;`); await sleep(150);
   eq("初期設定: 支出の項目を足して消せる", [await step(), added - n, await q(`document.querySelectorAll("#suExT tbody tr").length`) - n], ["収入と支出", 1, 0]);
+  eq("初期設定: 収入の入る先と支出の支払い元は、登録した資産から選ぶ", await q(`["#suInT", "#suExT"].map(t => [...document.querySelector(t + " [data-row-asset]").options].map(o => o.textContent))`), Array(2).fill(["未設定", "財布", "みずほ"]));
+  await choose("#suInT [data-row-asset]", "as2"); await choose("#suExT [data-row-asset]", "as2");
   await press("#suNext"); await js(`document.querySelector("#suLabel [name=label]").value = "ペット"; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
   const labels = () => q(`[...document.querySelectorAll("#suLabels .chip")].map(e => e.firstChild.textContent)`), l1 = await labels(); await js(`[...document.querySelectorAll("#suLabels .chip")].find(e => e.textContent.startsWith("ペット")).querySelector("button").click(); return 1;`); await sleep(150);
   eq("初期設定: ラベルは「計上済」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "計上済"], false]);
   await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
   await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]); await choose("#rsPref", "");
   await press("#suNext"); await waitSaved(); const d = await serverDoc();
-  eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf], ["", false, 25, 300000, true]);
+  eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf, d.overview.incomes[0].asset, d.overview.expenses[0].asset], ["", false, 25, 300000, true, "as2", "as2"]);
   await load(); const again = await step(); await press("#setupBtn"); const open = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await tab(1);
+  eq("収支タブ: 選んだ資産が出る", await q(`[...document.querySelectorAll("#ovt [data-row-asset]")].filter(s => s.value === "as2").map(s => s.dataset.rowAsset)`), ["in", "ex"]);
   eq("初期設定: 次からは出ず、⚙️ で開き、タブで離れられる", [again, open, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", "", true]);
   await waitSaved(); }
 
@@ -135,7 +143,7 @@ eq("既定の項目が収支表に出る", await js(`return [...document.querySe
 const dates = payDates(Y);
 D0.overview.year = Y;
 const newAssets = D0.assets; delete D0.assets; // 資産を作る前からある家計簿と同じ形で始める
-eq("空の家計簿には、現金と銀行口座が入っている", newAssets.map(x => x.name), ["現金", "銀行口座"]);
+eq("空の家計簿には、現金と銀行口座が入っている", newAssets.map(x => x.kind), ["cash", "bank"]);
 D0.overview.incomes = [{ id: "in1", name: "給与", account: "A銀行", values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 300000])) }];
 D0.overview.expenses = [{ id: "ex1", group: "住居", name: "家賃", budget: 80000, values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 80000])) },
                         { id: "ex2", group: "通信", name: "スマホ", budget: null, values: {} }];
@@ -329,7 +337,7 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
     eq("CSV: 振替の相手がもう入っていれば 1 件にまとめ、残高は両方が 1 回ずつ動く", [await q(`document.querySelectorAll("#txt tbody tr").length`) - n0, await left(), (await q(`document.querySelector("#status").textContent`)).includes("振替にしました")], [2, ["66,150", "38,000", "104,150"], true]);
   }
   await js(`document.querySelector("[data-asdel]").click(); return 1;`); await sleep(150);
-  eq("使っている資産は消さずに知らせる", await q(`[document.querySelectorAll("[data-asdel]").length, document.querySelector("#status").textContent.includes("使っている")]`), [2, true]);
+  eq("使っている資産は消さずに知らせる", await q(`[document.querySelectorAll("[data-asdel]").length, document.querySelector("#status").textContent.includes("消せません")]`), [2, true]);
   await js(`const s = document.querySelector("#txFilter"); s.value = "*transfer"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150);
   eq("振替だけに絞れる", await q(`document.querySelectorAll("#txt tbody tr").length`), 4);
   await js(`const s = document.querySelector("#txFilter"); s.value = ""; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150); }

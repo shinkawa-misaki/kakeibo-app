@@ -35,7 +35,7 @@ $("#tabs").addEventListener("click", e => {
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
-$("#setupBtn").onclick = () => { viewState.setup = 0; render(); scrollTo(0, 0); };
+$("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.setup = 0; render(); scrollTo(0, 0); };
 function render(){
   const tab = viewState.setup === null ? viewState.tab : "setup";
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));

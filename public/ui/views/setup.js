@@ -2,6 +2,8 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, esc, yesterday } from "../format.js";
 import { cell } from "../cells.js";
+import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
+import { KINDS, kindOf, missingKinds } from "../../domain/ledger/assets.js";
 import { bindAssetDelete } from "../parts/assetDelete.js";
 import { placeSelects, bindPlace } from "../parts/municipality.js";
 import { usualDay } from "../../domain/ledger/cashflow.js";
@@ -10,20 +12,22 @@ import { PATTERNS, planOf } from "../../domain/ledger/budget.js";
 import { HOUSEHOLDS } from "../../domain/ledger/nationalAverage.js";
 import { residentSettingIndex } from "../../domain/tax/residentTax.js";
 
-const ASSET_NAMES = ["現金", "銀行口座", "クレジットカード", "電子マネー", "貯金・投資"];
 const DAY_KEYS = [["payday", "paydays", "給料日"], ["lastDebit", "lastDebits", "固定費最終引き落とし日"]];
 const dayOptions = v => Array.from({length: 31}, (_, i) => i + 1).map(d => `<option value="${d}" ${d === v ? "selected" : ""}>${d === 31 ? "月末" : d + "日"}</option>`).join("");
 
 // 各段: 名前・中身（HTML）・操作のつなぎ込み
 const STEPS = [
   { icon: "🏦", name: "資産",
-    html: D => { const as = D.assets || []; return `<p>お金の置き場所と、その残高を入れます。使わないものは ✕ で消してください。</p>
-      <div class="row" style="margin-bottom:14px">${ASSET_NAMES.map(n => `<button class="b" data-asset-name="${n}">＋ ${n}</button>`).join("")}</div>
-      ${as.length ? `<div class="scroll"><table class="frames boxed" id="suAs"><thead><tr><th class="t">名前</th><th>残高</th><th></th></tr></thead><tbody>${
-        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w")}</td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
+    html: D => { const as = D.assets || []; return `<p>お金の置き場所と、その残高を入れます。<b>現金と銀行口座は、1 件ずつ必ず登録してください。</b></p>
+      ${missingKinds(as).length ? `<p class="neg" id="suNeed">${missingKinds(as).map(k => `「${KINDS[k]}」`).join("と")}がまだありません。下のボタンで足すか、名前と種類を確かめてください。</p>` : ""}
+      <div class="row" style="margin-bottom:14px">${Object.entries(KINDS).map(([k, n]) => `<button class="b" data-asset-kind="${k}">＋ ${n}</button>`).join("")}</div>
+      ${as.length ? `<div class="scroll"><table class="frames boxed" id="suAs"><thead><tr><th class="t">名前と種類</th><th>残高</th><th></th></tr></thead><tbody>${
+        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w")} <select class="c" data-kind="${i}" aria-label="${esc(a.name)} の種類">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === kindOf(a) ? "selected" : ""}>${n}</option>`).join("")}</select></td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
           <td><button class="x" data-asdel="${i}" title="削除" aria-label="${esc(a.name)} を削除">✕</button></td></tr>`).join("")}</tbody></table></div>` : ""}
       <p class="hint">この日より後の明細で、残高が増減します。クレジットカードは、まだ引き落とされていない額をマイナスで入れてください（例: -30000）。2 件以上あると、明細で振替を使えます。残高の日付は、明細タブで変えられます。</p>`; },
-    bind: () => { bindAssetDelete(); $("#view").querySelectorAll("[data-asset-name]").forEach(b => b.onclick = () => app.services.addAsset(yesterday(), b.dataset.assetName)); } },
+    bind: () => { const S = app.services; bindAssetDelete();
+      $("#view").querySelectorAll("[data-asset-kind]").forEach(b => b.onclick = () => S.addAsset(yesterday(), KINDS[b.dataset.assetKind], b.dataset.assetKind));
+      $("#view").querySelectorAll("[data-kind]").forEach(s => s.onchange = () => { if (!S.setAssetKind(s.dataset.kind, s.value)) { app.render(); app.setStatus("現金と銀行口座は、1 件ずつ必ず要ります"); } }); } },
 
   { icon: "📅", name: "月の区切り",
     html: D => `<p>家計簿の 1 か月は、給料日から始まり、固定費最終引き落とし日で終わります。</p>
@@ -37,13 +41,13 @@ const STEPS = [
 
   { icon: "🏠", name: "収入と支出",
     html: D => { const O = D.overview, del = (k, r) => `<td><button class="x" data-del="${k}" data-id="${esc(r.id)}" title="削除" aria-label="${esc(r.name)} を削除">✕</button></td>`;
-      return `<p>収支タブに並べる項目です。毎月の予算が決まっている支出は、予算も入れておけます。</p><div class="grid2">
-      <div><h2>収入 <span class="sp"></span><button class="b" id="suIn">＋ 収入</button></h2><div class="scroll"><table class="frames boxed" id="suInT"><thead><tr><th class="t">項目</th><th class="t">口座</th><th></th></tr></thead><tbody>${
-        O.incomes.map((r, i) => `<tr><td class="t">${cell(`overview|incomes|${i}|name`, r.name, "w")}</td><td class="t">${cell(`overview|incomes|${i}|account`, r.account, "w")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
+      return `<p>収支タブに並べる項目です。収入の入る先と支出の支払い元は、登録した資産から選びます。毎月の予算が決まっている支出は、予算も入れておけます。</p><div class="grid2">
+      <div><h2>収入 <span class="sp"></span><button class="b" id="suIn">＋ 収入</button></h2><div class="scroll"><table class="frames boxed" id="suInT"><thead><tr><th class="t">項目</th><th class="t">入る先</th><th></th></tr></thead><tbody>${
+        O.incomes.map((r, i) => `<tr><td class="t">${cell(`overview|incomes|${i}|name`, r.name, "w")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
         <p class="hint">「給与」「ボーナス」には、給与タブの手取りを入れられます。名前を変えると、手取りを反映するときに同じ名前の行が新しくできます。</p></div>
-      <div><h2>支出 <span class="sp"></span><button class="b" id="suEx">＋ 支出</button></h2><div class="scroll"><table class="frames boxed" id="suExT"><thead><tr><th class="t">分類</th><th class="t">小分類</th><th>予算</th><th></th></tr></thead><tbody>${
-        O.expenses.map((r, i) => `<tr><td class="t">${cell(`overview|expenses|${i}|group`, r.group, "w")}</td><td class="t">${cell(`overview|expenses|${i}|name`, r.name, "w")}</td><td>${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
-    bind: D => { const S = app.services, O = D.overview;
+      <div><h2>支出 <span class="sp"></span><button class="b" id="suEx">＋ 支出</button></h2><div class="scroll"><table class="frames boxed" id="suExT"><thead><tr><th class="t">分類</th><th class="t">小分類</th><th class="t">支払い元</th><th>予算</th><th></th></tr></thead><tbody>${
+        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${cell(`overview|expenses|${i}|group`, r.group, "w")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w")}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
+    bind: D => { const S = app.services, O = D.overview; bindRowAssets();
       $("#suIn").onclick = () => S.addIncome(); $("#suEx").onclick = () => S.addExpense();
       $("#view").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
         const r = (b.dataset.del === "in" ? O.incomes : O.expenses).find(x => x.id === b.dataset.id), n = Object.values(r.values).filter(v => Number(v)).length;
@@ -81,14 +85,15 @@ const STEPS = [
 
 export function renderSetup(){
   const D = app.store.doc, at = V.setup, step = STEPS[at], last = at === STEPS.length - 1, first = !!D.setup;
+  const short = missingKinds(D.assets).length > 0; // 現金と銀行口座がそろうまで、先の段へ進めない
   const go = n => { V.setup = n; app.render(); scrollTo(0, 0); };
   const close = msg => { V.setup = null; app.services.finishSetup(); app.render(); scrollTo(0, 0); if (msg) app.setStatus(msg); };
   $("#view").innerHTML = `
   <div class="card"><h2>⚙️ 初期設定 <span class="hint">${at + 1} / ${STEPS.length}</span><span class="sp"></span>${first ? `<button class="b" id="suSkip">あとで設定する</button>` : `<button class="b" id="suSkip">閉じる</button>`}</h2>
     ${first && app.device ? `<p class="hint">ほかの端末で使っている家計簿があるなら、右上の 🔄 からつなぐと、設定も一緒に届きます。</p>` : ""}
-    <div class="steps">${STEPS.map((s, i) => `<button class="b ${i === at ? "on" : ""}" data-step="${i}" ${i === at ? `aria-current="step"` : ""}>${s.icon} ${s.name}</button>`).join("")}</div>
+    <div class="steps">${STEPS.map((s, i) => `<button class="b ${i === at ? "on" : ""}" data-step="${i}" ${short && i ? "disabled" : ""} ${i === at ? `aria-current="step"` : ""}>${s.icon} ${s.name}</button>`).join("")}</div>
     ${step.html(D)}
-    <div class="row" style="justify-content:space-between;margin-top:18px">${at ? `<button class="b" id="suBack">戻る</button>` : "<span></span>"}<button class="b p" id="suNext">${last ? (first ? "はじめる" : "終わる") : "次へ"}</button></div>
+    <div class="row" style="justify-content:space-between;margin-top:18px">${at ? `<button class="b" id="suBack">戻る</button>` : "<span></span>"}<button class="b p" id="suNext" ${short ? "disabled" : ""}>${last ? (first ? "はじめる" : "終わる") : "次へ"}</button></div>
   </div>`;
   step.bind(D);
   $("#view").querySelectorAll("[data-step]").forEach(b => b.onclick = () => go(Number(b.dataset.step)));
