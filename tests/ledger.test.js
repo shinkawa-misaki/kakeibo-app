@@ -183,6 +183,8 @@ eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
   eq("資産: 基準日の翌日から数え、振替は両方を動かす。入金の振替は相手から出る", bal("2026-12-31"), [86500, 9700, 0]);
   eq("資産: 先の日付の明細は数えない", bal("2026-12-03"), [90000, 9200, -3000]);
   eq("資産: 振替は合計を変えない", bal("2026-12-31").reduce((x, y) => x + y), 100000 - 800 - 3000);
+  eq("振替: どこからどこへを、組ごとに合計する（入金の振替は相手から）", as.transferRoutes([...L, L[1]]), [{ from: "a", to: "w", amount: 20500, count: 3 }, { from: "a", to: "c", amount: 3000, count: 1 }]);
+  eq("どこからどこへ: 支出は行き先が、収入は出どころが空", [as.routeOf({ amount: 5, asset: "a" }), as.routeOf({ deposit: 5, asset: "a" })], [{ from: "a", to: "" }, { from: "", to: "a" }]);
   eq("振替: ラベル別の合計に入らない", tx.labelTotals(L), { "未分類": 1007, "食費": 3800 });
   eq("振替: 予算の実績に入らない", bud.budgetReport({ pattern: "normal", items: [{ name: "食費", normal: 1, labels: ["食費"] }] }, L, "2026-12", ["食費"]).actT, 3800);
   const leg = T("2026-12-03", 0, 10000, { asset: "w", description: "ATM" });

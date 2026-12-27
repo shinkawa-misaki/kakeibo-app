@@ -268,13 +268,16 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
 /* ---------- 明細: 資産と振替 ---------- */
 { await tab(2); const D1 = await serverDoc(), q = v => js(`return ${v}`), kpi = () => js(`return [...document.querySelectorAll(".kpi .v")].slice(1, 3).map(e => +e.textContent.replaceAll(",", ""))`);
   eq("資産が無ければ、資産・振替の欄は出ない", await q(`[!!document.querySelector("#txt [data-asset]"), !!document.querySelector("#txAdd [name=transfer]"), !!document.querySelector("#asAdd")]`), [false, false, true]);
-  await js(`document.querySelector('[data-fold="tx-assets"]').open = true; return 1;`); await sleep(100);
   for (const i of [0, 1]) { await js(`document.querySelector("#asAdd").click(); return 1;`); await sleep(150); await typeInto(`[data-path="assets|${i}|name"]`, ["銀行", "現金"][i]); await sleep(100); await typeInto(`[data-path="assets|${i}|balance"]`, ["100000", "5000"][i]); await sleep(100); }
   const add = async (amount, desc, to) => { await js(`const f = document.querySelector("#txAdd"); f.date.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); f.amount.value = "${amount}"; f.description.value = "${desc}"; f.transfer.value = ${to ? "f.transfer.options[" + to + "].value" : '""'}; f.querySelector("button").click(); return 1;`); await sleep(250); };
   await add(700, "おやつ"); const k0 = await kpi(); await add(20000, "ATM", 2);
   const left = () => js(`return [...document.querySelectorAll("#ast tbody tr")].map(r => r.cells[1].textContent)`);
   eq("資産: 支出と振替で残高が動き、合計は振替で変わらない", await left(), ["79,300", "25,000", "104,300"]);
   eq("振替: 出金・入金の合計は変わらない", await kpi(), k0);
+  { const names = desc => js(`const r = [...document.querySelectorAll("#txt tbody tr")].find(r => r.querySelector('[data-path$="|description"]').value === "${desc}"); return [4, 5].map(i => { const s = r.cells[i].querySelector("select"); return s ? s.selectedOptions[0].textContent : r.cells[i].textContent; });`);
+    eq("明細: どこからどこへ動いたかが並ぶ", [await names("ATM"), await names("おやつ"), await q(`[...document.querySelectorAll("#txt thead th")].slice(4, 6).map(e => e.textContent)`)], [["銀行", "現金"], ["銀行", "支出"], ["どこから", "どこへ"]]);
+    eq("振替: どこからどこへを組ごとにまとめる", await q(`document.querySelector("#txRoutes").textContent.replace(/\\s+/g, "")`), "銀行→現金1件20,000"); }
+  eq("ラベル別は振替だけを除き、計上済も出す", await js(`const D = await (await fetch("/api/data")).json(); return [...document.querySelectorAll(".grid2 .hbar .r")].reduce((a, e) => a + +e.textContent.replaceAll(",", ""), 0) === +document.querySelectorAll(".kpi .v")[1].textContent.replaceAll(",", "") && document.querySelector(".grid2").textContent.includes("ラベル別（振替を除く）")`), true);
   await add(500, "同じ資産", 1); await waitSaved();
   let d = await serverDoc(); eq("振替: 同じ資産どうしは追加しない", d.transactions.length, D1.transactions.length + 2);
   // 相手側の明細が先に入っているとき、1 件にまとめる
