@@ -28,6 +28,13 @@ export function renderTax(){
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
     return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}</td></tr>`;
   };
+  // 住民税を過去の所得や明細から出せないときに、入力してほしいことと、自動で出す方法を添える
+  const residentHint = () => {
+    if (!t || R.inputs[y].from.residentPaid?.locked) return "";
+    const why = t.residentNeeds.length ? `${t.residentNeeds.map(n => `${n}年`).join("・")}の給与収入が分からないので、1〜12月に払った額を入れてください。その年の源泉徴収票を取り込むと自動で出ます`
+      : t.residentRough ? "給与の明細が途中までの年から計算した目安です。違うときは、払った額を入れてください" : "";
+    return why ? `<div class="hint" style="white-space:normal">${why}</div>` : "";
+  };
   const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
   // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
   const partial = R.auto[y] && R.auto[y].months < 12 && R.inputs[y].from.salary.locked
@@ -84,7 +91,7 @@ export function renderTax(){
     <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
     <div class="kpi"><div class="l">${ty}年分 年末調整の見込み</div><div class="v ${t ? sgn(t.yearEnd) : ""}">${t ? (t.yearEnd >= 0 ? "還付 " : "徴収 ") + yen(Math.abs(t.yearEnd)) : ""}</div></div>
     <div class="kpi"><div class="l">${t ? t.fiscal : ""}年度 住民税（6月〜翌5月）</div><div class="v">${yen(t?.resident)}</div><div class="hint">月 ${yen(t?.residentMonthly)}（6月 ${yen(t?.residentFirst)}）</div></div>
-    <div class="kpi"><div class="l">${ty}年 可処分所得</div><div class="v">${t?.disposable == null ? "—" : yen(t.disposable)}</div><div class="hint">${t?.disposable == null ? "住民税の額が分かりません" : `月平均 ${yen(t.disposableMonthly)}（収入の ${pct(t.disposableRate)}）`}</div></div>
+    <div class="kpi"><div class="l">${ty}年 可処分所得</div><div class="v">${t?.disposable == null ? "—" : yen(t.disposable)}</div><div class="hint">${t?.disposable == null ? "下の表に、払った住民税を入れてください" : `月平均 ${yen(t.disposableMonthly)}（収入の ${pct(t.disposableRate)}）`}</div></div>
     <div class="kpi"><div class="l">${ty}年 ふるさと納税の上限目安</div><div class="v ${over ? "neg" : ""}">${yen(t?.furusatoLimit)}</div><div class="hint">寄附 ${yen(inp(t?.year, "furusato") || 0)}${over ? "（上限超え）" : ""}</div></div>
   </div>
   <div class="card">
@@ -100,7 +107,7 @@ export function renderTax(){
         irow("個人年金保険料", "lifePension"),
         irow("地震保険料", "quake"),
         irow("ふるさと納税の寄附額", "furusato"),
-        arow("住民税（その年に払った額）", "residentPaid", "給与タブの住民税の合計。明細の無い月は、前の年の所得から計算した額")
+        arow(`住民税（その年に払った額）${residentHint()}`, "residentPaid", "給与タブの住民税の合計。明細の無い月は、前の年の所得から計算した額")
       ], true)}
       ${section("家族・医療費などの控除（年齢は 12/31 時点）", [
         srow("配偶者（70歳以上は老人）", "spouse", SPOUSE_KINDS),

@@ -202,9 +202,26 @@ eq("可処分所得 手入力の住民税が優先", C.disposableIncome(ty, 2500
 eq("可処分所得 住民税が分からなければ null", C.disposableIncome(ty, "", { amount: 0, estimated: 0, missing: 1 }).disposable, null);
 eq("可処分所得 月平均", C.disposableIncome(ty, null, { amount: 200000, estimated: 0, missing: 0 }).disposableMonthly, 331666);
 // 明細が 12 か月そろった年は、手取りの合計（通勤手当を除く）と一致する
-var net2026 = 0;
-D.salary.rows.forEach(function (r) { if (r.ym.slice(0, 4) === "2026") net2026 += R.rows[r.id].net - R.rows[r.id].commute; });
-eq("2026 可処分所得 = 手取りの合計 − 通勤手当", R.tax[2026].disposable, net2026);
+var net2026 = 0, DK = JSON.parse(JSON.stringify(D));
+DK.salary.rows.forEach(function (r) { if (r.ym === "2026-02") r.residentTax = 9000; if (r.ym === "2026-06") r.residentTax = 20500; });
+var RK = C.computeAll(DK);
+DK.salary.rows.forEach(function (r) { if (r.ym.slice(0, 4) === "2026") net2026 += RK.rows[r.id].net - RK.rows[r.id].commute; });
+eq("2026 可処分所得 = 手取りの合計 − 通勤手当", RK.tax[2026].disposable, net2026);
+// --- 住民税: 過去のデータから出せれば表示、出せなければ入力 ---
+var rk = function (R, D, ym) { var r = D.salary.rows.find(function (r) { return r.ym === ym && r.kind === "給与"; }), c = R.rows[r.id]; return [c.residentTax, !!c.residentUnknown, !!c.residentInput].join(); };
+var months = ["2026-01", "2026-06", "2026-07", "2026-08", "2027-01", "2027-06"];
+eq("住民税 前の年の所得も実額も無い月は入力", months.map(function (m) { return rk(R, D, m); }).join(" "), "0,true,true 0,true,true 20000,false,true 20000,false,false 20000,false,false " + R.tax[2026].residentFirst + ",false,false");
+eq("住民税 1 か月入れると同じ年度の月は表示になる", months.slice(0, 2).map(function (m) { return rk(RK, DK, m); }).join(" "), "9000,false,false 20500,false,true");
+eq("払った住民税 分からない月があれば入力（0 円として足さない）", JSON.stringify([R.tax[2026].disposable, R.inputs[2026].from.residentPaid, R.tax[2026].residentNeeds]), JSON.stringify([null, { auto: null, locked: false }, [2024, 2025]]));
+eq("払った住民税 そろえば表示", JSON.stringify([RK.tax[2026].residentPaid, RK.inputs[2026].from.residentPaid.locked]), JSON.stringify([9000 * 5 + 20500 + 20000 * 6, true]));
+var DP = JSON.parse(JSON.stringify(D)); DP.tax.years[2024] = { salary: 4000000 }; DP.tax.years[2025] = { salary: 4200000, social: 600000 }; DP.salary.rows = DP.salary.rows.filter(function (r) { return r.ym > "2027"; }); DP.tax.years[2026] = { salary: 4500000 };
+var RP = C.computeAll(DP);
+eq("払った住民税 明細が無くても、前の 2 年の所得から表示", JSON.stringify([RP.tax[2026].residentPaid, RP.inputs[2026].from.residentPaid.locked]), JSON.stringify([RP.tax[2024].residentMonthly * 5 + RP.tax[2025].residentFirst + RP.tax[2025].residentMonthly * 6, true]));
+DP.tax.years[2026].residentPaid = 111111; eq("払った住民税 明細の無い年に入れてある額は残す", C.computeAll(DP).tax[2026].residentPaid, 111111);
+var DH = JSON.parse(JSON.stringify(D)); DH.salary.rows = DH.salary.rows.filter(function (r) { return r.ym >= "2026-10"; }); var RH = C.computeAll(DH);
+eq("住民税 前の年の明細が途中までなら、目安を見せて入力もできる", [rk(RH, DH, "2027-07"), RH.inputs[2027].from.residentPaid.locked].join(), [RH.tax[2026].residentMonthly, false, true, false].join());
+var cr = { id: "x" }; C.confirmAsActual(cr, R.rows[D.salary.rows.find(function (r) { return r.ym === "2026-01"; }).id]);
+eq("✓ で、分からない住民税を 0 で固めない", ["residentTax" in cr, cr.note, C.hasActual({ residentTax: 5 }, { residentInput: true }), C.hasActual({ residentTax: 5 })].join(), "false,実績,false,true");
 { // 立替費は手取りにだけ足され、保険料・税金・ほかの月は変わらない
   const D2 = JSON.parse(JSON.stringify(D)), r = D2.salary.rows.find(r => r.ym === "2026-05" && r.kind === "給与"); r.reimburse = 12345;
   const R2 = C.computeAll(D2), diff = Object.keys(R.rows).flatMap(id => Object.keys(R.rows[id]).filter(k => JSON.stringify(R.rows[id][k]) !== JSON.stringify(R2.rows[id][k])).map(k => [id === r.id, k, R2.rows[id][k] - R.rows[id][k]]));

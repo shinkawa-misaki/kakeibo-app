@@ -2,7 +2,7 @@
 import { app, viewState } from "../app.js";
 import { slotDate } from "../../domain/ledger/cashflow.js";
 import { $, yen, esc, dLabel, ymLabel } from "../format.js";
-import { cell, rcell, fixedCell, payCell } from "../cells.js";
+import { cell, acell, rcell, fixedCell, payCell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual, ACTUAL, PLAN } from "../../domain/payroll/payslip.js";
 import { ratesFor, dependentsFor, fetchedYears, KYOKAI, HEALTH_KINDS, CARE_KINDS, EMPLOY_KINDS } from "../../domain/payroll/payrollTables.js";
@@ -11,8 +11,8 @@ import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
 // 実績か見込みかの選択。前にメモとして書いた文字があれば、消えないようにそれも選択肢に残す
-function noteSelect(path, r){
-  const now = r.note || (hasActual(r) ? ACTUAL : PLAN), opts = [ACTUAL, PLAN, ...([ACTUAL, PLAN].includes(now) ? [] : [now])];
+function noteSelect(path, r, c){
+  const now = r.note || (hasActual(r, c) ? ACTUAL : PLAN), opts = [ACTUAL, PLAN, ...([ACTUAL, PLAN].includes(now) ? [] : [now])];
   return `<select class="c" data-path="${path}" aria-label="${esc(r.ym)} ${esc(r.kind)} 実績か見込みか">${opts.map(o => `<option ${o === now ? "selected" : ""}>${esc(o)}</option>`).join("")}</select>`;
 }
 export function renderSalary(){
@@ -68,18 +68,18 @@ export function renderSalary(){
         <td>${payCell(p("child"), r.child, c.child, ed)}</td>
         <td>${yen(c.social)}</td>
         <td>${payCell(p("incomeTax"), r.incomeTax, c.incomeTax, ed)}${r.kind === "賞与" ? `<div class="hint" title="前月の給与（社会保険料控除後）で算出率の表を引いた値">${c.bonusSpecial ? "月額表で計算" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算 ${yen(c.bonusTaxCalc)}` : ""}</div>` : ""}</td>
-        <td>${payCell(p("residentTax"), r.residentTax, c.residentUnknown ? "?" : c.residentTax, ed)}</td>
+        <td>${c.residentInput ? acell(p("residentTax"), r.residentTax, c.residentUnknown ? "入力" : c.residentTax) : payCell(p("residentTax"), r.residentTax, c.residentTax, ed)}</td>
         <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
         <td><b>${yen(c.net)}</b></td>
-        <td class="t">${noteSelect(p("note"), r)}</td>
-        <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
+        <td class="t">${noteSelect(p("note"), r, c)}</td>
+        <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r, c) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td>${yen(tot("reimburse"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
   </div>
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
     <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当・立替費だけです。立替費は、給与と一緒に振り込まれる経費の精算です。保険料と税金の計算には入れず、手取りにだけ足します。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
       実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。「実績／見込み」は見分けるための印で、選び直しても額は変わりません（↺ で見込み、✓ で実績に変わります）。「コピー」は、総支給・通勤手当・立替費を写した翌月の行を作ります（控除は自動計算になります）。<br>
-      標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
+      標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。前の年の所得が分からないときは入力欄になるので、給与明細や決定通知書の額を入れてください（7月以降の 1 か月に入れると、同じ年度のほかの月にも入ります。6月だけは別に入れます）。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
     <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。入力欄になっていない数字は自動で入り、支給月に合わせて変わります</p>
