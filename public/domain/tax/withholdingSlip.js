@@ -36,7 +36,8 @@ function find(ls, word) {
 
 const YES = /[○◯〇●◎✓✔レ*1有]/;
 
-function readForm(all, head) {
+// gap: 1 つの金額とみなす字間（文字の幅の何倍まで）
+function readForm(all, head, gap) {
   const { pay, income, ded, tax } = head, u = (tax.cx - pay.cx) / 235.7; // 国税庁の様式（A5）を 1 とした大きさ
   const L = pay.cx - 126 * u, R = tax.cx + 37 * u;
   const cs = all.filter(c => c.cx > L - 3 * u && c.cx < R + 3 * u && c.y > pay.y - 95 * u && c.y < pay.y + 510 * u), ls = lines(cs);
@@ -44,7 +45,7 @@ function readForm(all, head) {
   const inBox = (x0, x1, y0, y1, re) => cs.filter(c => c.cx > x0 && c.cx < x1 && c.y > y0 && c.y < y1 && re.test(c.c));
   // 欄の中の数字。上の段に内書きがあるときは、いちばん下の段。
   // 続いている数字は 1 つの塊として、真ん中がどの欄にあるかで決める（欄の境目の見当が少し外れても、桁を切り落とさない）
-  const number = (x0, x1, y0, y1, join = 1.4) => {
+  const number = (x0, x1, y0, y1, join = gap) => {
     const rows = lines(inBox(L, R, y0, y1, /[\d,]/)).map(l => {
       const runs = [];
       for (const c of l.cs) {
@@ -132,21 +133,48 @@ function readForm(all, head) {
   return out;
 }
 
+// 枠と見出しが画像で、値だけが文字の票（給与ソフトの一部）のために、国税庁の様式（2025年分から・A5 の幅 420）の見出しの位置を持っておく。[見出し, x, y, 幅]
+const LABELS = [["令和", 108.7, 17.8, 24.7], ["年分", 149.9, 17.8, 24.6], ["源泉徴収票", 261.1, 17.8, 68.4],
+  ["支払金額", 119.8, 97.7, 48.8], ["給与所得控除後の", 192.8, 95, 50.9], ["所得控除の額の合計額", 272.9, 97.7, 60.7], ["源泉徴収税額", 357.1, 97.7, 45.8],
+  ["老人", 60.1, 145.2, 11.3], ["従有", 42.6, 156.7, 9.8], ["円", 132.4, 155, 4.9],
+  ...[154.2, 209.9, 248.2, 286.4, 328.2, 366.5, 387.3, 411.7].map(x => ["人", x, 155, 4.9]), ...[164.5, 220.2, 258.5, 296.8].map(x => ["従人", x, 155, 9.8]),
+  ["特定親族特別控除の額", 33.5, 184.6, 56.2], ["社会保険料等の金額", 120.6, 184.6, 50.5], ["生命保険料の控除額", 201.6, 184.6, 50.5], ["地震保険料の控除額", 278.1, 184.6, 50.5], ["住宅借入金等特別控除の額", 346.3, 184.6, 67.5],
+  ["新生命保険料", 52.4, 267.6, 29.5], ["旧生命保険料", 122.2, 267.6, 29.5], ["介護医療", 200.4, 267.6, 19.7], ["新個人年金", 277.1, 267.6, 24.6], ["旧個人年金", 350.2, 267.6, 24.6],
+  ["国民年金保険", 274.6, 319.7, 29.5], ["合計所得", 206.4, 333.4, 19.7],
+  ["本人が障害者", 117.2, 483, 29.3], ["寡", 156.1, 483, 4.9], ["ひ", 173.6, 483, 4.9], ["勤", 191, 483, 4.9], ["特", 119.8, 492.5, 4.9], ["そ", 138.2, 492.5, 4.5]];
+// 画像の見出しは見えないので、位置の合う当てはめ方を試し、検算が合ったものだけを使う（欄を取り違えて読まないように）
+//   検算: 給与所得控除後の金額が支払金額から決まる額と合い、所得控除の合計が社会保険料・生命保険料などの合計より少なくない
+function readOnImage(items) {
+  const size = (items.width || 420) / 420;
+  for (const dx of [-5.5, 0]) {
+    const labels = LABELS.map(([s, x, y, w]) => ({ s, x: (x + dx) * size, y: y * size, w: w * size }));
+    const f = readLabeled([...items, ...labels], 0.8)[0];
+    if (!f?.salary || !f.income || f.dedTotal === null || f.withheld === null || !f.social || !(f.year >= 2025)) continue;
+    const d = kyuyoShotoku(f.salary, f.year, false) - f.income, parts = f.social + (f.lifeDed || 0) + (f.quake || 0) + (f.special || 0);
+    if (d >= -1000 && d <= 251000 && f.dedTotal >= parts) return f;
+  }
+  return null;
+}
+
+// 1 ページにある票を読む。同じ紙に 2 枚分あるときは、それぞれ
+function readLabeled(items, gap = 1.4) {
+  const all = chars(items), ls = lines(all), W = ["支払金額", "所得控除の額の合計額", "源泉徴収税額"].map(w => find(ls, w)), inc = find(ls, "給与所得控除後の"), found = [];
+  for (const pay of W[0]) {
+    const right = (list, from, dy) => list.filter(p => Math.abs(p.y - pay.y) < dy && p.x0 > from.x1).sort((a, b) => a.x0 - b.x0)[0];
+    const ded = right(W[1], pay, 6), tax = ded && right(W[2], ded, 6), income = right(inc, pay, 12);
+    if (tax && income && income.cx < ded.cx) found.push(readForm(all, { pay, income, ded, tax }, gap));
+  }
+  return found;
+}
+
 // pages: readPdf の返り値。読めなければ理由つきの Error
 export function readSlip(pages) {
   if (!pages.some(p => p.length)) throw new Error("この PDF には文字が入っていません（紙をスキャンした画像など）。会社や給与ソフトから受け取った、文字の入った PDF を選んでください");
-  const found = [];
-  for (const items of pages) {
-    const all = chars(items), ls = lines(all), W = ["支払金額", "所得控除の額の合計額", "源泉徴収税額"].map(w => find(ls, w)), inc = find(ls, "給与所得控除後の");
-    for (const pay of W[0]) { // 同じ紙に 2 枚分あるときは、それぞれ読む
-      const right = (list, from, dy) => list.filter(p => Math.abs(p.y - pay.y) < dy && p.x0 > from.x1).sort((a, b) => a.x0 - b.x0)[0];
-      const ded = right(W[1], pay, 6), tax = ded && right(W[2], ded, 6), income = right(inc, pay, 12);
-      if (tax && income && income.cx < ded.cx) found.push(readForm(all, { pay, income, ded, tax }));
-    }
-  }
+  let found = pages.flatMap(p => readLabeled(p));
+  if (!found.length) found = pages.map(readOnImage).filter(Boolean);
   const score = f => ["year", "salary", "withheld", "social"].filter(k => f[k] !== null && f[k] !== undefined).length;
   const best = found.sort((a, b) => score(b) - score(a))[0];
-  if (!best) throw new Error("給与所得の源泉徴収票の形が見つかりませんでした（退職所得・公的年金の源泉徴収票や、確定申告書は読めません）");
+  if (!best) throw new Error("給与所得の源泉徴収票の形が見つかりませんでした（退職所得・公的年金の源泉徴収票や、確定申告書は読めません。枠や見出しが画像の票は、様式の位置が合わないと読めないことがあります）");
   if (best.salary === null) throw new Error("支払金額を読めませんでした（金額が画像になっているか、様式が違う PDF です）");
   return best;
 }
