@@ -401,12 +401,25 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
     const dt = new DataTransfer(); dt.items.add(new File([b], "slip.pdf", { type: "application/pdf" }));
     const inp = document.querySelector("#slipFile"); inp.files = dt.files; inp.dispatchEvent(new Event("change")); return 1;`);
   const until = async e => { for (let i = 0; i < 100; i++) { if (await js(`return !!(${e})`)) return true; await sleep(100); } return false; };
-  eq("源泉徴収票: パスワードのかかった PDF は聞く", [await until(`!document.querySelector("#slipPass").hidden`), await js(`return document.querySelector("#slipGo").disabled`)], [true, true]);
+  const pressGo = () => js(`document.querySelector("#slipGo").click(); return [document.querySelector("#dlg").open, document.querySelector("#slipGo")?.classList.contains("off"), document.querySelector("#slipWhy")?.textContent]`);
+  eq("源泉徴収票: パスワードのかかった PDF は聞く。入れるボタンを押すと理由が出る", [await until(`!document.querySelector("#slipPass").hidden`), await pressGo()], [true, [true, true, "PDF のパスワードを入れて「開く」を押してください"]]);
   await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`);
   eq("源泉徴収票: 読み取った額を見せる", [await until(`document.querySelector("#slipT")`), await js(`return [document.querySelector("#slipYear").value, [...document.querySelectorAll("#slipT tbody tr")].slice(0, 3).map(r => r.cells[3].textContent)]`)], [true, ["2024", ["3,500,000", "512,345", "69,900"]]]);
+  { const pickYear = v => js(`const s = document.querySelector("#slipYear"); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`), flip = on => js(`for (let i = 0; i < 20; i++) { const c = document.querySelector('#slipT input[data-i="' + i + '"]'); if (c && !c.disabled && c.checked !== ${on}) c.click(); } return 1;`);
+    await flip(false); eq("源泉徴収票: チェックが無ければ、閉じずに理由を出す", await pressGo(), [true, true, "入れる項目にチェックを付けてください"]);
+    await js(`document.querySelector("#slipYear").add(new Option("選ぶ", "")); return 1;`); await pickYear(""); eq("源泉徴収票: 年が決まっていなければ、選ぶように言う", (await pressGo())[2], "何年分かを選んでください");
+    await pickYear(2024); eq("源泉徴収票: 入れられるときは、理由もボタンの薄い色も消える", await js(`return [document.querySelector("#slipGo").classList.contains("off"), document.querySelector("#slipWhy").textContent]`), [false, ""]); }
   await js(`document.querySelector("#slipGo").click(); return 1;`); await waitSaved();
   const D1 = await serverDoc(), t = D1.tax.years["2024"];
   eq("源泉徴収票: 選んだ項目がその年に入り、その年を表示する", [t.salary, t.social, t.withheld, t.quake, t.single, t.depGeneral, "lifeKaigo" in t, await js(`return document.querySelector("#tyYear").value`)], [3500000, 512345, 69900, 5000, "寡婦", "2", false, "2024"]);
+  // 給与タブに 1 年分の明細があり、ほかの項目も同じなら、入れるものが無い
+  { const rows = D1.salary.rows, pdf = readFileSync(join(ROOT, "tests/slip.pdf")).toString("base64");
+    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); await load(); await tab(6);
+    await js(`document.querySelector("#slipBtn").click(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob("${pdf}"), c => c.charCodeAt(0))], "slip.pdf")); const i = document.querySelector("#slipFile"); i.files = dt.files; i.dispatchEvent(new Event("change")); return 1;`);
+    await until(`!document.querySelector("#slipPass").hidden`); await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`); await until(`document.querySelector("#slipT")`);
+    const p = await pressGo(); eq("源泉徴収票: 給与タブの額を使っていて入れる項目が無いときは、その理由を出す", [p[0], p[1], p[2].startsWith("入れる項目がありません。給与収入（支払金額）・社会保険料は、給与タブの2024年")], [true, true, true]); if (!p[2].startsWith("入れる")) console.log(p, await js(`return document.querySelector("#slipT").innerText`));
+    if (process.env.SHOT) { const { data } = await cdp("Page.captureScreenshot", {}); (await import("node:fs")).writeFileSync(process.env.SHOT, Buffer.from(data, "base64")); }
+    await js(`document.querySelector("#dlg").close("cancel"); return 1;`); D1.salary.rows = rows; }
   delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); await load(); await tab(6); }
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);

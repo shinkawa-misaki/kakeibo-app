@@ -18,9 +18,21 @@ export function openSlip(){
     <label class="drop" id="slipDrop"><input type="file" id="slipFile" accept=".pdf,application/pdf"><span id="slipName" class="hint">ここに PDF をドラッグ</span></label>
     <div id="slipPass" class="row" hidden><label>PDF のパスワード <input class="f" type="password" id="slipPw" autocomplete="off"></label><button class="b" type="button" id="slipOpen">開く</button></div>
     <div id="slipPrev"></div>
-    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" id="slipGo" value="ok" disabled>税金タブに入れる</button></div>`;
+    <p id="slipWhy" class="neg" role="alert" style="margin:8px 0 0;text-align:right"></p>
+    <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p off" id="slipGo" value="ok">税金タブに入れる</button></div>`;
   let buf = null, slip = null, year = null, rows = [], turn = 0;
-  const bad = t => { slip = null; rows = []; $("#slipGo").disabled = true; $("#slipPrev").innerHTML = t ? `<p class="hint neg">${esc(t)}</p>` : ""; };
+  // 入れられるものが無い間は、ボタンを薄くする。押したときは、入れられない理由を出す
+  const ready = () => { $("#slipGo").classList.toggle("off", !rows.some(r => r.on)); $("#slipWhy").textContent = ""; };
+  const why = () => {
+    if (!$("#slipPass").hidden) return "PDF のパスワードを入れて「開く」を押してください";
+    if (!buf) return "先に、源泉徴収票の PDF を選んでください";
+    if (!slip) return "まだ読み取れていません。上の表示を確かめてください";
+    if (!year) return "何年分かを選んでください";
+    if (rows.some(r => !r.locked && !r.same)) return "入れる項目にチェックを付けてください";
+    const diff = rows.filter(r => r.locked && !r.same && r.k !== "withheld").map(r => LABELS[r.k]);
+    return diff.length ? `入れる項目がありません。${diff.join("・")}は、給与タブの${year}年の明細の合計を使っています。票の額に合わせるときは、給与タブの明細を直してください` : "入れる項目がありません。もう同じ値が入っているか、給与タブの明細から自動で入っています";
+  };
+  const bad = t => { slip = null; rows = []; ready(); $("#slipPrev").innerHTML = t ? `<p class="hint neg">${esc(t)}</p>` : ""; };
   const show = (k, v) => v === undefined || v === null || v === "" ? "—" : COUNTS.includes(k) ? `${v}人` : typeof v === "number" ? yen(v) : esc(String(v));
 
   // 読み取った値と今の入力を並べる。給与タブから自動で入る欄は、見比べるだけ
@@ -53,7 +65,7 @@ export function openSlip(){
       ${year ? `<div class="scroll" style="max-height:44vh"><table id="slipT"><thead><tr><th></th><th class="t">項目</th><th>今の値</th><th>源泉徴収票</th></tr></thead><tbody>${rows.map((r, i) => `<tr>
         <td><input type="checkbox" data-i="${i}" aria-label="${esc(LABELS[r.k])}を入れる" ${r.on ? "checked" : ""} ${r.locked || r.same ? "disabled" : ""}></td>
 <td class="t">${LABELS[r.k]}${note(r)}</td><td>${show(r.k, r.before)}</td><td><b>${show(r.k, r.v)}</b></td></tr>`).join("")}</tbody></table></div>${rows.every(r => r.locked || r.same) ? `<p class="hint">入れ直す項目はありません（今の値と同じか、給与タブから自動で入っています）</p>` : ""}` : ""}${check}`;
-    $("#slipGo").disabled = !rows.some(r => r.on);
+    ready();
   };
   const read = async password => {
     const me = ++turn; bad(""); $("#slipPrev").innerHTML = `<p class="hint">読み取り中…</p>`;
@@ -77,6 +89,7 @@ export function openSlip(){
   const open = () => { if ($("#slipPw").value) read($("#slipPw").value); };
   f.onkeydown = e => { if (e.key === "Enter" && e.target.tagName === "INPUT") { e.preventDefault(); if (e.target.id === "slipPw") open(); } };
   $("#slipOpen").onclick = open;
+  $("#slipGo").onclick = e => { if (rows.some(r => r.on)) return; e.preventDefault(); $("#slipWhy").textContent = why(); if (slip && !year) $("#slipYear").focus(); };
   $("#slipFile").onchange = e => load(e.target.files[0]);
   const drop = $("#slipDrop");
   drop.ondragover = e => { e.preventDefault(); drop.classList.add("over"); };
