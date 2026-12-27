@@ -1,6 +1,7 @@
 // 明細タブ: 明細の追加・一覧・ラベル別の集計
 import { app, viewState } from "../app.js";
-import { $, yen, esc, today, mLabel } from "../format.js";
+import { $, yen, esc, today, yesterday, mLabel } from "../format.js";
+import { bindAssetDelete } from "../parts/assetDelete.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
 import { assetBalance, canRoute, isTransfer, isOutgoing } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
@@ -94,10 +95,7 @@ export function renderTx(){
   $("#txMonth").onchange = e => { V.txMonth = e.target.value; app.render(); };
   $("#txAssetFilter") && ($("#txAssetFilter").onchange = e => { V.txAsset = e.target.value; app.render(); });
   $("#asAdd").onclick = () => S.addAsset(yesterday()); // 今の残高を入れれば、今日からの明細で増減する
-  $("#view").querySelectorAll("[data-asdel]").forEach(b => b.onclick = () => {
-    const a = assets[b.dataset.asdel]; if (!confirm(`資産「${a.name}」を削除しますか？`)) return;
-    const n = S.removeAsset(b.dataset.asdel); if (n) app.setStatus(`「${a.name}」は明細 ${n} 件で使っているので、消しませんでした`);
-  });
+  bindAssetDelete();
   $("#txFilter").onchange = e => { V.txFilter = e.target.value; app.render(); };
   const form = $("#txAdd");
   // 追加する前に、どこからどこへの明細になるかを見せる
@@ -149,7 +147,6 @@ export function renderTx(){
   $("#dupBtn").onclick = openDuplicates;
 }
 
-const yesterday = () => { const d = new Date(today() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 // 資産の一覧と残高
 function assetCard(assets, transactions){
   const now = today(), left = assets.map(a => assetBalance(a, transactions, now));

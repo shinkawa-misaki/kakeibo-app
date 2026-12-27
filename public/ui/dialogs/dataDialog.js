@@ -92,7 +92,7 @@ function showCode() {
   const code = app.sync.code, q = qrcode(0, "M");
   q.addData(code); q.make();
   page("ほかの端末で読み取る", `
-    <p>もう一方の端末で「家計簿」を開き、⚙️ →「ほかの端末の家計簿につなぐ」で読み取ってください。</p>
+    <p>もう一方の端末で「家計簿」を開き、🔄 →「ほかの端末の家計簿につなぐ」で読み取ってください。</p>
     <div class="qr">${q.createSvgTag({ cellSize: 6, margin: 24, scalable: true })}</div>
     <p class="neg">この QR コードは家計簿の鍵です。写した人は家計簿を読み書きできます。画面を人に見せたり、画像を送ったりしないでください。</p>
     <div class="row">${button("cdCopy", "コードの文字をコピー")}<span class="hint">カメラが使えない端末用。コピーした文字も鍵です</span></div>
@@ -103,7 +103,7 @@ function showCode() {
 
 async function joinPage() {
   page("ほかの端末の家計簿につなぐ", `
-    <p>もう一方の端末で ⚙️ →「この端末の家計簿を共有する」（同期中なら「端末を足す」）を押し、出てきた QR コードを写してください。</p>
+    <p>もう一方の端末で 🔄 →「この端末の家計簿を共有する」（同期中なら「端末を足す」）を押し、出てきた QR コードを写してください。</p>
     <p class="neg">この端末の家計簿は、つないだ先の内容に入れ替わります（今の内容は自動バックアップに残ります）。</p>
     <video id="cam" class="cam" playsinline muted hidden></video>
     <div class="row">${button("jnCam", "カメラで読み取る", "p")}</div>

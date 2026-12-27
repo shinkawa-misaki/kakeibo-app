@@ -1,6 +1,6 @@
 // 画面の起動: リポジトリ・ストア・ユースケースをつなぎ、タブの切り替えと入力セルの変更を受ける
 import { app, viewState } from "./app.js";
-import { $ } from "./format.js";
+import { $, yesterday } from "./format.js";
 import { createStore } from "../application/store.js";
 import { createServices } from "../application/services.js";
 import { httpRepository } from "../infrastructure/httpRepository.js";
@@ -18,8 +18,10 @@ import { renderBudget } from "./views/budget.js";
 import { renderFixed } from "./views/sharedCost.js";
 import { renderSalary } from "./views/salary.js";
 import { renderTax } from "./views/tax.js";
+import { renderSetup } from "./views/setup.js";
+import { needsSetup } from "../domain/ledger/document.js";
 
-const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, fixed: renderFixed, salary: renderSalary, tax: renderTax};
+const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, fixed: renderFixed, salary: renderSalary, tax: renderTax, setup: renderSetup};
 
 // 画面右上の表示。操作の結果のお知らせ（setStatus）は、直後の「保存済み」で消えないよう 6 秒は前に残す
 let notice = "", noticeAt = 0;
@@ -30,11 +32,12 @@ function setStatus(t){ notice = t; noticeAt = Date.now(); $("#status").textConte
 viewState.tab = (() => { try { return localStorage.getItem("kakeibo.tab") || "overview"; } catch { return "overview"; } })();
 $("#tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
-  viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
+  viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
+$("#setupBtn").onclick = () => { viewState.setup = 0; render(); scrollTo(0, 0); };
 function render(){
-  const tab = viewState.tab;
+  const tab = viewState.setup === null ? viewState.tab : "setup";
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
   if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
@@ -148,6 +151,8 @@ const offerUpdate = go => { const b = $("#updateBtn"); b.hidden = false; b.oncli
     app.services.initBudget();
     const year = new Date().getFullYear();
     if (app.services.syncResidentRates(year)) setStatus(`${year}年度の住民税の税率に更新しました`);
+    if (needsSetup(store.doc)) { app.services.initSetup(yesterday()); viewState.setup = 0; }
+    $("#setupBtn").hidden = false;
     render();
     if (onDevice) await startDevice();
   } catch (e) { setStatus("読み込みに失敗しました: " + e.message); }

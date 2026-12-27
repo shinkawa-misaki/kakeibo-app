@@ -173,6 +173,10 @@ eq("2 か月同じ額の項目は写す", [F.items[0].values["2026-04"], F.items
 var F2 = { months: [], items: [], halfAdjust: {} }; sc.appendNextMonth(F2, "2026-11");
 eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
 
+// --- 初期設定 ---
+{ const n = P("domain/ledger/document.js").needsSetup, d = (setup, t = [], r = []) => n({ setup, transactions: t, salary: { rows: r } });
+  eq("初期設定: 空の家計簿だけで出す。使い始めていれば出さない", [d(true), d(undefined), d(true, [1]), d(true, [], [1])], [true, false, false, false]); }
+
 // --- 資産と振替 ---
 { const as = P("domain/ledger/assets.js"), bud = P("domain/ledger/budget.js");
   const A = { id: "a", name: "銀行", balance: 100000, asOf: "2026-11-30" }, W = { id: "w", name: "現金", asOf: "" }, C = { id: "c", name: "カード" };
