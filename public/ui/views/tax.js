@@ -2,21 +2,15 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc } from "../format.js";
 import { cell, acell, rcell, fixedCell } from "../cells.js";
+import { fetchedMessage, placeSelects, bindPlace } from "../parts/municipality.js";
 import { openSlip } from "../dialogs/slipDialog.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { DISABILITY_KINDS } from "../../domain/tax/disability.js";
 import { SPOUSE_KINDS, SINGLE_KINDS, STUDENT_KINDS } from "../../domain/tax/personalDeductions.js";
 import { residentSettingIndex } from "../../domain/tax/residentTax.js";
-import { PREF_NAMES, citiesOf, presetWarnings } from "../../domain/tax/municipalities.js";
+import { presetWarnings } from "../../domain/tax/municipalities.js";
 
 const pct = x => x == null ? "" : (x * 100).toFixed(1) + "%";
-
-// 取得の結果を知らせる文
-function fetchedMessage(){
-  const I = app.rates.info, n = (I.errors || []).length;
-  if (!I.fetchedAt) return "国税庁・総務省の税率は取れていません（組み込みの値で計算します）";
-  return n ? `税率・控除のうち ${n} 件が読めませんでした（前の値か組み込みの値で計算します）` : `${I.fetchedAt.slice(0, 4)}年の税率・控除の金額はすべて取得済みです`;
-}
 
 export function renderTax(){
   const D = app.store.doc, S = app.services, R = computeAll(D), T = D.tax, ys = R.years;
@@ -74,9 +68,7 @@ export function renderTax(){
     <div class="row" style="margin-bottom:8px"><span class="hint">${fy}年度（${reiwa(fy)}）の住民税（${fy}年6月〜${fy + 1}年5月に天引き・${fy - 1}年の所得から計算）に使う設定。${y}年の所得の住民税（${y + 1}年度）は ${y + 1}年の画面の設定を使います${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
       <span class="sp"></span>${lock ? `<button class="b" id="rsManual" title="自治体独自の上乗せなどを直すとき。年 1 回の自動更新は止まります（自治体を選び直すと自動に戻ります）">税率を手で直す</button>` : ""}${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
     <div class="row rsplace" style="margin-bottom:8px">
-      <label>都道府県 <select class="f" id="rsPref" aria-label="都道府県"><option value="">選ぶ</option>${PREF_NAMES.map(n => `<option ${rs.pref === n ? "selected" : ""}>${n}</option>`).join("")}</select></label>
-      <label>市区町村 <select class="f" id="rsCity" aria-label="市区町村" ${rs.pref ? "" : "disabled"}><option value="">選ぶ</option>${
-        [...new Set([...citiesOf(rs.pref), ...(rs.city ? [rs.city] : [])])].map(n => `<option ${rs.city === n ? "selected" : ""}>${esc(n)}</option>`).join("")}</select></label>
+      ${placeSelects(rs)}
       <span class="hint">${fy}年1月1日に住民票があった自治体を選ぶと、税率と均等割が入り、今年の税率をまだ取っていなければ国税庁・総務省から取ります。以後は年に 1 回、自動で更新します（会社の所在地ではありません）</span>
     </div>
     ${presetWarnings(rs.pref, rs.city, fy).map(w => `<p class="hint neg">⚠️ ${esc(w)}。延長されていればそのまま、終わっていれば均等割・税率を直してください</p>`).join("")}
@@ -180,17 +172,7 @@ export function renderTax(){
     catch (err) { app.setStatus("税率・控除の金額を取れませんでした: " + err.message); }
     app.whenIdle(() => S.syncResidentRates(now));
   };
-  // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
-  const place = async () => {
-    const city = $("#rsCity").value;
-    if (!S.applyMunicipality(ri, $("#rsPref").value, city, fy)) return;
-    app.setStatus(`${city}の税率を入れました。今年の税率を確かめています…`);
-    try { await app.rates.ensureThisYear(); app.setStatus(`${city}の税率を入れました。${fetchedMessage()}`); }
-    catch (err) { app.setStatus(`${city}の税率を入れました（今年の税率は取れなかったので、組み込みの値で計算します: ${err.message}）`); }
-    app.whenIdle(() => S.syncResidentRates(fy)); // 取っている間に、ほかの欄へ書き始めていることがある
-  };
-  $("#rsPref").onchange = () => { $("#rsCity").value = ""; place(); }; // 都道府県を変えたら市区町村は選び直す
-  $("#rsCity").onchange = place;
+  bindPlace(ri, fy);
   $("#rst").onchange = e => { const c = e.target.closest("[data-des]"); if (c) S.setDesignated(c.dataset.des, c.checked); };
   const go = v => { V.taxYear = v; app.render(); };
   $("#tyYear").onchange = e => go(Number(e.target.value));

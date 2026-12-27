@@ -118,6 +118,7 @@ def blank_document(own_tables=True):
             ref.update(json.load(f).get("ref", {}))
     return {
         "version": 1,
+        "setup": True,  # 最初に開いたとき、初期設定の画面を出す（終えると消える）
         "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
         "overview": default_overview(datetime.date.today().year),
         "transactions": [],

@@ -88,7 +88,30 @@ async function load() {
 const now = new Date(), Y = now.getFullYear();
 const bv = () => js(`return [+document.querySelector("#bYear").value, +document.querySelector("#bMonth").value, [...document.querySelectorAll(".kpi .l")].at(-1).textContent]`);
 const bset = (id, v) => js(`const s = document.querySelector("${id}"); s.value = "${v}"; s.dispatchEvent(new Event("change")); return 1;`);
-await load(); await tab(3);
+/* ---------- 初期設定 ---------- */
+await load();
+{ const q = v => js(`return ${v}`), press = async sel => { await js(`document.querySelector(${JSON.stringify(sel)}).click(); return 1;`); await sleep(150); }, choose = async (sel, v) => { await js(`const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(200); };
+  await js(`window.confirm = () => true; return 1;`);
+  const step = () => q(`document.querySelector(".steps .on")?.textContent.replace(/^\\S+ /, "") || ""`);
+  eq("空の家計簿を開くと、初期設定が出る", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`!!document.querySelector("nav button.on")`)], ["資産", 2, false]);
+  await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-name="電子マネー"]');
+  eq("初期設定: 資産の残高を入れ、選んだ名前で足せる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => [...r.querySelectorAll("input")].map(i => i.value))`), [["現金", ""], ["銀行口座", "300,000"], ["電子マネー", ""]]);
+  await press('[data-asdel="2"]'); eq("初期設定: 資産を消せる", await q(`document.querySelectorAll("#suAs [data-asdel]").length`), 2);
+  await press("#suNext"); await choose('[data-day="payday"]', "25"); await press("#suNext"); const n = await q(`document.querySelectorAll("#suExT tbody tr").length`);
+  await press("#suEx"); const added = await q(`document.querySelectorAll("#suExT tbody tr").length`); await js(`[...document.querySelectorAll('#suExT [data-del]')].at(-1).click(); return 1;`); await sleep(150);
+  eq("初期設定: 支出の項目を足して消せる", [await step(), added - n, await q(`document.querySelectorAll("#suExT tbody tr").length`) - n], ["収入と支出", 1, 0]);
+  await press("#suNext"); await js(`document.querySelector("#suLabel [name=label]").value = "ペット"; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
+  const labels = () => q(`[...document.querySelectorAll("#suLabels .chip")].map(e => e.firstChild.textContent)`), l1 = await labels(); await js(`[...document.querySelectorAll("#suLabels .chip")].find(e => e.textContent.startsWith("ペット")).querySelector("button").click(); return 1;`); await sleep(150);
+  eq("初期設定: ラベルは「計上済」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "計上済"], false]);
+  await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
+  await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]); await choose("#rsPref", "");
+  await press("#suNext"); await waitSaved(); const d = await serverDoc();
+  eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf], ["", false, 25, 300000, true]);
+  await load(); const again = await step(); await press("#setupBtn"); const open = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await tab(1);
+  eq("初期設定: 次からは出ず、⚙️ で開き、タブで離れられる", [again, open, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", "", true]);
+  await waitSaved(); }
+
+await tab(3);
 eq("予算: 明細が無くても今月が選ばれ、12 か月から選べる", [(await bv()).slice(0, 2), await js(`return document.querySelector("#bMonth").options.length`)], [[Y, now.getMonth() + 1], 12]);
 await bset("#bMonth", 1); await js(`document.querySelector("#bPrev").click(); return 1;`);
 { const v = await bv(); eq("予算: 1月で ‹ を押すと前の年の 12 月", [v[0], v[1], v[2].includes("12月")], [Y - 1, 12, true]); }
@@ -112,7 +135,7 @@ eq("既定の項目が収支表に出る", await js(`return [...document.querySe
 const dates = payDates(Y);
 D0.overview.year = Y;
 const newAssets = D0.assets; delete D0.assets; // 資産を作る前からある家計簿と同じ形で始める
-eq("空の家計簿には、現金と銀行口座が入っている", newAssets.map(x => [x.name, x.asOf]), [["現金", ""], ["銀行口座", ""]]);
+eq("空の家計簿には、現金と銀行口座が入っている", newAssets.map(x => x.name), ["現金", "銀行口座"]);
 D0.overview.incomes = [{ id: "in1", name: "給与", account: "A銀行", values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 300000])) }];
 D0.overview.expenses = [{ id: "ex1", group: "住居", name: "家賃", budget: 80000, values: Object.fromEntries(dates.filter((d, i) => i % 2 === 0).map(d => [d, 80000])) },
                         { id: "ex2", group: "通信", name: "スマホ", budget: null, values: {} }];

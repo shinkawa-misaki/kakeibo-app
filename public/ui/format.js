@@ -7,3 +7,4 @@ export const today = () => { const d = new Date(); return new Date(d - d.getTime
 export const mLabel = m => `${Number(m.slice(5))}月`;
 export const dLabel = d => `${Number(d.slice(5,7))}/${Number(d.slice(8))}`;
 export const ymLabel = s => `${Number(s.slice(5))}月`;
+export const yesterday = () => { const d = new Date(today() + "T00:00:00Z"); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };

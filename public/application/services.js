@@ -4,7 +4,7 @@ import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/resid
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
-import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { ALREADY_COUNTED, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
@@ -74,7 +74,7 @@ export function createServices(store) {
     setTransactionLabel(i, label) { const n = applyLabel(D().transactions, D().transactions[i], label); commit(); return n; },
     removeTransaction(i) { D().transactions.splice(i, 1); commit(); },
     /* ---------- 資産と振替 ---------- */
-    addAsset(asOf) { (D().assets ??= []).push(newAsset(newId("as"), asOf)); commit(); },
+    addAsset(asOf, name) { (D().assets ??= []).push({ ...newAsset(newId("as"), asOf), ...(name ? { name } : {}) }); commit(); },
     // 明細で使っている資産は消さない（使っている件数を返す。消したら 0）
     removeAsset(i) { const n = assetUses(D().transactions, D().assets[i].id); if (!n) { D().assets.splice(i, 1); commit(); } return n; },
     setTransactionAsset(i, asset) { const t = D().transactions[i]; if (asset) t.asset = asset; else delete t.asset; commit(); },
@@ -85,6 +85,13 @@ export function createServices(store) {
       if (drop) D().transactions.splice(D().transactions.indexOf(drop), 1);
       commit();
     },
+    /* ---------- 初期設定 ---------- */
+    // 最初から入っている資産に基準日を入れる（今の残高を入れれば、今日からの明細で増減する）
+    initSetup(asOf) { const as = (D().assets || []).filter(a => !a.asOf); for (const a of as) a.asOf = asOf; if (as.length) commit(AUTO); },
+    finishSetup() { if (D().setup) { delete D().setup; commit(); } },
+    addLabel(l) { const ls = D().labels, name = l.trim(); if (!name || ls.includes(name)) return false; const at = ls.indexOf(ALREADY_COUNTED); ls.splice(at < 0 ? ls.length : at, 0, name); commit(); return true; },
+    // 明細で使っているラベルは消さない（使っている件数を返す。消したら 0）
+    removeLabel(l) { const n = D().transactions.filter(t => t.label === l).length; if (!n) { D().labels = D().labels.filter(x => x !== l); commit(); } return n; },
     setLabels(labels) { D().labels = labels; commit(); },
 
     /* ---------- 予算 ---------- */

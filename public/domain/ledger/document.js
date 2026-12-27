@@ -20,6 +20,9 @@ export function newLedger(blank, now) {
   return doc;
 }
 
+// 初期設定の画面を最初に出すか。setup は空の家計簿だけに付いていて、設定を終えると消える。もう使い始めていれば出さない
+export const needsSetup = d => !!d.setup && !d.transactions.length && !d.salary.rows.length;
+
 // 収支タブで見ている年は、端末ごとに違ってよいので同期しない
 const shared = d => ({...d, overview: {...d.overview, year: 0}});
 export const sameLedger = (a, b) => equal(shared(a), shared(b));
