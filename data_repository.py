@@ -43,6 +43,10 @@ def extract_year(doc, year):
         formulas = pick(values.get("formulas", {}), ok)
         return {**pick(values, ok), **({"formulas": formulas} if formulas else {})}
 
+    before = f"{year - 1}-12-31"  # 資産の残高は、前の年の終わりの残高から始める
+    for a in out.get("assets", []):
+        if not a.get("asOf") or a["asOf"] < before:
+            a["balance"], a["asOf"] = asset_balance(a, out.get("transactions", []), before), before
     if "transactions" in out:
         out["transactions"] = [t for t in out["transactions"] if in_year(t.get("date", ""))]
     if "overview" in out:
@@ -62,6 +66,22 @@ def extract_year(doc, year):
     if "tax" in out:
         out["tax"]["years"] = pick(out["tax"].get("years", {}), lambda k: int(k) <= year)
     return out
+
+
+def asset_balance(asset, transactions, until):
+    """until までの明細を数えた、資産の残高（画面の assets.js と同じ計算）"""
+    n = lambda v: v if isinstance(v, (int, float)) else 0  # noqa: E731
+    total = n(asset.get("balance"))
+    for t in transactions:
+        date = t.get("date", "")
+        if (asset.get("asOf") and date <= asset["asOf"]) or date > until:
+            continue
+        move = n(t.get("deposit")) - n(t.get("amount"))
+        if t.get("asset") == asset["id"]:
+            total += move
+        elif t.get("transfer") == asset["id"]:
+            total -= move
+    return total
 
 
 def balance_at_first_month(fixed, year):

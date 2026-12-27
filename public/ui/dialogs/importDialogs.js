@@ -4,7 +4,11 @@ import { $, yen, esc } from "../format.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import * as X from "../../infrastructure/bankCsv.js";
 import { applyLabel } from "../../domain/ledger/transaction.js";
-import { labelOptions } from "../cells.js";
+import { labelOptions, assetOptions } from "../cells.js";
+
+// どの資産（口座・カード）の明細として取り込むか。資産が無ければ出さない
+const assetPicker = () => (app.store.doc.assets || []).length ? `<div class="row" style="margin:8px 0"><label>どの資産の明細か <select class="f" id="impAsset">${assetOptions(app.store.doc.assets, "")}</select></label></div>` : "";
+const withAsset = list => { const asset = $("#impAsset")?.value; return list.map(({ asset: _, ...p }) => asset ? { ...p, asset } : p); };
 
 export function openPaste(){
   const S = app.services;
@@ -13,17 +17,19 @@ export function openPaste(){
     <p class="hint">銀行やカードの明細をスプレッドシートや Web 画面からコピーして貼り付けてください。1 行 1 件、タブ・カンマ区切り。<br>
     列は自動判定します: 日付（2026/11/23 など）・金額・内容。金額が 2 つあれば 1 つ目を出金、2 つ目を入金として扱います（残高らしき最後の数値は無視）。</p>
     <textarea class="f" id="pasteText" rows="10" style="width:100%" placeholder="2026/11/23\t5599\t\tPAYPAY\t7552"></textarea>
+    ${assetPicker()}
     <div id="pastePrev" class="hint" style="margin:8px 0"></div>
     <div class="row" style="justify-content:flex-end"><button class="b" value="cancel">キャンセル</button><button class="b p" id="pasteGo" value="ok">取り込む</button></div>`;
   const ta = $("#pasteText"), prev = $("#pastePrev");
   let parsed = [];
   ta.oninput = () => {
     const d = S.dropAdjacentDuplicates(S.parsePasted(ta.value));
-    parsed = d.kept;
+    parsed = withAsset(d.kept);
     const dup = parsed.filter(S.isDuplicate).length;
     prev.innerHTML = parsed.length ? `${parsed.length + d.dropped.length} 件を認識（うち重複 ${dup + d.dropped.length} 件はスキップ）<br>` +
       parsed.slice(0, 5).map(p => `${p.date} 出金${yen(p.amount)} 入金${yen(p.deposit)} ${esc(p.description)} → ${esc(p.label || "未分類")}`).join("<br>") : "";
   };
+  $("#impAsset") && ($("#impAsset").onchange = ta.oninput);
   $("#dlg").onclose = () => {
     if ($("#dlg").returnValue !== "ok") return;
     const add = S.importTransactions(parsed);
@@ -38,6 +44,7 @@ export function openCsv(){
   f.innerHTML = `<h3 style="margin-top:0">銀行・カードのCSVファイルを取り込む</h3>
     <p class="hint">銀行・デビットカード・クレジットカードのサイトから書き出した CSV を選ぶか、下の枠にドラッグしてください。文字コード（UTF-8 / Shift_JIS / EUC-JP / UTF-16）・見出しの行・列は自動で判定します。カードの返品・取消はマイナスの金額や「取消」の区分から入金として取り込みます。違っていたら選び直してください。</p>
     <label class="drop" id="csvDrop"><input type="file" id="csvFile" accept=".csv,.txt,text/csv,text/plain"><span id="csvName" class="hint">ここに CSV をドラッグ</span></label>
+    ${assetPicker()}
     <div id="csvOpts"></div>
     <div id="csvPrev"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" id="csvGo" value="ok" disabled>取り込む</button></div>`;
@@ -77,7 +84,7 @@ export function openCsv(){
   // 列の割り当てから明細を作り直す（前後の重複を除き、過去の明細からラベルを自動で付ける）
   const preview = () => {
     const d = S.dropAdjacentDuplicates(S.withGuessedLabels(X.toTransactions(rows, map)));
-    tx = d.kept; adj = d.dropped.length;
+    tx = withAsset(d.kept); adj = d.dropped.length;
     renderPreview();
   };
   const renderPreview = () => {
@@ -97,6 +104,7 @@ export function openCsv(){
     $("#csvGo").disabled = !tx.filter(t => !S.isDuplicate(t)).length;
   };
 
+  $("#impAsset") && ($("#impAsset").onchange = () => { tx = withAsset(tx); if (map) renderPreview(); }); // 選び直したラベルは残す
   const labelOpts = l => labelOptions(app.store.doc.labels, l);
   // 取り込む前にラベルを選び直す（同じ内容で未分類の行にも反映）
   $("#csvPrev").onchange = e => {
