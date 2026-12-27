@@ -5,6 +5,8 @@
 const num = v => typeof v === "number" ? v : 0;
 
 export const isTransfer = t => !!t.transfer;
+// 「どこから」「どこへ」を使えるか。振替には 2 つ要るので、資産が 2 件そろうまでは使わない
+export const canRoute = assets => (assets || []).length >= 2;
 
 // 資産ごとの残高。until（年月日）までの明細を数える。使っている資産が決まっていない明細は数えない
 export function assetBalance(a, transactions, until) {
@@ -24,7 +26,7 @@ export const assetUses = (transactions, id) => transactions.filter(t => t.asset 
 
 const DAY = 86400000, near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * DAY; // 銀行の間の振込は、休みをはさむと着くのが遅れる
 // p が、振替 t の相手側の明細か（資産 A から B への振替があるとき、B の明細に出てくる同じ額の入金）
-export const isOtherLeg = (t, p) => !!t.transfer && !p.transfer && t.transfer === p.asset && t.asset !== p.asset
+export const isOtherLeg = (t, p) => !!t.transfer && (!p.transfer || p.transfer === t.asset) && t.transfer === p.asset && t.asset !== p.asset
   && num(t.amount) === num(p.deposit) && num(t.deposit) === num(p.amount) && near(t.date, p.date);
 // 明細 t を other との振替にするとき、もう入っている相手側の明細（日付が近いもの）。無ければ null
 export function findOtherLeg(transactions, t, other) {

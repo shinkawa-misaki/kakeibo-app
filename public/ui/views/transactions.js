@@ -2,7 +2,7 @@
 import { app, viewState } from "../app.js";
 import { $, yen, esc, today, mLabel } from "../format.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
-import { assetBalance, isTransfer, isOutgoing, transferRoutes } from "../../domain/ledger/assets.js";
+import { assetBalance, canRoute, isTransfer, isOutgoing, transferRoutes } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import { transactionMonths, labelTotals } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
@@ -16,9 +16,10 @@ export function renderTx(){
   const months = transactionMonths(D.transactions);
   if (!V.txMonth || (!months.includes(V.txMonth) && V.txMonth !== "all")) V.txMonth = months[0] || ym(today());
   const inMonth = D.transactions.filter(t => V.txMonth === "all" || ym(t.date) === V.txMonth);
-  // 資産が 1 つも無ければ、資産・振替の欄は出さない
-  const assets = D.assets || [], hasAssets = assets.length > 0;
-  if (!assets.some(a => a.id === V.txAsset)) V.txAsset = "";
+  // 資産が 2 件そろうまでは、「どこから」「どこへ」と資産での絞り込みを出さない
+  const assets = D.assets || [], hasAssets = canRoute(assets);
+  if (!hasAssets || !assets.some(a => a.id === V.txAsset)) V.txAsset = "";
+  if (!hasAssets && V.txFilter === TRANSFER) V.txFilter = "";
   if (!assets.some(a => a.id === V.txAdd)) V.txAdd = assets[0]?.id || "";
   const shown = inMonth.filter(t => !V.txFilter || (V.txFilter === TRANSFER ? isTransfer(t) : !isTransfer(t) && (t.label === V.txFilter || (V.txFilter === "未分類" && !t.label))))
     .filter(t => !V.txAsset || t.asset === V.txAsset || t.transfer === V.txAsset)
@@ -27,13 +28,13 @@ export function renderTx(){
   const byLabel = Object.entries(tot).filter(([, v]) => v).sort((a, b) => b[1] - a[1]); // 振替は labelTotals が除いている
   const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot["計上済"] || 0);
   const dep = inMonth.reduce((a, t) => a + (isTransfer(t) ? 0 : Number(t.deposit) || 0), 0);
-  const routes = transferRoutes(inMonth), nameOf = id => assets.find(a => a.id === id)?.name ?? "（消した資産）";
+  const routes = transferRoutes(inMonth), nameOf = id => !id ? "（資産なし）" : assets.find(a => a.id === id)?.name ?? "（消した資産）";
   const max = Math.max(1, ...byLabel.map(([, v]) => v));
   const opts = l => labelOptions(D.labels, l);
   // 明細の「どこから」「どこへ」。片方がその明細の資産、もう片方が振替の相手（選ばなければ、ふつうの支出・収入）
   const routeCells = (t, i) => {
-    const out = isOutgoing(t), own = `<td class="t"><select class="f" data-asset="${i}" aria-label="${out ? "どこから" : "どこへ"}">${assetOptions(assets, t.asset, { except: t.transfer, none: isTransfer(t) ? null : undefined })}</select></td>`;
-    const other = `<td class="t">${t.asset ? `<select class="f" data-transfer="${i}" aria-label="${out ? "どこへ" : "どこから"}">${assetOptions(assets, t.transfer, { none: out ? "支出" : "収入", except: t.asset })}</select>` : `<span class="fixed hint">${out ? "支出" : "収入"}</span>`}</td>`;
+    const out = isOutgoing(t), own = `<td class="t"><select class="f" data-asset="${i}" aria-label="${out ? "どこから" : "どこへ"}">${assetOptions(assets, t.asset, { except: t.transfer })}</select></td>`;
+    const other = `<td class="t"><select class="f" data-transfer="${i}" aria-label="${out ? "どこへ" : "どこから"}">${assetOptions(assets, t.transfer, { none: out ? "支出" : "収入", except: t.asset })}</select></td>`;
     return out ? own + other : other + own;
   };
   $("#view").innerHTML = `
@@ -159,7 +160,8 @@ function assetCard(assets, transactions){
       <tbody>${assets.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w")}</td><td><b class="${left[i] < 0 ? "neg" : ""}">${yen(left[i])}</b></td>
         <td class="t"><input class="c w" type="date" data-path="assets|${i}|asOf" value="${esc(a.asOf)}" aria-label="${esc(a.name)} の基準日"></td><td>${cell(`assets|${i}|balance`, a.balance)}</td>
         <td><button class="x" data-asdel="${i}" title="削除">✕</button></td></tr>`).join("")}
-      <tr class="sum"><td class="t">合計</td><td>${yen(left.reduce((x, v) => x + v, 0))}</td><td></td><td></td><td></td></tr></tbody></table></div>` : `<p>現金・銀行口座・カードなどを登録すると、残高と振替を付けられます。<b>「＋ 資産」</b>を押して、名前と今の残高を入れてください。登録すると、明細に「どこから」「どこへ」の欄が出ます。</p>`}
+      <tr class="sum"><td class="t">合計</td><td>${yen(left.reduce((x, v) => x + v, 0))}</td><td></td><td></td><td></td></tr></tbody></table></div>` : `<p>現金・銀行口座・カードなどを登録すると、残高と振替を付けられます。<b>「＋ 資産」</b>を押して、名前と今の残高を入れてください。</p>`}
+    ${canRoute(assets) ? "" : `<p class="hint" id="asNeed">資産を 2 件以上登録すると、明細に「どこから」「どこへ」の欄が出て、振替を付けられます（今は ${assets.length} 件）。</p>`}
     <p class="hint">今の残高 ＝ 基準日の残高（その日の終わりの額）＋ 基準日の翌日から今日までの明細。基準日を空にすると、入れた明細をすべて数えます。数えるのは、「どこから」「どこへ」で資産を選んだ明細だけです。<br>
       口座の間の移動・ATM の引き出し・カードの引き落としは、「どこから」「どこへ」の両方に資産を選ぶと振替になり、支出にも入金にも数えません。クレジットカードも資産に足すと、使った分がマイナスの残高になります。</p>
   </div>`;

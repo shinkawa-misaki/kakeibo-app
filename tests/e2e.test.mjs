@@ -268,7 +268,13 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
 /* ---------- 明細: 資産と振替 ---------- */
 { await tab(2); const D1 = await serverDoc(), q = v => js(`return ${v}`), kpi = () => js(`return [...document.querySelectorAll(".kpi .v")].slice(1, 3).map(e => +e.textContent.replaceAll(",", ""))`);
   eq("資産が無ければ、資産・振替の欄は出ない", await q(`[!!document.querySelector("#txt [data-asset]"), !!document.querySelector("#txAdd [name=transfer]"), !!document.querySelector("#asAdd")]`), [false, false, true]);
-  for (const i of [0, 1]) { await js(`document.querySelector("#asAdd").click(); return 1;`); await sleep(150); await typeInto(`[data-path="assets|${i}|name"]`, ["銀行", "現金"][i]); await sleep(100); await typeInto(`[data-path="assets|${i}|balance"]`, ["100000", "5000"][i]); await sleep(100); }
+  const shownCols = () => q(`[!!document.querySelector("#txt [data-asset]"), !!document.querySelector("#txt [data-transfer]"), !!document.querySelector("#txAdd [name=transfer]"), !!document.querySelector("#txAssetFilter"), !!document.querySelector("#asNeed")]`);
+  for (const i of [0, 1]) { if (i) eq("資産が 1 件では、どこから・どこへは使えない", await shownCols(), [false, false, false, false, true]);
+    await js(`document.querySelector("#asAdd").click(); return 1;`); await sleep(150); await typeInto(`[data-path="assets|${i}|name"]`, ["銀行", "現金"][i]); await sleep(100); await typeInto(`[data-path="assets|${i}|balance"]`, ["100000", "5000"][i]); await sleep(100); }
+  eq("資産が 2 件そろうと、どこから・どこへが使える", await shownCols(), [true, true, true, true, false]);
+  { const n = await q(`document.querySelectorAll("#txt tbody tr").length`); eq("資産を選んでいない明細でも、どこから・どこへの両方を選べる", await q(`[...document.querySelectorAll("#txt [data-asset], #txt [data-transfer]")].filter(e => !e.disabled).length`), n * 2);
+    const pick = (sel, v) => js(`const s = document.querySelector('#txt tbody tr ${sel}'); s.value = s.options[${v}].value; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`), t0 = async () => { const id = await q(`document.querySelector("#txt [data-asset]").dataset.asset`); await waitSaved(); const t = (await serverDoc()).transactions[id]; return [!!t.asset, !!t.transfer]; };
+    await pick("[data-transfer]", 2); const a = await t0(); await pick("[data-asset]", 1); const b = await t0(); await pick("[data-transfer]", 0); await pick("[data-asset]", 0); eq("どこへを先に選んでから、どこからを選べる。両方とも戻せる", [a, b, await t0()], [[false, true], [true, true], [false, false]]); }
   const add = async (amount, desc, to) => { await js(`const f = document.querySelector("#txAdd"); f.date.value = new Date(Date.now() - new Date().getTimezoneOffset() * 60000).toISOString().slice(0, 10); f.amount.value = "${amount}"; f.description.value = "${desc}"; f.transfer.value = ${to ? "f.transfer.options[" + to + "].value" : '""'}; f.querySelector("button").click(); return 1;`); await sleep(250); };
   await add(700, "おやつ"); const k0 = await kpi(); await add(20000, "ATM", 2);
   const left = () => js(`return [...document.querySelectorAll("#ast tbody tr")].map(r => r.cells[1].textContent)`);
@@ -286,10 +292,23 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   eq("振替にする前は、両方の明細で残高が動く", await left(), ["76,300", "28,000", "104,300"]);
   await row("引き出し", "[data-transfer]", 1); await waitSaved(); d = await serverDoc();
   eq("振替: 相手側の明細を消して 1 件にまとめ、残高は二重に動かない", [await at("受け取り"), await left(), await kpi()], [-1, ["76,300", "28,000", "104,300"], k0]);
+  // CSV の取り込みで資産と振替を選ぶ（銀行の CSV に、もう入っている現金側の入金の相手がある）
+  { await js(`const f = document.querySelector("#txAdd"); f.asset.value = f.asset.options[2].value; f.deposit.value = "4000"; f.description.value = "現金の受け取り"; f.querySelector("button").click(); return 1;`); await sleep(250);
+    const day = await q(`document.querySelector("#txAdd [name=date]").value`), n0 = await q(`document.querySelectorAll("#txt tbody tr").length`);
+    await js(`document.querySelector("#csvBtn").click(); await new Promise(r => setTimeout(r, 100)); const dt = new DataTransfer(); dt.items.add(new File(["日付,出金,入金,内容\\n${day},4000,,ATM 出金\\n${day},6000,,ATM 出金2\\n${day},150,,パン屋\\n"], "b.csv", { type: "text/csv" })); const i = document.querySelector("#csvFile"); i.files = dt.files; i.dispatchEvent(new Event("change")); return 1;`); await sleep(300);
+    const heads = () => q(`[...document.querySelectorAll("#csvPrev th")].map(e => e.textContent)`), base = ["日付", "出金", "入金", "内容", "ラベル"], pickA = v => js(`const s = document.querySelector("#impAsset"); s.value = s.options[${v}].value; s.dispatchEvent(new Event("change")); return 1;`);
+    eq("CSV: 資産を選ばなければ、どこから・どこへは出ない", await heads(), base);
+    await pickA(1); eq("CSV: 資産を選ぶと、どこから・どこへが出る", [await heads(), await q(`[...document.querySelectorAll("#csvPrev tbody tr")].map(r => r.cells[4].textContent)`)], [["日付", "出金", "入金", "内容", "どこから", "どこへ", "ラベル"], ["銀行", "銀行", "銀行"]]);
+    for (const i of [0, 1]) await js(`const s = document.querySelector('[data-route="${i}"]'); s.value = s.options[1].value; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+    await pickA(0); eq("CSV: 資産を外すと、また隠れる", await heads(), base); await pickA(1);
+    for (const i of [0, 1]) await js(`const s = document.querySelector('[data-route="${i}"]'); s.value = s.options[1].value; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+    await js(`document.querySelector("#csvGo").click(); return 1;`); await waitSaved();
+    eq("CSV: 振替の相手がもう入っていれば 1 件にまとめ、残高は両方が 1 回ずつ動く", [await q(`document.querySelectorAll("#txt tbody tr").length`) - n0, await left(), (await q(`document.querySelector("#status").textContent`)).includes("振替にしました")], [2, ["66,150", "38,000", "104,150"], true]);
+  }
   await js(`document.querySelector("[data-asdel]").click(); return 1;`); await sleep(150);
   eq("使っている資産は消さずに知らせる", await q(`[document.querySelectorAll("[data-asdel]").length, document.querySelector("#status").textContent.includes("使っている")]`), [2, true]);
   await js(`const s = document.querySelector("#txFilter"); s.value = "*transfer"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150);
-  eq("振替だけに絞れる", await q(`document.querySelectorAll("#txt tbody tr").length`), 2);
+  eq("振替だけに絞れる", await q(`document.querySelectorAll("#txt tbody tr").length`), 4);
   await js(`const s = document.querySelector("#txFilter"); s.value = ""; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150); }
 
 /* ---------- 給与: 自動で計算する欄は直せない・✎ で実績を直す・✓ と ↺ ---------- */

@@ -4,11 +4,19 @@ import { $, yen, esc } from "../format.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import * as X from "../../infrastructure/bankCsv.js";
 import { applyLabel } from "../../domain/ledger/transaction.js";
+import { canRoute, isOutgoing, isTransfer } from "../../domain/ledger/assets.js";
 import { labelOptions, assetOptions } from "../cells.js";
 
-// どの資産（口座・カード）の明細として取り込むか。資産が無ければ出さない
-const assetPicker = () => (app.store.doc.assets || []).length ? `<div class="row" style="margin:8px 0"><label>どの資産の明細か <select class="f" id="impAsset">${assetOptions(app.store.doc.assets, "")}</select></label></div>` : "";
-const withAsset = list => { const asset = $("#impAsset")?.value; return list.map(({ asset: _, ...p }) => asset ? { ...p, asset } : p); };
+// どの資産（口座・カード）の明細として取り込むか。資産が 2 件そろうまでは出さない
+const assetPicker = () => canRoute(app.store.doc.assets) ? `<div class="row" style="margin:8px 0"><label>どの資産の明細か <select class="f" id="impAsset">${assetOptions(app.store.doc.assets, "")}</select></label></div>` : "";
+const pickedAsset = () => $("#impAsset")?.value || "";
+// 選んだ資産を明細に付ける。資産を外したら、振替も外す
+const withAsset = list => { const asset = pickedAsset(); return list.map(({ asset: _, transfer, ...p }) => asset ? { ...p, asset, ...(transfer && transfer !== asset ? { transfer } : {}) } : p); };
+const importList = list => {
+  const { add, merged } = app.services.importTransactions(list);
+  if (add.length) { viewState.txMonth = ym(add[0].date); app.render(); }
+  app.setStatus(`${add.length} 件を取り込みました${merged ? `。${merged} 件は、もう入っている相手側の明細を振替にしました` : ""}`);
+};
 
 export function openPaste(){
   const S = app.services;
@@ -32,9 +40,7 @@ export function openPaste(){
   $("#impAsset") && ($("#impAsset").onchange = ta.oninput);
   $("#dlg").onclose = () => {
     if ($("#dlg").returnValue !== "ok") return;
-    const add = S.importTransactions(parsed);
-    if (add.length) viewState.txMonth = ym(add[0].date);
-    app.setStatus(`${add.length} 件を取り込みました`);
+    importList(parsed);
   };
   $("#dlg").showModal();
 }
@@ -89,7 +95,7 @@ export function openCsv(){
   };
   const renderPreview = () => {
     const dup = tx.filter(S.isDuplicate).length, dates = tx.map(t => t.date).sort();
-    const auto = tx.filter(t => t.label).length;
+    const plain = tx.filter(t => !isTransfer(t)), auto = plain.filter(t => t.label).length, own = pickedAsset(); // 資産を選んだときだけ「どこから」「どこへ」を出す
     const warn = map.date < 0 && !(map.dateY >= 0 && map.dateM >= 0 && map.dateD >= 0) ? "日付の列を選んでください" : (map.out < 0 && map.in < 0 && map.signed < 0) ? "出金・入金・金額のどれかの列を選んでください" : "";
     const notes = [
       adj ? `同じ日に前後で同じ明細 ${adj} 件を重複として除きました` : "",
@@ -97,19 +103,25 @@ export function openCsv(){
     ].filter(Boolean).join("。");
     $("#csvPrev").innerHTML = (warn ? `<p class="hint" style="color:var(--neg)">${warn}</p>` : "") +
       `<p class="hint">${tx.length + adj} 件を認識${dates.length ? `（${dates[0]} 〜 ${dates.at(-1)}）` : ""}${notes ? `。${notes}` : ""}</p>` +
-      (tx.length ? `<p class="hint">🏷️ 過去の明細から <b>${auto} 件</b>にラベルを自動で付けました（未分類 ${tx.length - auto} 件）。ラベルを選び直すと、同じ内容で未分類の行にも付きます。</p>` +
-      `<div class="scroll" style="max-height:40vh"><table><thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th><th class="t">ラベル</th></tr></thead><tbody>${
-        tx.map((t, i) => `<tr class="${S.isDuplicate(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td><td class="t"><select class="f" data-i="${i}" aria-label="${esc(t.description)} のラベル">${labelOpts(t.label)}</select></td></tr>`).join("")
+      (tx.length ? `<p class="hint">🏷️ 過去の明細から <b>${auto} 件</b>にラベルを自動で付けました（未分類 ${plain.length - auto} 件）。ラベルを選び直すと、同じ内容で未分類の行にも付きます。${own ? "「支出」「収入」を相手の資産に選び直すと、振替になります。" : ""}</p>` +
+      `<div class="scroll" style="max-height:40vh"><table><thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th>${own ? `<th class="t">どこから</th><th class="t">どこへ</th>` : ""}<th class="t">ラベル</th></tr></thead><tbody>${
+        tx.map((t, i) => `<tr class="${S.isDuplicate(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td>${own ? routeCells(t, i) : ""}<td class="t">${isTransfer(t) ? `<span class="fixed">⇄ 振替</span>` : `<select class="f" data-i="${i}" aria-label="${esc(t.description)} のラベル">${labelOpts(t.label)}</select>`}</td></tr>`).join("")
       }</tbody></table></div>` : "");
     $("#csvGo").disabled = !tx.filter(t => !S.isDuplicate(t)).length;
   };
 
   $("#impAsset") && ($("#impAsset").onchange = () => { tx = withAsset(tx); if (map) renderPreview(); }); // 選び直したラベルは残す
+  const routeCells = (t, i) => {
+    const assets = app.store.doc.assets, out = isOutgoing(t), own = `<td class="t">${esc(assets.find(a => a.id === t.asset)?.name)}</td>`;
+    const other = `<td class="t"><select class="f" data-route="${i}" aria-label="${esc(t.description)} ${out ? "どこへ" : "どこから"}">${assetOptions(assets, t.transfer, { none: out ? "支出" : "収入", except: t.asset })}</select></td>`;
+    return out ? own + other : other + own;
+  };
   const labelOpts = l => labelOptions(app.store.doc.labels, l);
-  // 取り込む前にラベルを選び直す（同じ内容で未分類の行にも反映）
+  // 取り込む前にラベルや振替の相手を選び直す（同じ内容で未分類の行にも反映）
   $("#csvPrev").onchange = e => {
-    const i = e.target.dataset.i; if (i == null) return;
-    applyLabel(tx, tx[i], e.target.value);
+    const { i, route } = e.target.dataset; if (i == null && route == null) return;
+    if (route != null) { if (e.target.value) tx[route].transfer = e.target.value; else delete tx[route].transfer; }
+    else applyLabel(tx, tx[i], e.target.value);
     const keep = $("#csvPrev .scroll")?.scrollTop || 0;
     renderPreview(); const sc = $("#csvPrev .scroll"); if (sc) sc.scrollTop = keep;
   };
@@ -133,9 +145,7 @@ export function openCsv(){
   dlg.onclose = () => {
     dlg.classList.remove("wide"); f.onkeydown = null;
     if (dlg.returnValue !== "ok") return;
-    const add = S.importTransactions(tx);
-    if (add.length) viewState.txMonth = ym(add[0].date);
-    app.setStatus(`${add.length} 件を取り込みました`);
+    importList(tx);
   };
   dlg.returnValue = "";
   dlg.showModal();
