@@ -282,7 +282,7 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   eq("振替: 出金・入金の合計は変わらない", await kpi(), k0);
   { const names = desc => js(`const r = [...document.querySelectorAll("#txt tbody tr")].find(r => r.querySelector('[data-path$="|description"]').value === "${desc}"); return [4, 5].map(i => { const s = r.cells[i].querySelector("select"); return s ? s.selectedOptions[0].textContent : r.cells[i].textContent; });`);
     eq("明細: どこからどこへ動いたかが並ぶ", [await names("ATM"), await names("おやつ"), await q(`[...document.querySelectorAll("#txt thead th")].slice(4, 6).map(e => e.textContent)`)], [["銀行", "現金"], ["銀行", "支出"], ["どこから", "どこへ"]]);
-    eq("振替: どこからどこへを組ごとにまとめる", await q(`document.querySelector("#txRoutes").textContent.replace(/\\s+/g, "")`), "銀行→現金1件20,000"); }
+    eq("ラベル別の枠には、振替を出さない", await q(`document.querySelector(".grid2").textContent.includes("→ どこへ") || document.querySelector(".grid2").textContent.includes("20,000")`), false); }
   eq("ラベル別は振替だけを除き、計上済も出す", await js(`const D = await (await fetch("/api/data")).json(); return [...document.querySelectorAll(".grid2 .hbar .r")].reduce((a, e) => a + +e.textContent.replaceAll(",", ""), 0) === +document.querySelectorAll(".kpi .v")[1].textContent.replaceAll(",", "") && document.querySelector(".grid2").textContent.includes("ラベル別（振替を除く）")`), true);
   await add(500, "同じ資産", 1); await waitSaved();
   let d = await serverDoc(); eq("振替: 同じ資産どうしは追加しない", d.transactions.length, D1.transactions.length + 2);

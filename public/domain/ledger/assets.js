@@ -36,14 +36,3 @@ export function findOtherLeg(transactions, t, other) {
 
 // お金が出ていく明細か（入金のほうが多ければ、入ってくる明細）
 export const isOutgoing = t => num(t.amount) >= num(t.deposit);
-// どこからどこへ動いたか。支出は to が、収入は from が空になる
-export const routeOf = t => isOutgoing(t) ? { from: t.asset || "", to: t.transfer || "" } : { from: t.transfer || "", to: t.asset || "" };
-// 振替を、どこからどこへの組ごとに合計する（額の大きい順）
-export function transferRoutes(list) {
-  const m = new Map();
-  for (const t of list.filter(isTransfer)) {
-    const { from, to } = routeOf(t), k = JSON.stringify([from, to]), v = m.get(k) || { from, to, amount: 0, count: 0 };
-    v.amount += Math.abs(num(t.amount) - num(t.deposit)); v.count++; m.set(k, v);
-  }
-  return [...m.values()].sort((a, b) => b.amount - a.amount);
-}

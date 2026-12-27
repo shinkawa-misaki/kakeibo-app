@@ -2,7 +2,7 @@
 import { app, viewState } from "../app.js";
 import { $, yen, esc, today, mLabel } from "../format.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
-import { assetBalance, canRoute, isTransfer, isOutgoing, transferRoutes } from "../../domain/ledger/assets.js";
+import { assetBalance, canRoute, isTransfer, isOutgoing } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import { transactionMonths, labelTotals } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
@@ -28,7 +28,7 @@ export function renderTx(){
   const byLabel = Object.entries(tot).filter(([, v]) => v).sort((a, b) => b[1] - a[1]); // 振替は labelTotals が除いている
   const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot["計上済"] || 0);
   const dep = inMonth.reduce((a, t) => a + (isTransfer(t) ? 0 : Number(t.deposit) || 0), 0);
-  const routes = transferRoutes(inMonth), nameOf = id => !id ? "（資産なし）" : assets.find(a => a.id === id)?.name ?? "（消した資産）";
+  const nameOf = id => !id ? "（資産なし）" : assets.find(a => a.id === id)?.name ?? "（消した資産）";
   const max = Math.max(1, ...byLabel.map(([, v]) => v));
   const opts = l => labelOptions(D.labels, l);
   // 明細の「どこから」「どこへ」。片方がその明細の資産、もう片方が振替の相手（選ばなければ、ふつうの支出・収入）
@@ -70,7 +70,6 @@ export function renderTx(){
   <div class="card">
     <h2>ラベル別（振替を除く）</h2>
     ${byLabel.length ? byLabel.map(([l, v]) => `<div class="hbar"><span>${esc(l)}</span><div class="track"><div class="fill" style="width:${v/max*100}%"></div></div><span class="r">${yen(v)}</span></div>`).join("") : `<p class="hint">この月の明細はまだありません。</p>`}
-    ${routes.length ? `<h2 style="margin-top:18px">振替（どこから → どこへ）</h2><div id="txRoutes">${routes.map(r => `<div class="row" style="justify-content:space-between;padding:4px 0"><span>${esc(nameOf(r.from))} <b>→</b> ${esc(nameOf(r.to))} <span class="hint">${r.count} 件</span></span><b>${yen(r.amount)}</b></div>`).join("")}</div>` : ""}
   </div>
   </div>
   <div class="card">
