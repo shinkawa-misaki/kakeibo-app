@@ -5,7 +5,8 @@ import { $ } from "../format.js";
 export function bindAssetDelete(){
   const assets = app.store.doc.assets || [];
   $("#view").querySelectorAll("[data-asdel]").forEach(b => b.onclick = () => {
-    const a = assets[b.dataset.asdel]; if (!confirm(`資産「${a.name}」を削除しますか？`)) return;
-    const n = app.services.removeAsset(b.dataset.asdel); if (n) app.setStatus(`「${a.name}」は明細 ${n} 件で使っているので、消しませんでした`);
+    const i = b.dataset.asdel, a = assets[i], why = app.services.assetLock(i);
+    if (why) app.setStatus(`「${a.name}」は消せません。${why}`);
+    else if (confirm(`資産「${a.name}」を削除しますか？`)) app.services.removeAsset(i);
   });
 }

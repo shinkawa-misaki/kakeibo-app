@@ -1,5 +1,5 @@
 // 資産（現金・銀行口座・カードなど）と、資産の間の振替
-//   資産: { id, name, balance: 基準日の終わりの残高, asOf: 基準日（空なら、入れた明細をすべて数える） }
+//   資産: { id, name, kind: 種類（KINDS。無ければ名前から推測）, balance: 基準日の終わりの残高, asOf: 基準日（空なら、入れた明細をすべて数える） }
 //   明細: asset = どの資産の出入りか。transfer = 振替の相手の資産（出金なら振替先、入金なら振替元）
 // 振替はお金の置き場所が変わるだけなので、支出・入金の集計には数えない
 const num = v => typeof v === "number" ? v : 0;
@@ -21,8 +21,23 @@ export function assetBalance(a, transactions, until) {
 }
 
 export const newAsset = (id, asOf) => ({ id, name: "新しい資産", asOf });
-// 明細で使っている件数（使っている資産は消せない）
-export const assetUses = (transactions, id) => transactions.filter(t => t.asset === id || t.transfer === id).length;
+// 使っている数: 明細の件数と、収支の項目の数（使っている資産は消せない）
+export const assetUses = (doc, id) => ({ tx: doc.transactions.filter(t => t.asset === id || t.transfer === id).length,
+  rows: [...doc.overview.incomes, ...doc.overview.expenses].filter(r => rowAsset(r, doc.assets || []) === id).length });
+
+// 資産の種類。現金と銀行口座は、1 件ずつ必ず要る
+export const KINDS = { cash: "現金", bank: "銀行口座", card: "クレジットカード", emoney: "電子マネー", saving: "貯金・投資", other: "その他" };
+export const REQUIRED_KINDS = ["cash", "bank"];
+const GUESS = [["card", /カード|クレジット/], ["cash", /現金|財布/], ["emoney", /電子マネー|Suica|PASMO|PayPay(?!銀行)|スイカ|パスモ/i], ["saving", /貯金|投資|証券|NISA|iDeCo/i], ["bank", /銀行|口座|バンク|信用金庫|信金|信用組合|労働金庫|ろうきん|農協/]];
+export const guessKind = name => GUESS.find(([, re]) => re.test(name || ""))?.[0] || "other";
+export const kindOf = a => KINDS[a.kind] ? a.kind : guessKind(a.name);
+// 足りない種類（名前の無い資産は、登録したうちに数えない）
+export const missingKinds = assets => REQUIRED_KINDS.filter(k => !(assets || []).some(a => kindOf(a) === k && (a.name || "").trim()));
+// その種類の最後の 1 件で、消したり種類を変えたりできない資産か
+export const isLastRequired = (assets, a) => REQUIRED_KINDS.includes(kindOf(a)) && !assets.some(x => x !== a && kindOf(x) === kindOf(a));
+
+// 収支の項目（収入の入る先・支出の支払い元）の資産。前に文字で入れた口座は、同じ名前の資産があればそれとみなす
+export const rowAsset = (r, assets) => r.asset || assets.find(a => r.account && a.name === r.account)?.id || "";
 
 const DAY = 86400000, near = (a, b) => Math.abs(Date.parse(a) - Date.parse(b)) <= 3 * DAY; // 銀行の間の振込は、休みをはさむと着くのが遅れる
 // p が、振替 t の相手側の明細か（資産 A から B への振替があるとき、B の明細に出てくる同じ額の入金）

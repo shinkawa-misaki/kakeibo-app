@@ -5,7 +5,7 @@ import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { ALREADY_COUNTED, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
-import { newAsset, assetUses, findOtherLeg } from "../domain/ledger/assets.js";
+import { newAsset, assetUses, findOtherLeg, guessKind, isLastRequired } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
@@ -74,9 +74,17 @@ export function createServices(store) {
     setTransactionLabel(i, label) { const n = applyLabel(D().transactions, D().transactions[i], label); commit(); return n; },
     removeTransaction(i) { D().transactions.splice(i, 1); commit(); },
     /* ---------- 資産と振替 ---------- */
-    addAsset(asOf, name) { (D().assets ??= []).push({ ...newAsset(newId("as"), asOf), ...(name ? { name } : {}) }); commit(); },
-    // 明細で使っている資産は消さない（使っている件数を返す。消したら 0）
-    removeAsset(i) { const n = assetUses(D().transactions, D().assets[i].id); if (!n) { D().assets.splice(i, 1); commit(); } return n; },
+    addAsset(asOf, name, kind) { (D().assets ??= []).push({ ...newAsset(newId("as"), asOf), ...(name ? { name } : {}), ...(kind ? { kind } : {}) }); commit(); },
+    // 使っている資産と、最後の現金・銀行口座は消さない（消せない理由を返す。消せるなら ""）
+    assetLock(i) {
+      const as = D().assets, u = assetUses(D(), as[i].id), used = [u.tx && `明細 ${u.tx} 件`, u.rows && `収支の項目 ${u.rows} 個`].filter(Boolean).join("と");
+      return isLastRequired(as, as[i]) ? "現金と銀行口座は、1 件ずつ必ず要ります" : used ? `${used}で使っています` : "";
+    },
+    removeAsset(i) { if (!this.assetLock(i)) { D().assets.splice(i, 1); commit(); } },
+    // 種類を変える。最後の現金・銀行口座なら変えずに false
+    setAssetKind(i, kind) { const as = D().assets; if (isLastRequired(as, as[i])) return false; as[i].kind = kind; commit(); return true; },
+    // 収支の項目の、入る先・支払い元の資産を決める（空なら未設定）
+    setRowAsset(r, id) { if (id) r.asset = id; else delete r.asset; if ("account" in r) r.account = ""; commit(); },
     setTransactionAsset(i, asset) { const t = D().transactions[i]; if (asset) t.asset = asset; else delete t.asset; commit(); },
     // 明細を other との振替にする（もう片方の資産は、あとから選んでもよい。空なら、ふつうの出金・入金に戻す）。drop は、もう入っていた相手側の明細（消して 1 件にまとめる）
     findOtherLeg(i, other) { return findOtherLeg(D().transactions, D().transactions[i], other); },
@@ -88,6 +96,8 @@ export function createServices(store) {
     /* ---------- 初期設定 ---------- */
     // 最初から入っている資産に基準日を入れる（今の残高を入れれば、今日からの明細で増減する）
     initSetup(asOf) { const as = (D().assets || []).filter(a => !a.asOf); for (const a of as) a.asOf = asOf; if (as.length) commit(AUTO); },
+    // 名前から推測した種類を書いておく（あとで名前を変えても、種類が変わらないように）
+    fixAssetKinds() { const as = (D().assets || []).filter(a => !a.kind && guessKind(a.name) !== "other"); for (const a of as) a.kind = guessKind(a.name); if (as.length) commit(AUTO); },
     finishSetup() { if (D().setup) { delete D().setup; commit(); } },
     addLabel(l) { const ls = D().labels, name = l.trim(); if (!name || ls.includes(name)) return false; const at = ls.indexOf(ALREADY_COUNTED); ls.splice(at < 0 ? ls.length : at, 0, name); commit(); return true; },
     // 明細で使っているラベルは消さない（使っている件数を返す。消したら 0）

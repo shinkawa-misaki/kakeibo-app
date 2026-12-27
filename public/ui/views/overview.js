@@ -2,6 +2,7 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, dLabel } from "../format.js";
 import { cell } from "../cells.js";
+import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
 import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, usualDay, dayFor } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
@@ -22,16 +23,18 @@ export function renderOverview(){
   const yearInc = C.months.reduce((a, m) => a + m.inc, 0), yearExp = C.months.reduce((a, m) => a + m.exp, 0);
   const max = Math.max(1, ...C.months.map(m => Math.abs(m.diff)));
   const heads = tag => days.map(([d, n]) => `<${tag} class="cur">${dLabel(d)}<br><small>${n}</small></${tag}>`).join("") + `<${tag}>合計</${tag}>`;
+  const hasAssets = !!D.assets?.length; // 資産があれば、口座は資産から選ぶ
   const row = (r, kind, cls = "") => {
     const list = kind === "in" ? "incomes" : "expenses", at = `overview|${list}|${idx(O[list], r)}`;
     return `<tr class="${cls}">
       <td class="t sticky">${kind === "in" ? cell(`${at}|name`, r.name, "w") : cell(`${at}|group`, r.group, "w")}</td>
-      <td class="t sticky2">${kind === "in" ? cell(`${at}|account`, r.account, "w") : cell(`${at}|name`, r.name, "w")}</td>
+      <td class="t sticky2">${kind === "in" ? (hasAssets ? rowAssetSelect("in", r, "入る先") : cell(`${at}|account`, r.account, "w")) : cell(`${at}|name`, r.name, "w")}</td>
       <td class="sticky3">${kind === "ex" ? cell(`${at}|budget`, r.budget) : ""}</td>
       ${slots.map(d => `<td>${cell(`${at}|values|${d}`, r.values[d])}</td>`).join("")}
-      <td>${yen(slots.reduce((a, d) => a + (Number(r.values[d]) || 0), 0) || "")}</td>
+      <td>${yen(slots.reduce((a, d) => a + (Number(r.values[d]) || 0), 0) || "")}</td>${hasAssets ? `<td class="t">${kind === "ex" ? rowAssetSelect("ex", r, "支払い元") : ""}</td>` : ""}
       <td><button class="x" data-del="${kind}" data-id="${r.id}" title="行を削除">✕</button></td></tr>`;
   };
+  const extra = (tag, text = "") => hasAssets ? `<${tag} class="t">${text}</${tag}>` : ""; // 支払い元の列
   const thisYear = new Date().getFullYear();
   $("#view").innerHTML = `
   <div class="period">
@@ -56,14 +59,14 @@ export function renderOverview(){
       <button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
     <div class="ovlabel">収入</div>
     <div class="scroll" style="max-height:70vh"><table id="ovt" class="frames">
-      <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3"></th>${heads("th")}<th></th></tr></thead>
+      <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3"></th>${heads("th")}${extra("th")}<th></th></tr></thead>
       <tbody>
       ${O.incomes.map(r => row(r, "in")).join("")}
-      <tr class="sum top end"><td class="t sticky">収入合計</td><td class="sticky2"></td><td class="sticky3"></td>${per.map(p => `<td>${yen(p.inc || "")}</td>`).join("")}<td>${yen(cm.inc || "")}</td><td></td></tr>
-      <tr class="gap label"><td colspan="7"><span class="ovlabel">支出</span></td></tr>
-      <tr class="colhead start exrow"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${heads("td")}<td></td></tr>
+      <tr class="sum top end"><td class="t sticky">収入合計</td><td class="sticky2"></td><td class="sticky3"></td>${per.map(p => `<td>${yen(p.inc || "")}</td>`).join("")}<td>${yen(cm.inc || "")}</td>${extra("td")}<td></td></tr>
+      <tr class="gap label"><td colspan="${hasAssets ? 8 : 7}"><span class="ovlabel">支出</span></td></tr>
+      <tr class="colhead start exrow"><td class="t sticky">分類</td><td class="t sticky2">小分類</td><td class="sticky3">予算</td>${heads("td")}${extra("td", "支払い元")}<td></td></tr>
       ${O.expenses.map(r => row(r, "ex", "exrow")).join("")}
-      <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${per.map(p => `<td>${yen(p.exp || "")}</td>`).join("")}<td>${yen(cm.exp || "")}</td><td></td></tr>
+      <tr class="sum top end"><td class="t sticky">支出合計</td><td class="sticky2"></td><td class="sticky3">${yen(C.budgetExp)}</td>${per.map(p => `<td>${yen(p.exp || "")}</td>`).join("")}<td>${yen(cm.exp || "")}</td>${extra("td")}<td></td></tr>
       </tbody></table></div>
     <p class="hint">セルをクリックして直接編集できます。1200+800 のような式も入れられ、式はそのまま残ります（左上に三角の印が付き、クリックすると式が出ます）。</p>
   </div>
@@ -104,6 +107,7 @@ export function renderOverview(){
       if (th && sc && left) sc.scrollLeft += th.getBoundingClientRect().left - left.getBoundingClientRect().right; // 固定列は offsetLeft がスクロールでずれるので画面上の位置で測る
     });
   }
+  bindRowAssets();
   $("#addIn").onclick = () => S.addIncome();
   $("#addEx").onclick = () => S.addExpense();
   $("#ovt").onclick = e => {
