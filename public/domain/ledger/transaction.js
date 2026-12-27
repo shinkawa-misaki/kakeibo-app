@@ -1,5 +1,6 @@
 // 明細（銀行・カードの入出金 1 件）
 import { ymOf } from "../shared/calendar.js";
+import { isTransfer, isOtherLeg } from "./assets.js";
 
 export const UNLABELED = "未分類";
 export const ALREADY_COUNTED = "計上済"; // 収支概要で計上済みの支払い（変動費の集計から外す）
@@ -46,7 +47,7 @@ const similar = (a, b) => {
 export function guessLabel(transactions, p) {
   const q = typeof p === "string" ? { description: p } : p;
   const key = labelKey(q.description); if (!key) return "";
-  const labeled = transactions.filter(t => t.label && t !== p);
+  const labeled = transactions.filter(t => t.label && t !== p && !isTransfer(t));
   const dir = typeof p === "string" ? null : direction(q);
   // 0. 同じカードの番号・同じ金額の明細（カードの明細と銀行の明細の両方にある買い物）
   const ref = cardRef(q.description);
@@ -75,7 +76,7 @@ export function applyLabel(transactions, target, label) {
   const key = labelKey(target.description), dir = direction(target);
   if (!key) return 0;
   let n = 0;
-  for (const t of transactions) if (t !== target && !t.label && labelKey(t.description) === key && direction(t) === dir) { t.label = label; n++; }
+  for (const t of transactions) if (t !== target && !t.label && !isTransfer(t) && labelKey(t.description) === key && direction(t) === dir) { t.label = label; n++; }
   return n;
 }
 
@@ -88,13 +89,14 @@ export function sameTransaction(t, p) {
   const half = ta * 2 === pa || pa * 2 === ta;
   const rt = cardRef(t.description), rp = cardRef(p.description);
   if (rt && rp) return rt === rp && (ta === pa || half);
+  if (t.asset && p.asset && t.asset !== p.asset) return false; // 別の口座の明細
   const halved = x => /折半/.test(x.memo || "");
   if (!(ta === pa || (half && (halved(t) || halved(p))))) return false;
   return normalizeDescription(t.description) === normalizeDescription(p.description);
 }
 
-// 同じ明細がもうあるか
-export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p)); }
+// 同じ明細がもうあるか。振替は 1 件で両方の資産を動かすので、相手側の明細も「もうある」とみなす
+export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p) || isOtherLeg(t, p)); }
 
 // 取り込み済みの明細のうち、二重に入っている組（前に入れたほうを残す）。[{ keep, drop }] を返す
 export function findDuplicates(transactions) {
@@ -110,7 +112,7 @@ export function findDuplicates(transactions) {
 // ラベルの無い明細に、過去の明細からラベルを推測して付ける。付けた件数を返す
 //   推測はすべて今あるラベルだけから行う（推測で付けたラベルを、次の推測の材料にして連鎖させない）
 export function autoLabel(transactions) {
-  const guesses = transactions.filter(t => !t.label).map(t => [t, guessLabel(transactions, t)]).filter(([, g]) => g);
+  const guesses = transactions.filter(t => !t.label && !isTransfer(t)).map(t => [t, guessLabel(transactions, t)]).filter(([, g]) => g);
   for (const [t, g] of guesses) t.label = g;
   return guesses.length;
 }
@@ -127,16 +129,16 @@ export function dropAdjacentDuplicates(list) {
   return { kept, dropped };
 }
 
-// ラベルごとの出金の合計
+// ラベルごとの出金の合計（振替は支出ではないので数えない）
 export function labelTotals(list) {
   const m = {};
-  for (const t of list) { const l = t.label || UNLABELED; m[l] = (m[l] || 0) + (Number(t.amount) || 0); }
+  for (const t of list) { if (isTransfer(t)) continue; const l = t.label || UNLABELED; m[l] = (m[l] || 0) + (Number(t.amount) || 0); }
   return m;
 }
 
 // 明細のある月（新しい順）
 export const transactionMonths = transactions => [...new Set(transactions.map(t => ymOf(t.date)))].sort().reverse();
 
-export function newTransaction(id, { date, amount = 0, deposit = 0, description = "", balance = null, label = "", memo = "", formulas }) {
-  return { id, date, amount, deposit, description, balance, memo, label, ...(formulas ? { formulas } : {}) };
+export function newTransaction(id, { date, amount = 0, deposit = 0, description = "", balance = null, label = "", memo = "", formulas, asset, transfer }) {
+  return { id, date, amount, deposit, description, balance, memo, label, ...(formulas ? { formulas } : {}), ...(asset ? { asset } : {}), ...(asset && transfer ? { transfer } : {}) };
 }

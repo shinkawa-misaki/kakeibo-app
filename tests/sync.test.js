@@ -93,6 +93,8 @@ sys.path[:0] = ["tests", "."]
 import yearly_backup_test as t
 from data_repository import extract_year, has_year
 doc = {**json.loads(json.dumps(t.DOC)), "budget": {"items": []}}
+doc["assets"] = [{"id": "p", "name": "P", "balance": 500, "asOf": "2025-06-30"}, {"id": "q", "name": "Q", "asOf": ""}, {"id": "r", "name": "R", "balance": 9, "asOf": "2026-07-01"}]
+for t_, a_, b_ in zip(doc["transactions"], "pqpr", ["q", None, "r", "p"]): t_.update({"asset": a_, **({"transfer": b_} if b_ else {})})
 for box in [doc["fixed"]["refunds"], doc["fixed"]["items"][0]["values"], doc["overview"]["incomes"][0]["values"]]:
     box["formulas"] = {k: "=1+1" for k in box}
 print(json.dumps({"doc": doc, "years": {str(y): [has_year(doc, y), extract_year(doc, y)] for y in range(2024, 2029)}}))`], { cwd: path.join(__dirname, ".."), encoding: "utf8" }));

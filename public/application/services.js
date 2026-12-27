@@ -5,6 +5,7 @@ import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { newAsset, assetUses, findOtherLeg } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
@@ -44,11 +45,16 @@ export function createServices(store) {
     withGuessedLabels(list) { return list.map(p => ({...p, label: p.label || guessLabel(D().transactions, p)})); },
     parsePasted(text) { return this.withGuessedLabels(parsePastedText(text)); },
     // 重複を除いて取り込む。取り込んだ明細を返す
+    // 振替として取り込む明細の相手側が、ふつうの出金・入金でもう入っていれば、足さずにそちらを振替にする（二重に数えないため）
     importTransactions(list) {
-      const add = list.filter(p => !isDuplicate(D().transactions, p));
+      const add = []; let merged = 0;
+      for (const p of list.filter(p => !isDuplicate(D().transactions, p))) {
+        const leg = p.asset && p.transfer && findOtherLeg(D().transactions.filter(t => !t.transfer), p, p.transfer);
+        if (leg) { leg.transfer = p.asset; merged++; } else add.push(p);
+      }
       D().transactions.push(...add.map(p => ({...p, id: newId("tx"), balance: p.balance ?? null, memo: ""})));
       commit();
-      return add;
+      return { add, merged };
     },
     // ラベルの無い明細に、過去の明細から推測したラベルを付ける。付けた件数を返す
     autoLabelTransactions() { const n = autoLabel(D().transactions); if (n) commit(); return n; },
@@ -59,6 +65,7 @@ export function createServices(store) {
       for (const { keep, drop } of pairs) {
         if (!keep.label && drop.label) keep.label = drop.label;
         if (!keep.memo && drop.memo) keep.memo = drop.memo;
+        if (!keep.asset && drop.asset) { keep.asset = drop.asset; if (drop.transfer) keep.transfer = drop.transfer; }
         const i = D().transactions.indexOf(drop); if (i >= 0) D().transactions.splice(i, 1);
       }
       commit();
@@ -66,6 +73,18 @@ export function createServices(store) {
     // ラベルを付け、同じ内容でラベルの無い明細にも反映する。反映した件数を返す
     setTransactionLabel(i, label) { const n = applyLabel(D().transactions, D().transactions[i], label); commit(); return n; },
     removeTransaction(i) { D().transactions.splice(i, 1); commit(); },
+    /* ---------- 資産と振替 ---------- */
+    addAsset(asOf) { (D().assets ??= []).push(newAsset(newId("as"), asOf)); commit(); },
+    // 明細で使っている資産は消さない（使っている件数を返す。消したら 0）
+    removeAsset(i) { const n = assetUses(D().transactions, D().assets[i].id); if (!n) { D().assets.splice(i, 1); commit(); } return n; },
+    setTransactionAsset(i, asset) { const t = D().transactions[i]; if (asset) t.asset = asset; else delete t.asset; commit(); },
+    // 明細を other との振替にする（もう片方の資産は、あとから選んでもよい。空なら、ふつうの出金・入金に戻す）。drop は、もう入っていた相手側の明細（消して 1 件にまとめる）
+    findOtherLeg(i, other) { return findOtherLeg(D().transactions, D().transactions[i], other); },
+    setTransfer(i, other, drop) {
+      const t = D().transactions[i]; if (other) t.transfer = other; else delete t.transfer;
+      if (drop) D().transactions.splice(D().transactions.indexOf(drop), 1);
+      commit();
+    },
     setLabels(labels) { D().labels = labels; commit(); },
 
     /* ---------- 予算 ---------- */

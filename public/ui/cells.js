@@ -31,5 +31,10 @@ export function labelOptions(labels, current){
   const list = current && !labels.includes(current) ? [...labels, current] : labels;
   return `<option value="">（未分類）</option>` + list.map(x => `<option ${x === current ? "selected" : ""}>${esc(x)}</option>`).join("");
 }
+// 資産の選択肢。消した資産を指していても、選んだ状態で出す
+export function assetOptions(assets, current, { none = "（資産なし）", except } = {}){
+  const list = current && !assets.some(a => a.id === current) ? [...assets, { id: current, name: "（消した資産）" }] : assets;
+  return (none === null ? "" : `<option value="">${none}</option>`) + list.filter(a => a.id !== except).map(a => `<option value="${esc(a.id)}" ${a.id === current ? "selected" : ""}>${esc(a.name)}</option>`).join("");
+}
 // 小数を丸めずに表示する入力セル（料率など）
 export function rcell(path, value){ const x = fx(path); return `<input class="c r" data-path="${esc(path)}"${x.attr} value="${esc(value ?? "")}" title="${esc(x.tip)}${CALC_HINT}">`; }

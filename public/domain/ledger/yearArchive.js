@@ -1,5 +1,6 @@
 // 年末に残す 1 年分のバックアップ（data_repository.py の extract_year・has_year・backup_year と同じ規則）
 import { payDates } from "../shared/calendar.js";
+import { assetBalance } from "./assets.js";
 
 const num = v => typeof v === "number" ? v : 0;
 const pick = (o, ok) => Object.fromEntries(Object.entries(o || {}).filter(([k]) => ok(k)));
@@ -33,6 +34,8 @@ function balanceAtFirstMonth(F, year) {
 // 1 年分だけを取り出す。給与・税金は計算に前の年の値が要るので、その年までの分をすべて残す
 export function extractYear(doc, year) {
   const out = structuredClone(doc), inYear = k => k.startsWith(`${year}-`), dates = new Set(payDates(year));
+  const before = `${year - 1}-12-31`; // 資産の残高は、前の年の終わりの残高から始める
+  for (const a of out.assets || []) if (!a.asOf || a.asOf < before) { a.balance = assetBalance(a, out.transactions, before); a.asOf = before; }
   out.transactions = out.transactions.filter(t => inYear(t.date || ""));
   out.overview.year = year;
   for (const r of rowsOf(out)) r.values = pickValues(r.values, d => dates.has(d));

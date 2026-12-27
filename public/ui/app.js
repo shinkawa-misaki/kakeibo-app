@@ -11,4 +11,4 @@ export const app = {
 };
 
 // 画面の表示状態（選んでいるタブ・月・年など。データではないので保存しない）
-export const viewState = { tab: "overview", txMonth: null, txFilter: "", bMonth: null, salYear: null, ovMonth: null, taxYear: null };
+export const viewState = { tab: "overview", txMonth: null, txFilter: "", txAsset: "", txAdd: "", bMonth: null, salYear: null, ovMonth: null, taxYear: null };

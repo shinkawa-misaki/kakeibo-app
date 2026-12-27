@@ -173,6 +173,30 @@ eq("2 か月同じ額の項目は写す", [F.items[0].values["2026-04"], F.items
 var F2 = { months: [], items: [], halfAdjust: {} }; sc.appendNextMonth(F2, "2026-11");
 eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
 
+// --- 資産と振替 ---
+{ const as = P("domain/ledger/assets.js"), bud = P("domain/ledger/budget.js");
+  const A = { id: "a", name: "銀行", balance: 100000, asOf: "2026-11-30" }, W = { id: "w", name: "現金", asOf: "" }, C = { id: "c", name: "カード" };
+  const T = (date, amount, deposit, o) => ({ id: date + amount, date, amount, deposit, description: "x", label: "", ...o });
+  const L = [T("2026-11-30", 999, 0, { asset: "a" }), T("2026-12-01", 10000, 0, { asset: "a", transfer: "w" }), T("2026-12-02", 800, 0, { asset: "w", label: "食費" }),
+    T("2026-12-03", 3000, 0, { asset: "c", label: "食費" }), T("2026-12-10", 3000, 0, { asset: "a", transfer: "c" }), T("2026-12-11", 0, 500, { asset: "w", transfer: "a" }), T("2026-12-20", 7, 0, {}), T("2027-01-05", 1, 0, { asset: "w" })];
+  const bal = until => [A, W, C].map(x => as.assetBalance(x, L, until));
+  eq("どこから・どこへは、資産が 2 件そろってから", [undefined, [], [A], [A, W]].map(as.canRoute), [false, false, false, true]);
+  eq("資産: 基準日の翌日から数え、振替は両方を動かす。入金の振替は相手から出る", bal("2026-12-31"), [86500, 9700, 0]);
+  eq("資産: 先の日付の明細は数えない", bal("2026-12-03"), [90000, 9200, -3000]);
+  eq("資産: 振替は合計を変えない", bal("2026-12-31").reduce((x, y) => x + y), 100000 - 800 - 3000);
+  eq("振替: ラベル別の合計に入らない", tx.labelTotals(L), { "未分類": 1007, "食費": 3800 });
+  eq("振替: 予算の実績に入らない", bud.budgetReport({ pattern: "normal", items: [{ name: "食費", normal: 1, labels: ["食費"] }] }, L, "2026-12", ["食費"]).actT, 3800);
+  const leg = T("2026-12-03", 0, 10000, { asset: "w", description: "ATM" });
+  eq("振替: 相手側の口座の明細は、もう入っているとみなす（3 日まで・違う口座や違う額は別）", [tx.isDuplicate(L, leg), tx.isDuplicate(L, { ...leg, date: "2026-12-05" }), tx.isDuplicate(L, { ...leg, asset: "c" }), tx.isDuplicate(L, { ...leg, deposit: 9999 }), tx.isDuplicate(L, { ...leg, asset: undefined })], [true, false, false, false, false]);
+  eq("振替: 相手側も同じ振替なら、もう入っているとみなす", [tx.isDuplicate(L, { ...leg, transfer: "a" }), tx.isDuplicate(L, { ...leg, transfer: "c" })], [true, false]);
+  const src = T("2026-12-04", 10000, 0, { asset: "a" }); eq("振替: もう入っている相手側の明細を見つける", [as.findOtherLeg([src, leg], src, "w") === leg, as.findOtherLeg([src, leg], src, "c"), as.findOtherLeg([leg, src], leg, "a") === src], [true, null, true]);
+  eq("別の口座の同じ明細は、二重とみなさない", [tx.sameTransaction({ ...leg }, { ...leg, asset: "a" }), tx.sameTransaction(leg, { ...leg, asset: undefined })], [false, true]);
+  const g = [T("2026-12-01", 5, 0, { asset: "a", transfer: "w" }), T("2026-12-01", 6, 0, {}), T("2026-12-01", 7, 0, { label: "食費" })]; tx.autoLabel(g); eq("振替には自動でラベルを付けない", g.map(t => t.label), ["", "食費", "食費"]);
+  eq("明細を足す: 資産が無ければ欄も作らない", [tx.newTransaction("1", { date: "d" }), tx.newTransaction("1", { date: "d", asset: "a", transfer: "w" })].map(t => [t.asset, t.transfer, "asset" in t]), [[undefined, undefined, false], ["a", "w", true]]);
+  const y = P("domain/ledger/yearArchive.js").extractYear({ transactions: L, assets: [A, W], overview: { incomes: [], expenses: [] }, fixed: { months: [], items: [] }, salary: { rows: [] }, tax: { years: {} } }, 2027);
+  eq("1 年分のバックアップでも、資産の残高は変わらない", y.assets.map(x => [x.balance, x.asOf, as.assetBalance(x, y.transactions, "2027-12-31")]), [[86500, "2026-12-31", 86500], [9700, "2026-12-31", 9699]]);
+}
+
 // --- 給与明細 ---
 var rows = [{ ym: "2026-03", kind: "給与", gross: 300000 }, { ym: "2026-05", kind: "給与", gross: 310000 }, { ym: "2026-06", kind: "賞与", gross: 500000 }];
 eq("次の月の給与は最後の給与の翌月・同じ額", ps.nextSalary(rows, "sl1", 2026), { id: "sl1", ym: "2026-06", kind: "給与", gross: 310000, commute: 0, note: "見込み" });
