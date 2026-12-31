@@ -42,6 +42,7 @@ export function openPaste(){
     if ($("#dlg").returnValue !== "ok") return;
     importList(parsed);
   };
+  $("#dlg").returnValue = ""; // Esc で閉じると前の値が残るので、前に「取り込む」を押していても取り込まない
   $("#dlg").showModal();
 }
 export function openCsv(){
@@ -161,6 +162,7 @@ export function openLabels(){
     if ($("#dlg").returnValue !== "ok") return;
     app.services.setLabels([...new Set($("#lblText").value.split("\n").map(s => s.trim()).filter(Boolean))]);
   };
+  $("#dlg").returnValue = ""; // Esc で閉じると前の値が残るので、前に「保存」を押していても保存しない
   $("#dlg").showModal();
 }
 
@@ -174,7 +176,7 @@ export function openDuplicates(){
     ? `<p class="hint">日付・金額が同じで、カードの番号（V123456）か内容が同じ明細です。カードの明細と銀行の明細の両方から取り込むとこうなります。
         チェックした行の「消す明細」を削除し、「残す明細」にラベルが無ければ引き継ぎます。</p>
       <div class="scroll" style="max-height:50vh"><table><thead><tr><th><input type="checkbox" id="dupAll" checked aria-label="すべて選ぶ"></th><th class="t">日付</th><th>金額</th><th class="t">残す明細</th><th class="t">消す明細</th></tr></thead><tbody>${
-        pairs.map((p, i) => `<tr><td><input type="checkbox" data-i="${i}" checked aria-label="${p.keep.date} ${esc(p.drop.description)} を消す"></td><td class="t">${p.keep.date}</td><td>${yen(p.keep.amount || p.keep.deposit)}${Number(p.drop.amount) !== Number(p.keep.amount) ? `<br><span class="hint">（${yen(p.drop.amount)}）</span>` : ""}</td><td class="t">${line(p.keep)}</td><td class="t">${line(p.drop)}</td></tr>`).join("")
+        pairs.map((p, i) => `<tr><td><input type="checkbox" data-i="${i}" checked aria-label="${esc(p.keep.date)} ${esc(p.drop.description)} を消す"></td><td class="t">${esc(p.keep.date)}</td><td>${yen(p.keep.amount || p.keep.deposit)}${Number(p.drop.amount) !== Number(p.keep.amount) ? `<br><span class="hint">（${yen(p.drop.amount)}）</span>` : ""}</td><td class="t">${line(p.keep)}</td><td class="t">${line(p.drop)}</td></tr>`).join("")
       }</tbody></table></div>
       <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" value="ok" id="dupGo">チェックした ${pairs.length} 件を消す</button></div>`
     : `<p>二重に入っている明細は見つかりませんでした。</p><div class="row" style="justify-content:flex-end"><button class="b" value="cancel">閉じる</button></div>`);

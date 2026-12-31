@@ -7,9 +7,10 @@ const CALC_HINT = "式も使えます（例: 1200+800、3000/2、3.5万）";
 // 式で入れた欄に付ける属性。ふだんは計算した値を出し、欄に入ると式を出す（main.js）
 const fx = path => { const f = app.store?.doc ? formulaAt(app.store.doc, path) : ""; return { f, attr: f ? ` data-formula="${esc(f)}"` : "", tip: f ? `式: ${f}。` : "" }; };
 
-export function cell(path, value, cls = ""){
+// label: 読み上げに使う欄の名前（文字の欄は title が無いので、どの行のどの列かをこれで伝える）
+export function cell(path, value, cls = "", label = ""){
   const text = cls.includes("w"), x = text ? null : fx(path);
-  return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ? (value ?? "") : yen(value))}"${text ? "" : `${x.attr} title="${esc(x.tip)}${CALC_HINT}"`}>`;
+  return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ? (value ?? "") : yen(value))}"${label ? ` aria-label="${esc(label)}"` : ""}${text ? "" : `${x.attr} title="${esc(x.tip)}${CALC_HINT}"`}>`;
 }
 // 空欄なら自動計算の値を薄く出す入力セル
 export function acell(path, value, autoVal, cls = ""){
@@ -29,7 +30,7 @@ export function payCell(path, value, autoVal, editing){
 // ラベルの選択肢。今のラベルがラベルの一覧に無くても（消した・取り込んだラベル）選んだ状態で出す
 export function labelOptions(labels, current){
   const list = current && !labels.includes(current) ? [...labels, current] : labels;
-  return `<option value="">（未分類）</option>` + list.map(x => `<option ${x === current ? "selected" : ""}>${esc(x)}</option>`).join("");
+  return `<option value="">（未分類）</option>` + list.map(x => `<option value="${esc(x)}" ${x === current ? "selected" : ""}>${esc(x)}</option>`).join("");
 }
 // 資産の選択肢。消した資産を指していても、選んだ状態で出す
 export function assetOptions(assets, current, { none = "（資産なし）", except } = {}){

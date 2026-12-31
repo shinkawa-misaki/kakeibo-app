@@ -1,6 +1,6 @@
 // 固定・光熱費タブ: 月別の固定費、折半／全額、返金、立て替えの残高
 import { app } from "../app.js";
-import { $, yen, sgn, today, mLabel } from "../format.js";
+import { $, yen, sgn, esc, today, mLabel } from "../format.js";
 import { cell } from "../cells.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import { balanceSchedule } from "../../domain/ledger/sharedCost.js";
@@ -10,7 +10,7 @@ export function renderFixed(){
   const last = C.at(-1), curIdx = F.months.indexOf(ym(today()));
   const cur = C[curIdx >= 0 ? curIdx : C.length - 1];
   const recent = C.slice(-12), max = Math.max(1, ...recent.map(c => c.total));
-  const thM = F.months.map((m, i) => `<th class="${i === curIdx ? "cur" : ""}">${m.slice(2).replace("-", "/")}</th>`).join("");
+  const thM = F.months.map((m, i) => `<th class="${i === curIdx ? "cur" : ""}">${esc(m.slice(2).replace("-", "/"))}</th>`).join("");
   $("#view").innerHTML = `
   <div class="kpis">
     <div class="kpi"><div class="l">${cur ? mLabel(cur.m) : ""}の固定・光熱費</div><div class="v">${yen(cur?.total)}</div></div>
@@ -20,7 +20,7 @@ export function renderFixed(){
   </div>
   <div class="card">
     <h2>直近12か月の固定・光熱費 <span class="sp"></span><span class="legend"><span><i style="background:var(--out)"></i>合計</span><span><i style="background:var(--in)"></i>返金</span></span></h2>
-    <div class="chart">${recent.map(c => `<div class="col" title="${c.m}: 合計 ${yen(c.total)} / 返金 ${yen(c.refund)}">
+    <div class="chart">${recent.map(c => `<div class="col" title="${esc(c.m)}: 合計 ${yen(c.total)} / 返金 ${yen(c.refund)}">
       <div class="vl">${yen(c.total)}</div>
       <div style="display:flex;gap:2px;align-items:flex-end;height:80%;width:100%;justify-content:center">
         <div class="bv" style="width:40%;height:${c.total/max*100}%;background:var(--out)"></div>
@@ -33,10 +33,10 @@ export function renderFixed(){
     <div class="scroll"><table id="fxt" class="frames boxed">
       <thead><tr><th class="t sticky">項目</th><th class="t">負担</th>${thM}<th></th></tr></thead>
       <tbody>
-      ${F.items.map((it, i) => `<tr><td class="t sticky">${cell(`fixed|items|${i}|name`, it.name, "w")}</td>
-        <td class="t"><select class="f" data-share="${i}"><option value="half">折半</option><option value="full" ${it.share === "full" ? "selected" : ""}>全額</option></select></td>
+      ${F.items.map((it, i) => `<tr><td class="t sticky">${cell(`fixed|items|${i}|name`, it.name, "w", "固定費の項目名")}</td>
+        <td class="t"><select class="f" data-share="${i}" aria-label="${esc(it.name)} の負担"><option value="half">折半</option><option value="full" ${it.share === "full" ? "selected" : ""}>全額</option></select></td>
         ${F.months.map(m => `<td>${cell(`fixed|items|${i}|values|${m}`, it.values[m])}</td>`).join("")}
-        <td><button class="x" data-del="${i}">✕</button></td></tr>`).join("")}
+        <td><button class="x" data-del="${i}" title="削除" aria-label="${esc(it.name)} を削除">✕</button></td></tr>`).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td>${C.map(c => `<td>${yen(c.total)}</td>`).join("")}<td></td></tr>
       <tr><td class="t sticky muted">うち折半する分</td><td></td>${C.map(c => `<td class="muted">${yen(c.shared)}</td>`).join("")}<td></td></tr>
       <tr><td class="t sticky">調整額</td><td></td>${F.months.map(m => `<td>${cell(`fixed|halfAdjust|${m}`, F.halfAdjust[m])}</td>`).join("")}<td></td></tr>
