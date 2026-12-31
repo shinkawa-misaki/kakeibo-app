@@ -4,6 +4,8 @@ import { isTransfer, isOtherLeg } from "./assets.js";
 
 export const UNLABELED = "未分類";
 export const ALREADY_COUNTED = "計上済"; // 収支概要で計上済みの支払い（変動費の集計から外す）
+// 明細に付けられるラベル: ラベルの一覧だけ。「計上済」は集計に使う決まったラベルなので、一覧に無くても選べる
+export const labelChoices = labels => labels.includes(ALREADY_COUNTED) ? labels : [...labels, ALREADY_COUNTED];
 
 // 内容の表記ゆれをそろえる（全角・半角、先頭の「V123456」、空白の連続、大文字小文字）
 export const normalizeDescription = s => String(s || "").normalize("NFKC").replace(/^V\d{6}\s*/, "").replace(/\s+/g, " ").trim().toUpperCase();
@@ -44,10 +46,11 @@ const similar = (a, b) => {
 //   0. カードの番号と金額が同じ明細 → 1. 内容のキーが同じ明細 → 2. 先頭がよく似た内容の明細、の順に探し、一番多いラベル（同数なら新しい日付のもの）
 //   出金・入金の向きが同じ明細を優先し、無ければ向きを問わない
 // 第 2 引数は内容の文字列か、{ description, amount, deposit } の明細
-export function guessLabel(transactions, p) {
+// labels を渡すと、そのラベルを付けた明細だけを材料にする（一覧から消したラベルを推測で出さない）
+export function guessLabel(transactions, p, labels) {
   const q = typeof p === "string" ? { description: p } : p;
   const key = labelKey(q.description); if (!key) return "";
-  const labeled = transactions.filter(t => t.label && t !== p && !isTransfer(t));
+  const labeled = transactions.filter(t => t.label && t !== p && !isTransfer(t) && (!labels || labels.includes(t.label)));
   const dir = typeof p === "string" ? null : direction(q);
   // 0. 同じカードの番号・同じ金額の明細（カードの明細と銀行の明細の両方にある買い物）
   const ref = cardRef(q.description);
@@ -111,8 +114,8 @@ export function findDuplicates(transactions) {
 
 // ラベルの無い明細に、過去の明細からラベルを推測して付ける。付けた件数を返す
 //   推測はすべて今あるラベルだけから行う（推測で付けたラベルを、次の推測の材料にして連鎖させない）
-export function autoLabel(transactions) {
-  const guesses = transactions.filter(t => !t.label && !isTransfer(t)).map(t => [t, guessLabel(transactions, t)]).filter(([, g]) => g);
+export function autoLabel(transactions, labels) {
+  const guesses = transactions.filter(t => !t.label && !isTransfer(t)).map(t => [t, guessLabel(transactions, t, labels)]).filter(([, g]) => g);
   for (const [t, g] of guesses) t.label = g;
   return guesses.length;
 }

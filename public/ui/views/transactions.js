@@ -5,7 +5,7 @@ import { bindAssetDelete } from "../parts/assetDelete.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
 import { assetBalance, canRoute, isTransfer, isOutgoing } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
-import { transactionMonths, labelTotals } from "../../domain/ledger/transaction.js";
+import { transactionMonths, labelTotals, labelChoices } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
 import { formulaOf } from "../../application/arithmetic.js";
 import { openPaste, openCsv, openLabels, openDuplicates } from "../dialogs/importDialogs.js";
@@ -20,8 +20,7 @@ export function renderTx(){
   // 資産が 2 件そろうまでは、「どこから」「どこへ」と資産での絞り込みを出さない
   const assets = D.assets || [], hasAssets = canRoute(assets);
   if (!hasAssets || !assets.some(a => a.id === V.txAsset)) V.txAsset = "";
-  // 絞り込みのラベル: ラベルの一覧に、一覧から消したあとも明細に残っているラベルを足す（その明細も絞って探せるように）
-  const filterLabels = [...D.labels, ...new Set(D.transactions.map(t => t.label).filter(l => l && !D.labels.includes(l))), "未分類"];
+  const filterLabels = [...labelChoices(D.labels), "未分類"]; // 絞り込みも、ラベルの一覧から選ぶ
   if (V.txFilter && ![...filterLabels, ...(hasAssets ? [TRANSFER] : [])].includes(V.txFilter)) V.txFilter = ""; // 使えない振替などで絞ったままにしない（選択欄は「すべて」と出るので）
   if (!assets.some(a => a.id === V.txAdd)) V.txAdd = assets[0]?.id || "";
   const shown = inMonth.filter(t => !V.txFilter || (V.txFilter === TRANSFER ? isTransfer(t) : !isTransfer(t) && (t.label === V.txFilter || (V.txFilter === "未分類" && !t.label))))

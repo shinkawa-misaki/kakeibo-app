@@ -2,6 +2,7 @@
 import { esc, yen } from "./format.js";
 import { app } from "./app.js";
 import { formulaAt } from "../application/editing.js";
+import { labelChoices } from "../domain/ledger/transaction.js";
 
 const CALC_HINT = "式も使えます（例: 1200+800、3000/2、3.5万）";
 // 式で入れた欄に付ける属性。ふだんは計算した値を出し、欄に入ると式を出す（main.js）
@@ -27,10 +28,12 @@ export function payCell(path, value, autoVal, editing){
   const has = value !== null && value !== undefined && value !== "";
   return fixedCell(path, has ? yen(value) : typeof autoVal === "number" ? yen(autoVal) : autoVal, has ? `${fx(path).tip}実績の額（✎ で直せます）` : "自動計算");
 }
-// ラベルの選択肢。今のラベルがラベルの一覧に無くても（消した・取り込んだラベル）選んだ状態で出す
+// ラベルの選択肢。選べるのはラベルの一覧（と「計上済」）だけ
+// 今のラベルが一覧に無いとき（消した・貼り付けたラベル）は、選んだ状態で見せるが、ほかの明細では選べない
 export function labelOptions(labels, current){
-  const list = current && !labels.includes(current) ? [...labels, current] : labels;
-  return `<option value="">（未分類）</option>` + list.map(x => `<option value="${esc(x)}" ${x === current ? "selected" : ""}>${esc(x)}</option>`).join("");
+  const list = labelChoices(labels), stray = current && !list.includes(current);
+  return `<option value="">（未分類）</option>` + (stray ? `<option value="${esc(current)}" selected disabled>${esc(current)}（一覧に無いラベル）</option>` : "")
+    + list.map(x => `<option value="${esc(x)}" ${x === current ? "selected" : ""}>${esc(x)}</option>`).join("");
 }
 // 資産の選択肢。消した資産を指していても、選んだ状態で出す
 export function assetOptions(assets, current, { none = "（資産なし）", except } = {}){

@@ -4,7 +4,7 @@ import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/resid
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
-import { ALREADY_COUNTED, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { ALREADY_COUNTED, labelChoices, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
@@ -38,13 +38,13 @@ export function createServices(store) {
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
 
     /* ---------- 明細 ---------- */
-    guessLabel(desc) { return guessLabel(D().transactions, desc); },
+    guessLabel(desc) { return guessLabel(D().transactions, desc, labelChoices(D().labels)); },
     isDuplicate(p) { return isDuplicate(D().transactions, p); },
     addTransaction(input) { D().transactions.push(newTransaction(newId("tx"), input)); commit(); },
     // 同じ日で前後がまったく同じ明細を除く（{ kept, dropped }）
     dropAdjacentDuplicates(list) { return dropAdjacentDuplicates(list); },
     // 取り込む明細にラベルの推測を付ける（貼り付け・CSV 共通）
-    withGuessedLabels(list) { return list.map(p => ({...p, label: p.label || guessLabel(D().transactions, p)})); },
+    withGuessedLabels(list) { const ls = labelChoices(D().labels); return list.map(p => ({...p, label: p.label || guessLabel(D().transactions, p, ls)})); },
     parsePasted(text) { return this.withGuessedLabels(parsePastedText(text)); },
     // 重複を除いて取り込む。取り込んだ明細を返す
     // 振替として取り込む明細の相手側が、ふつうの出金・入金でもう入っていれば、足さずにそちらを振替にする（二重に数えないため）
@@ -59,7 +59,7 @@ export function createServices(store) {
       return { add, merged };
     },
     // ラベルの無い明細に、過去の明細から推測したラベルを付ける。付けた件数を返す
-    autoLabelTransactions() { const n = autoLabel(D().transactions); if (n) commit(); return n; },
+    autoLabelTransactions() { const n = autoLabel(D().transactions, labelChoices(D().labels)); if (n) commit(); return n; },
     // 二重に入っている明細の組 [{ keep, drop }]
     findDuplicateTransactions() { return findDuplicates(D().transactions); },
     // 組の drop を消す。残すほうにラベル・メモが無ければ、消すほうのものを引き継ぐ
