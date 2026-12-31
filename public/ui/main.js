@@ -19,6 +19,7 @@ import { renderFixed } from "./views/sharedCost.js";
 import { renderSalary } from "./views/salary.js";
 import { renderTax } from "./views/tax.js";
 import { renderSetup } from "./views/setup.js";
+import { startTour } from "./parts/tour.js";
 import { needsSetup } from "../domain/ledger/document.js";
 
 const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, fixed: renderFixed, salary: renderSalary, tax: renderTax, setup: renderSetup};
@@ -37,9 +38,11 @@ $("#tabs").addEventListener("click", e => {
 });
 // ⚙️ の設定は、収支タブの中で開く（収支タブに色が付き、「閉じる」で収支タブへ戻る）
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
+$("#helpBtn").onclick = () => startTour();
 function render(){
   const tab = viewState.setup === null ? viewState.tab : "setup";
   $("#tabs").hidden = tab === "setup" && !!store.doc.setup; // 最初の初期設定の間は、上のタブを出さない（⚙️ の設定では出す）
+  $("#helpBtn").hidden = $("#tabs").hidden || $("#setupBtn").hidden; // 使い方の案内はタブを指して説明するので、タブが無い間は出さない
   // ⚙️ の設定を開いている間は、収支タブに色を付ける（押すと収支タブへ戻る）
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === viewState.tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];

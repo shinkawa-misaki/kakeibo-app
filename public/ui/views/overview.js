@@ -3,6 +3,8 @@ import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc, dLabel } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
+import { firstStepsCard, bindFirstSteps } from "../parts/firstSteps.js";
+import { startTour } from "../parts/tour.js";
 import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, usualDay, dayFor } from "../../domain/ledger/cashflow.js";
 
 const idx = (list, r) => list.indexOf(r);
@@ -36,7 +38,7 @@ export function renderOverview(){
   };
   const extra = (tag, text = "") => hasAssets ? `<${tag} class="t">${text}</${tag}>` : ""; // 支払い元の列
   const thisYear = new Date().getFullYear();
-  $("#view").innerHTML = `
+  $("#view").innerHTML = `${firstStepsCard(D)}
   <div class="period">
     <button class="b ic" id="pvPrev" title="前の月" aria-label="前の月">‹</button>
     <select class="f" id="pvYear" aria-label="年">${[...new Set([O.year - 2, O.year - 1, O.year, O.year + 1, O.year + 2, thisYear])].sort().map(y => `<option value="${y}" ${y === O.year ? "selected" : ""}>${y}年</option>`).join("")}</select>
@@ -108,6 +110,7 @@ export function renderOverview(){
     });
   }
   bindRowAssets();
+  bindFirstSteps(startTour);
   $("#addIn").onclick = () => S.addIncome();
   $("#addEx").onclick = () => S.addExpense();
   $("#ovt").onclick = e => {
