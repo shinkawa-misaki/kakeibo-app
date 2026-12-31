@@ -38,6 +38,7 @@ $("#tabs").addEventListener("click", e => {
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.setup = 0; render(); scrollTo(0, 0); };
 function render(){
   const tab = viewState.setup === null ? viewState.tab : "setup";
+  $("#tabs").hidden = tab === "setup"; // 初期設定の間は、上のタブを出さない（開き直したときは「閉じる」で戻る）
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
   if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
