@@ -1,0 +1,45 @@
+# インストールして使う版を GitHub Pages に置く。データは端末の中だけで、Pages に届くことは無い
+# main に入ったとき・週 1 回（税率の取り直し。今年の分がそろっていれば取りにいかない）・手で動かしたときに組み立て直す
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * 0" # 月曜 3:00（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: pages
+        uses: actions/configure-pages@v5
+      # 前に取れた税率を引き継ぐ（取れなかった項目だけ、前の値が残る）
+      - name: 前の税率を取る
+        run: |
+          mkdir -p dist
+          curl -fsSL "${{ steps.pages.outputs.base_url }}/rates.json" -o dist/rates.json || rm -f dist/rates.json
+      - name: 組み立てる
+        run: python3 build_app.py --pages
+      - uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        uses: actions/deploy-pages@v4
