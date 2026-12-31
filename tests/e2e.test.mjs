@@ -94,7 +94,7 @@ await load();
 { const q = v => js(`return ${v}`), press = async sel => { await js(`document.querySelector(${JSON.stringify(sel)}).click(); return 1;`); await sleep(150); }, choose = async (sel, v) => { await js(`const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(200); };
   await js(`window.confirm = () => true; return 1;`);
   const step = () => q(`document.querySelector("#suStep")?.textContent.replace(/^\\S+ /, "") || ""`);
-  eq("空の家計簿を開くと、初期設定が出る（「あとで設定する」で飛ばせない）", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`!!document.querySelector("nav button.on")`), await q(`!!document.querySelector("#suSkip")`)], ["資産", 2, false, false]);
+  eq("空の家計簿を開くと、初期設定が出る（「あとで設定する」も上のタブも出さない）", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`document.querySelector("#tabs").hidden`), await q(`!!document.querySelector("#suSkip")`)], ["資産", 2, true, false]);
   eq("初期設定: 見せるのは今の段だけ（ほかの段の名前やボタンは出さない）", await q(`[document.querySelectorAll("[data-step]").length, ["月の区切り", "収入と支出", "ラベル", "住民税"].some(n => document.querySelector(".card").textContent.includes(n))]`), [0, false]);
   await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-kind="emoney"]');
   eq("初期設定: 資産の残高を入れ、選んだ名前で足せる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => [...r.querySelectorAll("input")].map(i => i.value))`), [["現金", ""], ["銀行口座", "300,000"], ["電子マネー", ""]]);
@@ -120,12 +120,14 @@ await load();
   eq("初期設定: ラベルが 1 つも無いと、次へ進めない", [nl[0], nl[1], (await need())[0]], [true, "ラベルを 1 つ以上足してください。", false]);
   for (const l of keep.slice(1, -1)) { await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(l)}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150); }
   await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
-  await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]); await choose("#rsPref", "");
+  await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]);
+  const r1 = await need(); await choose("#rsCity", "新宿区"); await waitSaved();
+  eq("初期設定: 住民税の自治体を市区町村まで選ぶまで、はじめられない", [r1, await need()], [[true, "住民税の自治体を、都道府県と市区町村まで選んでください。"], [false, ""]]);
   await press("#suNext"); await waitSaved(); const d = await serverDoc();
   eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf, d.overview.incomes[0].asset, d.overview.expenses[0].asset], ["", false, 25, 300000, true, "as2", "as2"]);
-  await load(); const again = await step(); await press("#setupBtn"); const open = await step(); await press("#suNext"); await choose('[data-day="payday"]', "27"); await tab(1);
+  await load(); const again = await step(); await press("#setupBtn"); const open = await step(), navOpen = await q(`document.querySelector("#tabs").hidden`); await press("#suNext"); await choose('[data-day="payday"]', "27"); await press("#suSkip"); await tab(1);
   eq("収支タブ: 選んだ資産が出る", await q(`[...document.querySelectorAll("#ovt [data-row-asset]")].filter(s => s.value === "as2").map(s => s.dataset.rowAsset)`), ["in", "ex"]);
-  eq("初期設定: 次からは出ず、⚙️ で開き、タブで離れられる", [again, open, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", "", true]);
+  eq("初期設定: 次からは出ず、⚙️ で開き、「閉じる」で離れられる。開いている間は上のタブを出さない", [again, open, navOpen, await step(), await q(`!!document.querySelector("#ovt")`), await q(`document.querySelector("#tabs").hidden`)], ["", "資産", true, "", true, false]);
   await waitSaved(); }
 
 await tab(3);
