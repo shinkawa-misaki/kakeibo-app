@@ -143,7 +143,7 @@ def parse_transactions():
             "description": row[4].strip(),
             "balance": num(row[5]),
             "memo": row[6].strip(),
-            "label": row[7].strip(),
+            "label": "振替" if row[7].strip() == "計上済" else row[7].strip(),  # 前の名前「計上済」は「振替」にそろえる
         })
     out.sort(key=lambda t: t["date"], reverse=True)
     return out
@@ -337,7 +337,7 @@ def main():
         fetch()
     data = {
         "version": 1,
-        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
+        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "振替"],
         "overview": parse_overview(),
         "transactions": parse_transactions(),
         "budget": parse_budget(),

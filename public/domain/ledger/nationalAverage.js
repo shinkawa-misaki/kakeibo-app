@@ -44,7 +44,7 @@ export function fillAverageBudget(doc, newId) {
   const h = B.household = householdOf(B);
   B.items = ITEMS.map(a => ({ id: newId(), name: a.name, normal: a[h], labels: [...a.labels], avg: a.key }));
   const add = ITEMS.flatMap(a => a.labels).filter(l => !doc.labels.includes(l));
-  const at = doc.labels.indexOf("その他"); // 「その他」「計上済」は最後のまま
+  const at = doc.labels.indexOf("その他"); // 「その他」「振替」は最後のまま
   doc.labels.splice(at < 0 ? doc.labels.length : at, 0, ...add);
   return true;
 }

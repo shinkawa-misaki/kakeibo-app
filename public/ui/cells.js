@@ -28,7 +28,7 @@ export function payCell(path, value, autoVal, editing){
   const has = value !== null && value !== undefined && value !== "";
   return fixedCell(path, has ? yen(value) : typeof autoVal === "number" ? yen(autoVal) : autoVal, has ? `${fx(path).tip}実績の額（✎ で直せます）` : "自動計算");
 }
-// ラベルの選択肢。選べるのはラベルの一覧（と「計上済」）だけ
+// ラベルの選択肢。選べるのはラベルの一覧（と「振替」）だけ
 // 今のラベルが一覧に無いとき（消した・貼り付けたラベル）は、選んだ状態で見せるが、ほかの明細では選べない
 export function labelOptions(labels, current){
   const list = labelChoices(labels), stray = current && !list.includes(current);

@@ -3,8 +3,21 @@ import { ymOf } from "../shared/calendar.js";
 import { isTransfer, isOtherLeg } from "./assets.js";
 
 export const UNLABELED = "未分類";
-export const ALREADY_COUNTED = "計上済"; // 収支概要で計上済みの支払い（変動費の集計から外す）
-// 明細に付けられるラベル: ラベルの一覧だけ。「計上済」は集計に使う決まったラベルなので、一覧に無くても選べる
+export const ALREADY_COUNTED = "振替"; // 収支タブに入れてある支払い（変動費の集計から外す）。資産から資産への ⇄ 振替とは別
+const OLD_ALREADY_COUNTED = "計上済"; // 前の名前
+// 前の名前「計上済」を「振替」にそろえる（明細・ラベルの一覧・予算の項目）。変えたら true
+export function renameAlreadyCounted(doc) {
+  let changed = false;
+  for (const t of doc.transactions) if (t.label === OLD_ALREADY_COUNTED) { t.label = ALREADY_COUNTED; changed = true; }
+  const ls = doc.labels, at = ls.indexOf(OLD_ALREADY_COUNTED);
+  if (at >= 0) { if (ls.includes(ALREADY_COUNTED)) ls.splice(at, 1); else ls[at] = ALREADY_COUNTED; changed = true; }
+  for (const it of doc.budget?.items || []) {
+    if (!it.labels?.includes(OLD_ALREADY_COUNTED)) continue;
+    it.labels = [...new Set(it.labels.map(l => l === OLD_ALREADY_COUNTED ? ALREADY_COUNTED : l))]; changed = true;
+  }
+  return changed;
+}
+// 明細に付けられるラベル: ラベルの一覧だけ。「振替」は集計に使う決まったラベルなので、一覧に無くても選べる
 export const labelChoices = labels => labels.includes(ALREADY_COUNTED) ? labels : [...labels, ALREADY_COUNTED];
 
 // 内容の表記ゆれをそろえる（全角・半角、先頭の「V123456」、空白の連続、大文字小文字）
