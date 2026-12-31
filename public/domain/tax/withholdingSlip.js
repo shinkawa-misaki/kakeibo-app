@@ -159,7 +159,7 @@ export function slipToInputs(slip, current = {}) {
   for (const k of ["depGeneral", "depSpecific", "depElderly", "depParent"]) if (slip[k] !== undefined) out[k] = slip[k] ? String(Math.min(5, slip[k])) : "";
   // 母か父かは源泉徴収票に無い。前に選んであればそのまま
   put("single", slip.single !== "ひとり親" ? slip.single : /^ひとり親/.test(current.single || "") ? current.single : "ひとり親（母）");
-  if (slip.special) put("otherDed", slip.special);
+  if (slip.special) put("relative", slip.special);
   return out;
 }
 export const sameInput = (a, b) => (typeof b === "string" ? (a ?? "") === b : (nz(a) ?? 0) === b);

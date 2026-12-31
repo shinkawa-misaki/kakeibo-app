@@ -65,13 +65,15 @@ export function ratesFor(S, ym) {
 }
 
 // 源泉徴収の「扶養親族等の数」。税金タブのその年の入力から数える
-//   源泉控除対象配偶者（配偶者の所得 95万以下・本人の所得 900万以下）、16歳以上の扶養親族、本人の障害者・寡婦／ひとり親・勤労学生が 1 人ずつ
+//   源泉控除対象配偶者（配偶者の所得 95万以下・本人の所得 900万以下）、16歳以上の扶養親族、源泉控除対象親族、本人の障害者・寡婦／ひとり親・勤労学生が 1 人ずつ
 // 税金タブに家族の入力が無く、設定に人数を入れてあるときは、その人数を使う
 const count = v => Math.max(0, Math.floor(Number(v) || 0));
 export function dependentsFor(S, inp = {}, y, gross = 0) {
   const people = ["depGeneral", "depSpecific", "depElderly", "depParent"].reduce((a, k) => a + count(inp[k]), 0);
   const manual = count(S.dependents);
-  if (!inp.spouse && !people && !inp.single && !inp.student && !inp.disability) return { n: manual, locked: manual === 0 };
+  // 源泉控除対象親族（2026年 1月から）: 特定親族のうち所得 100万以下の人。特定親族特別控除の所得税の額が 41万以上なら所得 100万以下（入力は額だけなので 1 人と数える）
+  const relative = y >= 2026 && (Number(inp.relative) || 0) >= 410000 ? 1 : 0;
+  if (!inp.spouse && !people && !relative && !inp.single && !inp.student && !inp.disability) return { n: manual, locked: manual === 0 };
   const spouse = inp.spouse && (Number(inp.spouseIncome) || 0) <= 950000 && kyuyoShotoku(gross, y, false) <= 9000000 ? 1 : 0;
-  return { n: spouse + people + (inp.single ? 1 : 0) + (inp.student ? 1 : 0) + (inp.disability ? 1 : 0), locked: true };
+  return { n: spouse + people + relative + (inp.single ? 1 : 0) + (inp.student ? 1 : 0) + (inp.disability ? 1 : 0), locked: true };
 }
