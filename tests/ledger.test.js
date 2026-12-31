@@ -150,6 +150,20 @@ var made = 0, row = cf.incomeRowNamed(O, "立替金精算", function () { made++
 eq("無い収入の行は作る", [made, row.id, O.incomes.length], [1, "in9", 3]);
 eq("ある行はそのまま", cf.incomeRowNamed(O, "給与", function () { throw new Error("作らない"); }).name, "給与");
 
+// --- 前月をコピー ---
+eq("月の欄は給料日の欄と翌月の引き落とし日の欄（12月は翌年 1月）", [cf.slotsOf("2026-03"), cf.slotsOf("2026-12")], [["2026-03-27", "2026-04-10"], ["2026-12-27", "2027-01-10"]]);
+var CP = { incomes: [{ id: "i1", name: "給与", values: { "2026-02-27": 300000, "2026-03-27": 310000 } }],
+           expenses: [{ id: "e1", name: "家賃", values: { "2026-02-27": 80000, "2026-03-10": 5000, formulas: { "2026-03-10": "=2000+3000" } } },
+                      { id: "e2", name: "スマホ", values: { "2026-02-27": 0, "2026-03-27": "" } }, { id: "e3", name: "空", values: {} }] };
+eq("写す計画: 空いている欄だけ（入っている 3月の給与は写さない。0 は金額として写す）", cf.prevMonthCopies(CP, "2026-03").map(function (c) { return [c[0].id, c[1], c[2]]; }),
+  [["e1", "2026-02-27", "2026-03-27"], ["e1", "2026-03-10", "2026-04-10"], ["e2", "2026-02-27", "2026-03-27"]]);
+eq("写した欄の数", cf.copyPrevMonth(CP, "2026-03"), 3);
+eq("金額と式を写し、入っていた金額はそのまま", [CP.incomes[0].values["2026-03-27"], CP.expenses[0].values["2026-03-27"], CP.expenses[0].values["2026-04-10"], CP.expenses[0].values.formulas, CP.expenses[1].values["2026-03-27"]],
+  [310000, 80000, 5000, { "2026-03-10": "=2000+3000", "2026-04-10": "=2000+3000" }, 0]);
+eq("2 回目は写すものが無い", cf.copyPrevMonth(CP, "2026-03"), 0);
+var JAN = { incomes: [{ id: "i1", values: { "2026-12-27": 1, "2027-01-10": 2 } }], expenses: [] };
+eq("1月は前の年の 12月から写す", [cf.copyPrevMonth(JAN, "2027-01"), JAN.incomes[0].values["2027-01-27"], JAN.incomes[0].values["2027-02-10"]], [2, 1, 2]);
+
 // --- 予算 ---
 var B = { pattern: "normal", items: [{ name: "食費", normal: 3000, saving: 2000, labels: ["食費"] }, { name: "雑費", normal: 1000, saving: 500, labels: [] }] };
 var na = P("domain/ledger/nationalAverage.js"), nn = 0, NB = { labels: ["食費", "その他", "振替"], budget: { pattern: "normal", items: [] } };
