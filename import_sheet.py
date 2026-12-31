@@ -171,6 +171,24 @@ def parse_budget():
     return {"pattern": "normal", "items": items}
 
 
+MAX_SEARCH_ITEMS = 20  # 2^20 通りまで（数秒）
+
+
+def full_share_items(items, totals):
+    """シートの「合計」(totals: 月 → 額) に入っていない項目（全額請求）の番号の組。少ないほうから探す（どれも全額でない組から）。
+    比べる「合計」が無いときと、項目が多すぎて組み合わせが増えすぎるときは探さず、すべて折半とみなす（()）"""
+    if not totals:
+        return ()
+    if len(items) > MAX_SEARCH_ITEMS:
+        print(f"固定費の項目が {len(items)} 個あり、全額請求の項目を探せないので、すべて折半にします", file=sys.stderr)
+        return ()
+    import itertools
+    v = lambda i, m: items[i]["values"].get(m, 0) or 0  # noqa: E731
+    whole = {m: sum(v(i, m) for i in range(len(items))) for m in totals}
+    return next((c for k in range(len(items) + 1) for c in itertools.combinations(range(len(items)), k)
+                 if all(abs(whole[m] - sum(v(i, m) for i in c) - t) < 0.01 for m, t in totals.items())), ())
+
+
 def parse_fixed():
     r = rows("固定・光熱費")
     header = r[1]
@@ -209,19 +227,7 @@ def parse_fixed():
         start_balance = half.pop(months[0])
     # シートの「合計」に入っていない項目は折半せず全額請求している（Mac Book など）。
     # 全月で「全項目の和 − 合計」と一致する項目の組み合わせを探す
-    import itertools
-    best = ()
-    for k in range(1, len(items) + 1):
-        for combo in itertools.combinations(range(len(items)), k):
-            ok = all(
-                abs(sum(it["values"].get(m, 0) or 0 for it in items)
-                    - sum(items[i]["values"].get(m, 0) or 0 for i in combo) - t) < 0.01
-                for m, t in sheet_total.items() if m != months[0])
-            if ok:
-                best = combo
-                break
-        if best:
-            break
+    best = full_share_items(items, {m: t for m, t in sheet_total.items() if m != months[0]})
     for i in best:
         items[i]["share"] = "full"
 
