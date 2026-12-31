@@ -35,10 +35,21 @@ class SameRates(unittest.TestCase):
     def test_same_content(self):
         self.assertTrue(self.same(BASE, json.loads(json.dumps(BASE))))
 
-    def test_times_and_notices_are_not_content(self):
-        b = changed(triedAt="2026-12-08T03:00:00", fetchedAt="2026-12-08T03:00:00", errors=["読めませんでした"], sources=[],
-                    payroll_triedAt="2026-12-08T03:00:00", payroll_errors=["来年の表がまだ無い"])
+    def test_try_times_and_sources_are_not_content(self):
+        b = changed(triedAt="2026-12-08T03:00:00", fetchedAt="2026-12-08T03:00:00", sources=[], payroll_triedAt="2026-12-08T03:00:00",
+                    payroll_fetchedAt="2026-06-01T03:00:00")
         self.assertTrue(self.same(BASE, b))
+
+    def test_shown_year_and_unread_items_are_content(self):
+        # 画面に「〇〇年の分はすべて取得済み」「⚠️ 読めなかった項目」が出るので、変われば置き直す
+        self.assertFalse(self.same(BASE, changed(fetchedAt="2027-01-04T03:00:00")))
+        self.assertFalse(self.same(BASE, changed(errors=["読めませんでした"])))
+        self.assertFalse(self.same(changed(errors=["読めませんでした"]), BASE))
+        self.assertFalse(self.same(BASE, changed(payroll_errors=["来年の表がまだ無い"])))
+        self.assertFalse(self.same(BASE, changed(payroll_fetchedAt="2027-01-04T03:00:00")))
+
+    def test_error_wording_alone_is_not_content(self):
+        self.assertTrue(self.same(changed(errors=["A を取れませんでした（時間切れ）"]), changed(errors=["A を取れませんでした（503）"])))
 
     def test_content_changes_are_seen(self):
         self.assertFalse(self.same(BASE, changed(items={"basic": 620000})))
