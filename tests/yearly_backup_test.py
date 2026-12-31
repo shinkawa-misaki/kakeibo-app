@@ -26,6 +26,27 @@ DOC = {
 }
 
 
+class Save(unittest.TestCase):
+    def test_failed_write_keeps_previous_version(self):
+        with tempfile.TemporaryDirectory() as d:
+            repo = JsonFileRepository(os.path.join(d, "data.json"), os.path.join(d, "backups"))
+            repo.save(b'{"v": 1}')
+            real = json.dump
+            def full(*a, **kw):  # noqa: ANN002
+                raise OSError(28, "No space left on device")
+            json.dump = full
+            try:
+                with self.assertRaises(OSError):
+                    repo.save(b'{"v": 2}')
+            finally:
+                json.dump = real
+            self.assertEqual(json.loads(repo.read_text()), {"v": 1})  # 本体は前の版のまま
+            self.assertEqual(sorted(os.listdir(d)), ["backups", "data.json"])  # 書きかけのファイルを残さない
+            repo.save(b'{"v": 3}')
+            self.assertEqual(json.loads(repo.read_text()), {"v": 3})
+            self.assertEqual(len(os.listdir(os.path.join(d, "backups"))), 1)  # 保存できた 2 回目の前の版だけ
+
+
 class Extract(unittest.TestCase):
     def test_keeps_only_that_year(self):
         r = extract_year(DOC, 2026)
