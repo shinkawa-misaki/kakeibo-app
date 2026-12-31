@@ -284,7 +284,8 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
 {
   const doc = () => ({ assets: [{ id: "as1", name: "財布", kind: "cash" }, { id: "as2", name: "みずほ", kind: "bank" }],
     overview: { incomes: [{ id: "in1", name: "給与", asset: "as2" }], expenses: [{ id: "ex1", group: "生活", name: "食費" }] },
-    labels: ["食費", "計上済"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] } });
+    labels: ["食費", "計上済"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] },
+    tax: { resident: [{ from: 2021 }, { from: 2024, pref: "東京都", city: "新宿区" }] } });
   const gaps = d => Object.values(su.SETUP_NEEDS).map(f => f(d));
   eq("そろっていれば、どの段も進める", gaps(doc()), ["", "", "", "", "", ""]);
   const no = (f, k) => { const d = doc(); f(d); return su.SETUP_NEEDS[k](d); };
@@ -295,6 +296,9 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
   eq("前に文字で入れた口座が資産にあれば、入る先として数える", no(d => { delete d.overview.incomes[0].asset; d.overview.incomes[0].account = "みずほ"; }, "overview"), "");
   eq("支出の項目が無いと進めない（支払い元は選ばなくてよい）", [no(d => { d.overview.expenses = []; }, "overview"), no(() => {}, "overview")], ["支出の項目を 1 つ以上入れてください。", ""]);
   eq("「計上済」だけでは、ラベルが無いのと同じ", no(d => { d.labels = ["計上済"]; }, "labels"), "ラベルを 1 つ以上足してください。");
+  const rs = f => { const d = doc(); f(d); return su.SETUP_NEEDS.resident(d, 2026); };
+  eq("住民税は、その年の設定で市区町村まで選んでいないと進めない", [rs(() => {}), rs(d => { d.tax.resident[1].city = ""; }), rs(d => { d.tax.resident[1].from = 2027; })],
+    ["", "住民税の自治体を、都道府県と市区町村まで選んでください。", "住民税の自治体を、都道府県と市区町村まで選んでください。"]);
   eq("予算の額が 0 だけでは進めない", [no(d => { d.budget.items[0].normal = 0; }, "budget"), no(d => { d.budget.items = []; }, "budget")], Array(2).fill("予算の額を 1 つ以上入れてください。"));
 }
 
