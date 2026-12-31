@@ -85,22 +85,25 @@ const STEPS = [
 
 export function renderSetup(){
   const D = app.store.doc, first = !!D.setup;
-  // 今の段だけを見せ、「戻る」「次へ」で 1 段ずつ動く。最低限のことがそろっていない最初の段より先へは進めない
-  // 最初に開いたときは「あとで設定する」も出さない
+  // 最初に開いたとき（初期設定）: 今の段だけを見せ、「戻る」「次へ」で 1 段ずつ動く。最低限のことがそろっていない最初の段より先へは進めない
+  //   「あとで設定する」も出さない
+  // ⚙️ から開いたとき（設定）: 段の名前を並べ、どの段へも飛べる。足りないことは知らせるだけで、止めない。「閉じる」で戻る
   const gaps = STEPS.map(s => SETUP_NEEDS[s.need](D)), stop = gaps.findIndex(Boolean), reach = stop < 0 ? STEPS.length - 1 : stop;
-  if (V.setup > reach) V.setup = reach; // 前の段を直して足りなくなったら、その段へ戻す
-  const at = V.setup, step = STEPS[at], last = at === STEPS.length - 1, need = gaps[at];
+  if (first && V.setup > reach) V.setup = reach; // 前の段を直して足りなくなったら、その段へ戻す
+  const at = V.setup, step = STEPS[at], last = at === STEPS.length - 1, need = gaps[at], stuck = first && !!need;
   const go = n => { V.setup = n; app.render(); scrollTo(0, 0); };
   const close = () => { V.setup = null; app.services.finishSetup(); app.render(); scrollTo(0, 0); };
   $("#view").innerHTML = `
-  <div class="card"><h2>⚙️ 初期設定 <span class="hint">${at + 1} / ${STEPS.length}</span><span class="sp"></span>${first ? "" : `<button class="b" id="suSkip">閉じる</button>`}</h2>
+  <div class="card"><h2>${first ? `⚙️ 初期設定 <span class="hint">${at + 1} / ${STEPS.length}</span>` : "⚙️ 設定"}<span class="sp"></span>${first ? "" : `<button class="b" id="suSkip">閉じる</button>`}</h2>
     ${first && app.device ? `<p class="hint">ほかの端末で使っている家計簿があるなら、右上の 🔄 からつなぐと、設定も一緒に届きます。</p>` : ""}
-    <h3 class="step-now" id="suStep">${step.icon} ${step.name}</h3>
+    ${first ? `<h3 class="step-now" id="suStep">${step.icon} ${step.name}</h3>`
+      : `<div class="steps">${STEPS.map((s, i) => `<button class="b ${i === at ? "on" : ""}" data-step="${i}" ${i === at ? `aria-current="step"` : ""}>${s.icon} ${s.name}</button>`).join("")}</div>`}
     ${step.html(D)}
     ${need ? `<p class="neg" id="suNeed">${esc(need)}</p>` : ""}
-    <div class="row" style="justify-content:space-between;margin-top:18px">${at ? `<button class="b" id="suBack">戻る</button>` : "<span></span>"}<button class="b p" id="suNext" ${need ? "disabled" : ""}>${last ? (first ? "はじめる" : "終わる") : "次へ"}</button></div>
+    <div class="row" style="justify-content:space-between;margin-top:18px">${at ? `<button class="b" id="suBack">戻る</button>` : "<span></span>"}<button class="b p" id="suNext" ${stuck ? "disabled" : ""}>${last ? (first ? "はじめる" : "終わる") : "次へ"}</button></div>
   </div>`;
   step.bind(D);
+  $("#view").querySelectorAll("[data-step]").forEach(b => b.onclick = () => go(Number(b.dataset.step)));
   $("#suBack") && ($("#suBack").onclick = () => go(at - 1));
   $("#suNext").onclick = () => last ? close() : go(at + 1);
   $("#suSkip") && ($("#suSkip").onclick = () => close());
