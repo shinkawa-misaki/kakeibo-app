@@ -214,6 +214,8 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 }
 @media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT select.c{width:min(130px,10vw)}}
 .step-now{margin:0 0 14px;font-size:1.05rem}
+.steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
+.steps button.on{background:var(--accent-strong);color:#fff;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .chips .chip{background:var(--soft);border-radius:999px;padding:4px 6px 4px 14px;display:inline-flex;align-items:center}
 .choice{border:2px solid var(--line);background:var(--panel);color:inherit;font:inherit;text-align:left;border-radius:14px;padding:10px 16px;cursor:pointer;flex:1 1 150px}
@@ -244,7 +246,7 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   <span id="status" role="status">読み込み中…</span>
   <button class="b" id="updateBtn" hidden>新しい版に更新</button>
   <button class="b" id="dataBtn" title="データと同期" aria-label="データと同期" hidden>🔄</button>
-  <button class="b" id="setupBtn" title="初期設定" aria-label="初期設定" hidden>⚙️</button>
+  <button class="b" id="setupBtn" title="設定" aria-label="設定" hidden>⚙️</button>
 </div></header>
 <main id="view"></main>
 
