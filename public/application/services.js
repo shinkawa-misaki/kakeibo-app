@@ -3,7 +3,7 @@ import { setPath } from "./editing.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
-import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
+import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays, prevMonthCopies, copyPrevMonth } from "../domain/ledger/cashflow.js";
 import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
@@ -35,6 +35,9 @@ export function createServices(store) {
     setAllDays(key, day) { setAllDays(D().overview, key, day); commit(); },
     addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
     addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
+    // 前の月の金額を ym の月の空いている欄へ写す。写せる欄の数（prevMonthCopies）と、写した欄の数（copyPrevMonth）
+    prevMonthCopies(ym) { return prevMonthCopies(D().overview, ym).length; },
+    copyPrevMonth(ym) { const n = copyPrevMonth(D().overview, ym); if (n) commit(); return n; },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
 
     /* ---------- 明細 ---------- */
