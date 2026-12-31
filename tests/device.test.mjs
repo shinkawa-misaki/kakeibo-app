@@ -224,6 +224,7 @@ for (const i of [1, 3]) { await B.tab(i); eq(`スマホの幅で横にはみ出�
   eq("下の階層に置いても起動する", await P.until(`!document.querySelector("#dataBtn").hidden`), true);
   await P.click("#dataBtn"); await P.until(`document.querySelector("#fxOut")`);
   eq("同期は出さず、ファイルで移す案内を出す", await P.js(`return [!!document.querySelector("#syStart"), document.querySelector("#dlgForm").textContent.includes("この置き場では、ほかの端末との同期は使えません")]`), [false, true]);
+  eq("見出しとボタンの名前に「同期」を出さない", await P.js(`return [document.querySelector("#dlgForm h3").textContent, document.querySelector("#dataBtn").title, document.querySelector("#dataBtn").getAttribute("aria-label")]`), ["データ", "データ", "データ"]);
   await P.js(`document.querySelector("#dlg").close()`); await P.tab(3); await P.type(normal(0), "40000"); await sleep(800);
   await P.load(); eq("端末の中に保存できる", (await budget(P))[0], 40000);
   eq("オフライン用のファイルが入る（下の階層）", await P.until(`navigator.serviceWorker.controller && (await caches.keys()).some(k => k.startsWith("kakeibo-app-"))`), true);
