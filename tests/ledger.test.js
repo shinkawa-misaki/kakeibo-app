@@ -39,7 +39,7 @@ eq("知らない内容は空", tx.guessLabel(list, "UNKNOWN"), "");
   const past = [
     { date: "2026-11-25", amount: 7358, deposit: 0, description: "PE ﾐﾄﾞﾘﾃﾞﾝｷ", label: "光熱費" },
     { date: "2026-11-23", amount: 1300, deposit: 0, description: "パソコン振込 ﾔﾏﾀﾞ ﾀﾛｳ", label: "その他" },
-    { date: "2026-11-26", amount: 0, deposit: 70000, description: "振込　ﾔﾏﾀﾞ ﾀﾛｳ", label: "計上済" },
+    { date: "2026-11-26", amount: 0, deposit: 70000, description: "振込　ﾔﾏﾀﾞ ﾀﾛｳ", label: "振替" },
     { date: "2026-11-20", amount: 0, deposit: 1000, description: "振込　ﾔﾏﾀﾞ ﾀﾛｳ", label: "その他" },
     { date: "2026-11-22", amount: 5000, deposit: 0, description: "V400004 MOBILE SUICA", label: "交通費" },
     { date: "2026-12-21", amount: 0, deposit: 55000, description: "カード　ATM180001", label: "振替" },
@@ -47,7 +47,7 @@ eq("知らない内容は空", tx.guessLabel(list, "UNKNOWN"), "");
   ];
   eq("全角・半角の違いはそろえる", tx.guessLabel(past, { description: "PE ミドリデンキ", amount: 9000 }), "光熱費");
   eq("毎回変わる番号は無視", tx.guessLabel(past, { description: "カード ATM190001", deposit: 30000 }), "振替");
-  eq("同数なら新しい日付のラベル", tx.guessLabel(past, { description: "振込 ﾔﾏﾀﾞ ﾀﾛｳ", deposit: 500 }), "計上済");
+  eq("同数なら新しい日付のラベル", tx.guessLabel(past, { description: "振込 ﾔﾏﾀﾞ ﾀﾛｳ", deposit: 500 }), "振替");
   eq("先頭がよく似た内容からも推測", tx.guessLabel(past, { description: "V111111 MOBILE SUICA APPLE", amount: 3000 }), "交通費");
   eq("先頭が少し同じだけでは推測しない", tx.guessLabel(past, { description: "パソコン振込 ｶ)ﾎｼﾉｼﾖｳｶｲ", amount: 5292 }), "");
   eq("カードと銀行の明細が同じキーになる", tx.labelKey("V400005　ＡＭＡＺＯＮ．ＣＯ．ＪＰ"), tx.labelKey("V400006 AMAZON CO JP"));
@@ -82,8 +82,13 @@ eq("知らない内容は空", tx.guessLabel(list, "UNKNOWN"), "");
     { date: "2026-12-03", amount: 800, deposit: 0, description: "CAFE SAMPLE", label: "" },
   ];
   eq("ラベルの一覧を渡すと、一覧に無いラベルは推測に使わない", [tx.guessLabel(gone, "CAFE SAMPLE"), tx.guessLabel(gone, "CAFE SAMPLE", ["外食費"]), tx.guessLabel(gone, "CAFE SAMPLE", ["食費"])], ["喫茶", "外食費", ""]);
-  eq("自動のラベルも、一覧にあるラベルだけ付ける", [tx.autoLabel(gone, ["外食費", "計上済"]), gone[3].label], [1, "外食費"]);
-  eq("明細で選べるラベルは一覧と「計上済」", [tx.labelChoices(["食費"]), tx.labelChoices(["食費", "計上済", "その他"])], [["食費", "計上済"], ["食費", "計上済", "その他"]]);
+  eq("自動のラベルも、一覧にあるラベルだけ付ける", [tx.autoLabel(gone, ["外食費", "振替"]), gone[3].label], [1, "外食費"]);
+  const old = { transactions: [{ label: "計上済" }, { label: "食費" }], labels: ["食費", "振替", "その他", "計上済"], budget: { items: [{ labels: ["計上済", "振替"] }, { labels: [] }] } };
+  eq("前の名前「計上済」は「振替」にそろえる（一覧に振替があれば重ねない）", [tx.renameAlreadyCounted(old), old.transactions.map(t => t.label), old.labels, old.budget.items.map(it => it.labels), tx.renameAlreadyCounted(old)],
+    [true, ["振替", "食費"], ["食費", "振替", "その他"], [["振替"], []], false]);
+  const old2 = { transactions: [], labels: ["食費", "計上済"], budget: { items: [] } }; tx.renameAlreadyCounted(old2);
+  eq("一覧に振替が無ければ、計上済の場所を振替にする", old2.labels, ["食費", "振替"]);
+  eq("明細で選べるラベルは一覧と「振替」", [tx.labelChoices(["食費"]), tx.labelChoices(["食費", "振替", "その他"])], [["食費", "振替"], ["食費", "振替", "その他"]]);
   const mine = [
     { date: "2026-12-01", amount: 500, deposit: 0, description: "V100001 CAFE A", label: "" },
     { date: "2026-12-02", amount: 600, deposit: 0, description: "V100002 cafe a", label: "" },
@@ -146,8 +151,8 @@ eq("ある行はそのまま", cf.incomeRowNamed(O, "給与", function () { thro
 
 // --- 予算 ---
 var B = { pattern: "normal", items: [{ name: "食費", normal: 3000, saving: 2000, labels: ["食費"] }, { name: "雑費", normal: 1000, saving: 500, labels: [] }] };
-var na = P("domain/ledger/nationalAverage.js"), nn = 0, NB = { labels: ["食費", "その他", "計上済"], budget: { pattern: "normal", items: [] } };
-eq("全国平均の予算を入れる（ラベルは「その他」の前に足す）", [na.fillAverageBudget(NB, function () { return "b" + ++nn; }), NB.budget.items.length, NB.labels[0], NB.labels.slice(-2)], [true, 10, "食費", ["その他", "計上済"]]);
+var na = P("domain/ledger/nationalAverage.js"), nn = 0, NB = { labels: ["食費", "その他", "振替"], budget: { pattern: "normal", items: [] } };
+eq("全国平均の予算を入れる（ラベルは「その他」の前に足す）", [na.fillAverageBudget(NB, function () { return "b" + ++nn; }), NB.budget.items.length, NB.labels[0], NB.labels.slice(-2)], [true, 10, "食費", ["その他", "振替"]]);
 eq("項目があれば入れない", na.fillAverageBudget(NB, function () { return "x"; }), false);
 // 家計調査 2025年平均の消費支出 259,880・173,042・314,001 円（費目の四捨五入で 2 円まで違う）
 eq("10 費目の合計が消費支出と合う", [["all", 259880], ["single", 173042], ["family", 314001]].map(function (h) { na.changeHousehold(NB.budget, h[0]);
@@ -283,19 +288,23 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
 /* ---------- 初期設定で、次の段へ進む前にそろえること ---------- */
 {
   const doc = () => ({ assets: [{ id: "as1", name: "財布", kind: "cash" }, { id: "as2", name: "みずほ", kind: "bank" }],
-    overview: { incomes: [{ id: "in1", name: "給与", asset: "as2" }], expenses: [{ id: "ex1", group: "生活", name: "食費" }] },
-    labels: ["食費", "計上済"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] },
+    overview: { incomes: [{ id: "in1", name: "給与", asset: "as2" }], expenses: [{ id: "ex1", group: "生活", name: "食費", asset: "as1" }, { id: "ex2", group: "", name: "" }] },
+    labels: ["食費", "振替"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] },
     tax: { resident: [{ from: 2021 }, { from: 2024, pref: "東京都", city: "新宿区" }] } });
   const gaps = d => Object.values(su.SETUP_NEEDS).map(f => f(d));
   eq("そろっていれば、どの段も進める", gaps(doc()), ["", "", "", "", "", ""]);
   const no = (f, k) => { const d = doc(); f(d); return su.SETUP_NEEDS[k](d); };
   eq("現金・銀行口座が無いと進めない", no(d => { d.assets[1].name = ""; }, "assets").includes("「銀行口座」"), true);
   eq("収入の項目が無いと進めない", no(d => { d.overview.incomes[0].name = " "; }, "overview"), "収入の項目を 1 つ以上入れてください。");
-  eq("収入の入る先を選んでいないと進めない", no(d => { delete d.overview.incomes[0].asset; }, "overview"), "収入の入る先を 1 つ以上選んでください。");
-  eq("消した資産を入る先にしていても進めない", no(d => { d.overview.incomes[0].asset = "as9"; }, "overview"), "収入の入る先を 1 つ以上選んでください。");
+  eq("収入の入る先を選んでいないと進めない", no(d => { delete d.overview.incomes[0].asset; }, "overview"), "「給与」の入る先を選んでください。使わない項目は ✕ で消せます。");
+  eq("消した資産を入る先にしていても進めない", no(d => { d.overview.incomes[0].asset = "as9"; }, "overview"), "「給与」の入る先を選んでください。使わない項目は ✕ で消せます。");
+  eq("入る先は、すべての収入で選ぶ（多いときは 3 件まで名前を出す）", no(d => { d.overview.incomes.push(...["賞与", "副業", "家賃収入", "利子"].map((name, i) => ({ id: "in" + (i + 2), name }))); }, "overview"),
+    "「賞与」「副業」「家賃収入」ほか 1 件の入る先を選んでください。使わない項目は ✕ で消せます。");
+  eq("支払い元も、すべての支出で選ぶ（名前の無い行は数えない）", [no(d => { delete d.overview.expenses[0].asset; }, "overview"), no(d => { d.overview.expenses[1].name = "日用品"; }, "overview")],
+    ["「食費」の支払い元を選んでください。使わない項目は ✕ で消せます。", "「日用品」の支払い元を選んでください。使わない項目は ✕ で消せます。"]);
   eq("前に文字で入れた口座が資産にあれば、入る先として数える", no(d => { delete d.overview.incomes[0].asset; d.overview.incomes[0].account = "みずほ"; }, "overview"), "");
-  eq("支出の項目が無いと進めない（支払い元は選ばなくてよい）", [no(d => { d.overview.expenses = []; }, "overview"), no(() => {}, "overview")], ["支出の項目を 1 つ以上入れてください。", ""]);
-  eq("「計上済」だけでは、ラベルが無いのと同じ", no(d => { d.labels = ["計上済"]; }, "labels"), "ラベルを 1 つ以上足してください。");
+  eq("支出の項目が無いと進めない", no(d => { d.overview.expenses = []; }, "overview"), "支出の項目を 1 つ以上入れてください。");
+  eq("「振替」だけでは、ラベルが無いのと同じ", no(d => { d.labels = ["振替"]; }, "labels"), "ラベルを 1 つ以上足してください。");
   const rs = f => { const d = doc(); f(d); return su.SETUP_NEEDS.resident(d, 2026); };
   eq("住民税は、その年の設定で市区町村まで選んでいないと進めない", [rs(() => {}), rs(d => { d.tax.resident[1].city = ""; }), rs(d => { d.tax.resident[1].from = 2027; })],
     ["", "住民税の自治体を、都道府県と市区町村まで選んでください。", "住民税の自治体を、都道府県と市区町村まで選んでください。"]);
