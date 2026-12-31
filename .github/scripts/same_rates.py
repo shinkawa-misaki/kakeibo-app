@@ -1,17 +1,24 @@
-"""pages.yml から使う: 2 つの rates.json の中身（税率と給与の表）が同じなら 0、違えば 1 で終わる。
-取り直した時刻と読めなかった項目の知らせは、中身ではないので比べない"""
+"""pages.yml から使う: 2 つの rates.json の中身が同じなら 0、違えば 1 で終わる。
+取り直した時刻（triedAt）と取り先の一覧（sources）は比べない。画面に出る取得年（fetchedAt の年）と、
+読めなかった項目があるか（errors が空か）は比べる。errors の文言は実行ごとに変わり得るので、あるかどうかだけ見る"""
 import json
 import sys
 
-NOISE = ("triedAt", "fetchedAt", "errors", "sources")
+
+def shape(part):
+    part = dict(part)
+    part.pop("triedAt", None)
+    part.pop("sources", None)
+    part["fetchedAt"] = (part.get("fetchedAt") or "")[:4]
+    part["errors"] = bool(part.get("errors"))
+    return part
 
 
 def body(path):
     with open(path, encoding="utf-8") as f:
-        d = json.load(f)
-    for part in (d, d.get("payroll") if isinstance(d.get("payroll"), dict) else {}):
-        for k in NOISE:
-            part.pop(k, None)
+        d = shape(json.load(f))
+    if isinstance(d.get("payroll"), dict):
+        d["payroll"] = shape(d["payroll"])
     return d
 
 

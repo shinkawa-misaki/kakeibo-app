@@ -34,25 +34,26 @@ jobs:
       # 前に取れた税率を引き継ぐ（取れなかった項目だけ、前の値が残る）
       # まだ置いたことが無い（404）ときだけ引き継がずに進む。ほかの失敗で進むと前の値が消えて置かれるので、止める
       # 前に置いたコミット（build.txt）も取る。取れなければ、置いてあるものが分からないので置き直す
+      # ?run= は、Pages の配信のキャッシュから 1 つ前のものを受け取らないため
       - name: 前の税率を取る
         env:
           BASE: ${{ steps.pages.outputs.base_url }}
         run: |
           mkdir -p dist
-          code=$(curl -sSL --retry 3 --retry-all-errors -o dist/rates.json -w '%{http_code}' "$BASE/rates.json") || code=000
+          code=$(curl -sSL --retry 3 --retry-all-errors -o dist/rates.json -w '%{http_code}' "$BASE/rates.json?run=$GITHUB_RUN_ID") || code=000
           case "$code" in
             200) cp dist/rates.json "$RUNNER_TEMP/prev-rates.json" ;;
             404) rm -f dist/rates.json; echo "まだ置いたことが無いので、税率は引き継がない" ;;
             *) echo "::error::前の税率を取れませんでした（$code）"; exit 1 ;;
           esac
-          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/prev-build.txt" "$BASE/build.txt" || rm -f "$RUNNER_TEMP/prev-build.txt"
+          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/prev-build.txt" "$BASE/build.txt?run=$GITHUB_RUN_ID" || rm -f "$RUNNER_TEMP/prev-build.txt"
       - name: 組み立てる
         run: |
           python3 build_app.py --pages
           echo "$GITHUB_SHA" > dist/build.txt # 置いたコミット。.txt は端末に入れるファイルにも版の計算にも入らない
       # 週 1 回の実行で、置いてあるのが同じコミットで、税率の中身も変わっていなければ置き直さない。置き直すと、
       # 空の家計簿に入る年月が変わって版が変わり、コードを変えていないのに入れた端末に「新しい版に更新」が出てしまう
-      # 取り直した時刻・読めなかった項目の知らせ（triedAt・fetchedAt・errors・sources）は、中身ではないので比べない
+      # 比べ方は .github/scripts/same_rates.py（取り直した時刻は比べず、画面に出る取得年と読めなかった項目の有無は比べる）
       - id: check
         name: 置き直すかを決める
         env:
