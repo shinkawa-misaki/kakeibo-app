@@ -1,6 +1,8 @@
 # 家計のデータ・バックアップ（個人情報）
 data.json
 data.json.tmp
+data.json.new
+data.json.new.tmp
 data.backup-*.json
 backups/
 # スプレッドシートから取った CSV（個人情報）
