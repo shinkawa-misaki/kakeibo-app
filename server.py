@@ -162,7 +162,24 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def _foreign(self):
+        """ほかのサイトからの要求なら True（403 を返し終えている）
+        - Host: DNS の向け直し（リバインディング）で、ほかのサイトの画面からデータを読まれないように、自分の住所だけを受ける
+        - 書き込み: Origin が自分でないものと、JSON と名乗らないもの（ほかのサイトのフォームや no-cors の fetch）は受けない"""
+        port = self.server.server_address[1]
+        mine = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        bad = self.headers.get("Host") not in mine
+        if self.command in ("PUT", "POST"):
+            bad = bad or (origin is not None and origin not in {f"http://{h}" for h in mine}) \
+                or not (self.headers.get("Content-Type") or "").startswith("application/json")
+        if bad:
+            self._json(403, '{"error":"forbidden"}')
+        return bad
+
     def do_GET(self):
+        if self._foreign():
+            return None
         if self.path == "/api/data":
             return self._json(200, load())
         if self.path == "/api/deduction-rates":
@@ -170,6 +187,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_PUT(self):
+        if self._foreign():
+            return None
         if self.path != "/api/data":
             return self._json(404, '{"error":"not found"}')
         n = int(self.headers.get("Content-Length", 0))
@@ -177,12 +196,16 @@ class Handler(SimpleHTTPRequestHandler):
             REPO.save(self.rfile.read(n))
         except ValueError as e:
             return self._json(400, json.dumps({"error": str(e)}))
+        except OSError as e:  # ディスクがいっぱいなど。data.json は前の版のまま残っている
+            return self._json(500, json.dumps({"error": str(e)}, ensure_ascii=False))
         today = datetime.date.today()
         if (today.month, today.day) == (12, 31):  # 大みそかの入力も 1 年分のバックアップに入れる
             backup_year()
         return self._json(200, '{"ok":true}')
 
     def do_POST(self):
+        if self._foreign():
+            return None
         if self.path == "/api/deduction-rates/this-year" and NO_FETCH:
             return self._json(200, read_rates())
         if self.path in ("/api/deduction-rates/refresh", "/api/deduction-rates/this-year"):  # 「今すぐ取る」／自治体を選んだとき
