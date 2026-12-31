@@ -131,6 +131,7 @@ async function startDevice(){
   Object.assign(app, { device: repository, sync: createSync({ store, repository, openRoom, newCode, canApply,
     onStatus: (t, ok) => { if (t) showSaveStatus(ok === false ? "⚠️ " + t : t); } }) });
   $("#dataBtn").hidden = false; $("#dataBtn").onclick = openData;
+  if (noSync) { $("#dataBtn").title = "データ"; $("#dataBtn").setAttribute("aria-label", "データ"); } // 同期を出さない版では、同期できると思わせない
   navigator.storage?.persist?.().catch(() => {}); // 空き容量が足りないときに、ブラウザがデータを消さないように頼む
   if (syncSupported() && !noSync) {
     app.sync.resume().catch(e => setStatus("同期できません: " + e.message));

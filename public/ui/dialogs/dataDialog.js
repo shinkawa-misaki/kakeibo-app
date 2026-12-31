@@ -29,7 +29,7 @@ const page = (title, html) => { stopCamera(); form().innerHTML = `<h3 style="mar
 async function home() {
   const R = app.device, Y = app.sync, info = await R.info(), { recent, yearly } = await R.backups();
   const kept = await navigator.storage?.persisted?.().catch(() => false);
-  page("データと同期", `
+  page(noSync ? "データ" : "データと同期", `
     <h4>ほかの端末との同期</h4>
     ${noSync ? `<p class="hint">この置き場では、ほかの端末との同期は使えません。ほかの端末へは、下の「ファイルに書き出す」で書き出したファイルを、その端末の「ファイルから読み込む」で移してください。</p>` : !syncSupported() ? `<p class="hint">このブラウザは同期に対応していません。OS かブラウザを新しくしてください。</p>` : Y.active ? `
     <p>同期しています（${esc(Y.last.message || "確認中")}）</p>
