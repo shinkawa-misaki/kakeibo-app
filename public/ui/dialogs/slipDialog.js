@@ -7,7 +7,7 @@ import { computeAll } from "../../domain/payroll/payrollYear.js";
 
 const LABELS = { salary: "給与収入（支払金額）", social: "社会保険料", withheld: "源泉徴収された所得税", lifeGeneral: "生命保険料（一般・新）", lifeKaigo: "介護医療保険料", lifePension: "個人年金保険料（新）",
   quake: "地震保険料（控除額）", spouse: "配偶者", spouseIncome: "配偶者の合計所得", depGeneral: "扶養 16〜18・23〜69歳", depSpecific: "扶養 19〜22歳", depElderly: "扶養 70歳以上", depParent: "扶養 70歳以上の同居の親",
-  single: "寡婦・ひとり親", student: "勤労学生", disability: "障害者控除（本人）", otherDed: "その他の所得控除（特定親族特別控除）" };
+  single: "寡婦・ひとり親", student: "勤労学生", disability: "障害者控除（本人）", relative: "特定親族特別控除（所得税の額）", otherDed: "その他の所得控除" };
 const COUNTS = ["depGeneral", "depSpecific", "depElderly", "depParent"];
 
 export function openSlip(){
@@ -41,11 +41,15 @@ export function openSlip(){
     rows = Object.entries(slipToInputs(slip, cur)).map(([k, v]) => {
       const locked = !!from[k]?.locked && from[k].auto !== null, before = locked ? from[k].auto : cur[k], same = sameInput(before, v);
       const erases = (v === "" || v === 0) && !same; // 入っている値を空にすることになるもの・足し合わせが要るものは、選ばれるまで変えない
-      return { k, v, before, locked, same, on: !locked && !same && !erases && !(k === "otherDed" && Number(cur.otherDed) > 0) };
+      return { k, v, before, locked, same, on: !locked && !same && !erases };
     });
+    // 前は特定親族特別控除を「その他の所得控除」に入れていた。同じ額が入っていれば、そこからは消す（両方に入ると二重に控除される）
+    const rel = rows.find(r => r.k === "relative");
+    if (rel && !rel.same && Number(cur.otherDed) > rel.v) rel.inOther = true; // ほかの控除と合わせて入れていたときは、自動では分けられない
+    if (rel && !rel.same && Number(cur.otherDed) === rel.v) rows.push({ k: "otherDed", v: "", before: cur.otherDed, locked: false, same: false, on: rel.on, moved: true });
   };
   const note = r => {
-    const t = r.locked ? (r.k === "withheld" ? "給与タブの合計（年末調整の前）を使用中" : r.same ? "給与タブと同じ" : "給与タブの合計を使用中。違うときは給与タブで直す") : r.same ? "" : r.k === "single" && slip.single === "ひとり親" ? "母か父かは票に無いので、入れたあとで確かめてください" : "";
+    const t = r.locked ? (r.k === "withheld" ? "給与タブの合計（年末調整の前）を使用中" : r.same ? "給与タブと同じ" : "給与タブの合計を使用中。違うときは給与タブで直す") : r.same ? "" : r.k === "single" && slip.single === "ひとり親" ? "母か父かは票に無いので、入れたあとで確かめてください" : r.moved ? "前に入れた特定親族特別控除の額。特定親族特別控除の欄に入れるときは、ここから消します" : r.inOther ? "「その他の所得控除」に特定親族特別控除の額を含めていたら、入れたあとでその分を引いてください" : "";
     return t ? `<div class="hint">${t}</div>` : "";
   };
   const draw = () => {
@@ -63,7 +67,7 @@ export function openSlip(){
       ${slip.year ? "" : `<span class="hint neg">年を読めませんでした。選んでください</span>`}</p>
       ${slip.warnings.length ? `<p class="hint neg">⚠️ ${slip.warnings.map(esc).join("<br>⚠️ ")}</p>` : ""}
       ${year ? `<div class="scroll" style="max-height:44vh"><table id="slipT"><thead><tr><th></th><th class="t">項目</th><th>今の値</th><th>源泉徴収票</th></tr></thead><tbody>${rows.map((r, i) => `<tr>
-        <td><input type="checkbox" data-i="${i}" aria-label="${esc(LABELS[r.k])}を入れる" ${r.on ? "checked" : ""} ${r.locked || r.same ? "disabled" : ""}></td>
+        <td><input type="checkbox" data-i="${i}" aria-label="${esc(LABELS[r.k])}を入れる" ${r.on ? "checked" : ""} ${r.locked || r.same || r.moved ? "disabled" : ""}></td>
 <td class="t">${LABELS[r.k]}${note(r)}</td><td>${show(r.k, r.before)}</td><td><b>${show(r.k, r.v)}</b></td></tr>`).join("")}</tbody></table></div>${rows.every(r => r.locked || r.same) ? `<p class="hint">入れ直す項目はありません（今の値と同じか、給与タブから自動で入っています）</p>` : ""}` : ""}${check}`;
     ready();
   };
@@ -97,7 +101,10 @@ export function openSlip(){
   drop.ondrop = e => { e.preventDefault(); drop.classList.remove("over"); load(e.dataTransfer.files[0]); };
   $("#slipPrev").onchange = e => {
     if (e.target.id === "slipYear") { year = Number(e.target.value) || null; rows = []; if (year) plan(); draw(); }
-    else if (e.target.dataset.i) { rows[e.target.dataset.i].on = e.target.checked; const top = $("#slipPrev .scroll").scrollTop; draw(); $("#slipPrev .scroll").scrollTop = top; }
+    else if (e.target.dataset.i) { const r = rows[e.target.dataset.i]; r.on = e.target.checked;
+      // その他から消すのは、特定親族特別控除の欄に入れるときだけ（片方だけだと控除が消えるか二重になる）
+      if (r.k === "relative") rows.filter(x => x.moved).forEach(x => { x.on = r.on; });
+      const top = $("#slipPrev .scroll").scrollTop; draw(); $("#slipPrev .scroll").scrollTop = top; }
   };
   dlg.onclose = () => {
     turn++; dlg.classList.remove("wide"); f.onkeydown = null;

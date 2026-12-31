@@ -38,13 +38,16 @@ export function taxYear(y, inp, auto, rs) {
   const cr = rs.cityRate / 100, pr = rs.prefRate / 100;
   r.preCity = floor(r.taxableRT * cr);
   r.prePref = floor(r.taxableRT * pr);
-  // 調整控除（人的控除差: 基礎控除の差 5万円 ＋ 障害者・配偶者・扶養・ひとり親などの差）
+  // 調整控除（人的控除差: 基礎控除の差 5万円 ＋ 障害者・配偶者・扶養・ひとり親などの差）。合計所得 2,500万円を超えると無い
   const diff = 50000 + dis.diff + pd.diff;
-  const adj = r.taxableRT <= 2000000 ? Math.min(diff, r.taxableRT) * 0.05 : Math.max(diff - (r.taxableRT - 2000000), 50000) * 0.05;
+  const adj = r.gRT > 25000000 ? 0 : r.taxableRT <= 2000000 ? Math.min(diff, r.taxableRT) * 0.05 : Math.max(diff - (r.taxableRT - 2000000), 50000) * 0.05;
   const cShare = rs.designated ? 0.8 : 0.6; // 市の取り分（指定都市 8:2、一般 6:4）
   r.adjCity = Math.min(r.preCity, floor(adj * cShare));
   r.adjPref = Math.min(r.prePref, floor(adj * (1 - cShare)));
-  const aftC = r.preCity - r.adjCity, aftP = r.prePref - r.adjPref;
+  // 非課税（地方税法 24条の5・295条）。所得の額で、所得割だけ・均等割も 0 になる
+  const ex = residentExempt(r.gRT, pd.people, dis.rt > 0 || !!inp.single);
+  r.exempt = ex.flat ? "all" : ex.wari ? "wari" : "";
+  const aftC = ex.wari ? 0 : r.preCity - r.adjCity, aftP = ex.wari ? 0 : r.prePref - r.adjPref;
   // ふるさと納税
   const D = pick(inp.furusato, 0), base = Math.max(0, D - 2000);
   const b = bracket(Math.max(0, r.taxableRT - diff), y), itr = r.taxableRT - diff > 0 ? b[1] / 100 * 1.021 : 0;
@@ -56,11 +59,22 @@ export function taxYear(y, inp, auto, rs) {
   r.furuPref = floor(base * 0.1 * (1 - cShare)) + tP + floor(tP * ratio);
   r.wariCity = f100(Math.max(0, aftC - r.furuCity));
   r.wariPref = f100(Math.max(0, aftP - r.furuPref));
-  r.flatCity = rs.flatCity; r.flatPref = rs.flatPref;
+  r.flatCity = ex.flat ? 0 : rs.flatCity; r.flatPref = ex.flat ? 0 : rs.flatPref;
   r.resident = r.wariCity + r.wariPref + r.flatCity + r.flatPref;
   r.residentMonthly = f100(r.resident / 12);
   r.residentFirst = r.resident - r.residentMonthly * 11;
   r.furusatoLimit = f1000((aftC + aftP) * 0.2 / (0.9 - itr) + 2000);
   r.rs = rs;
   return r;
+}
+
+// 住民税の非課税の判定（1級地の額。2級地・3級地の自治体は、均等割の基準がもう少し低い）
+//   障害者・寡婦・ひとり親で合計所得 135万円以下: 所得割・均等割とも非課税
+//   均等割: 合計所得 ≦ 35万円 × 人数 ＋ 10万円（＋ 同一生計配偶者か扶養親族がいれば 21万円）
+//   所得割: 総所得金額等 ≦ 35万円 × 人数 ＋ 10万円（＋ 同一生計配偶者か扶養親族がいれば 32万円）
+//   people: 本人＋同一生計配偶者＋扶養親族（16歳未満の子は入力が無いので数えない）
+export function residentExempt(total, people, special) {
+  if (special && total <= 1350000) return { flat: true, wari: true };
+  const base = 350000 * people + 100000, family = people > 1;
+  return { flat: total <= base + (family ? 210000 : 0), wari: total <= base + (family ? 320000 : 0) };
 }

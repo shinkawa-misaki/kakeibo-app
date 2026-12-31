@@ -83,7 +83,10 @@ export function personalDeductions(y, inp, gIT, gRT) {
     r.student = student && total <= at(S[t].studentMax, year) ? at(S[t].student, year) : 0;
     r.medical = Math.min(2000000, Math.max(0, n(inp.medical) - Math.min(100000, Math.floor(total * 0.05))));
     r.ideco = n(inp.ideco);
-    r.total = r.spouse + r.dep + r.single + r.student + r.medical + r.ideco;
+    // 特定親族特別控除（19〜22歳の親族、2025年分から）。入れるのは所得税の額（源泉徴収票の額）。
+    // 住民税は親族の所得 95万以下まで 45万で、それより上は所得税と同じ額なので、所得税の額を 45万で抑えれば住民税の額になる
+    r.relative = t === "it" ? n(inp.relative) : Math.min(450000, n(inp.relative));
+    r.total = r.spouse + r.dep + r.single + r.student + r.medical + r.ideco + r.relative;
     return r;
   };
   const it = one("it", y, gIT), rt = one("rt", fy, gRT);
@@ -98,5 +101,7 @@ export function personalDeductions(y, inp, gIT, gRT) {
   diff += Object.keys(dep).reduce((a, k) => a + dep[k] * DIFF.dep[k], 0);
   if (rt.single) diff += DIFF[single] || 0;
   if (rt.student) diff += DIFF.student;
-  return { it, rt, diff };
+  // 住民税の非課税の判定に使う人数（本人＋同一生計配偶者＋扶養親族）
+  const people = 1 + (kind && s <= at(S.rt.limit, fy) ? 1 : 0) + Object.values(dep).reduce((a, b) => a + b, 0);
+  return { it, rt, diff, people };
 }
