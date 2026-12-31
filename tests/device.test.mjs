@@ -32,7 +32,7 @@ const port = await freePort(), cdpPort = await freePort(), BASE = `http://127.0.
 let server;
 const startServer = async () => { server = spawn("python3", [join(ROOT, "tests/app_server.py"), String(port), dist], { stdio: "ignore" }); procs.push(server); for (let i = 0; i < 50; i++) { try { await fetch(BASE); return; } catch { await sleep(100); } } };
 await startServer();
-procs.push(spawn(CHROME, ["--headless=new", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${join(dir, "chrome")}`, "--no-first-run", "--no-default-browser-check",
+procs.push(spawn(CHROME, ["--headless=new", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${join(dir, "chrome")}`, "--no-first-run", "--no-default-browser-check",
   "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${camera}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore" }));
 let info;
 for (let i = 0; i < 100 && !info; i++) { try { info = await (await fetch(`http://127.0.0.1:${cdpPort}/json/version`)).json(); } catch { await sleep(100); } }
@@ -72,7 +72,8 @@ async function open(browserContextId, { installed = true, mobile = false } = {})
     db: (store, key) => js(`const db = await new Promise(r => { const q = indexedDB.open("kakeibo"); q.onsuccess = () => r(q.result); }); const o = db.transaction("${store}").objectStore("${store}");
       const v = await new Promise(r => { const q = ${key === undefined ? "o.getAllKeys()" : `o.get(${JSON.stringify(key)})`}; q.onsuccess = () => r(q.result); }); db.close(); return v;`),
     shot: async f => { if (process.env.SHOTS) writeFileSync(join(process.env.SHOTS, f), Buffer.from((await cdp("Page.captureScreenshot", {})).data, "base64")); },
-    settle: async () => { await sleep(700); await js(`document.dispatchEvent(new Event("visibilitychange"))`); await until(`/同期済み/.test(document.querySelector("#status").textContent)`); await sleep(300); },
+    // 画面が見えていないと、visibilitychange を投げても同期しない（main.js）。2 つの窓が重なると下の窓が見えない扱いになるので、確かめてから投げる
+    settle: async () => { await sleep(700); if (await js(`return document.visibilityState`) !== "visible") throw new Error("端末の画面が見えない扱いになっていて、同期が走りません"); await js(`document.dispatchEvent(new Event("visibilitychange"))`); await until(`/同期済み/.test(document.querySelector("#status").textContent)`); await sleep(300); },
   };
   return page;
 }
