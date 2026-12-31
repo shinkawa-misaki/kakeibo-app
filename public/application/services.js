@@ -5,7 +5,7 @@ import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
-import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired } from "../domain/ledger/assets.js";
+import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
@@ -84,7 +84,7 @@ export function createServices(store) {
     },
     removeAsset(i) { if (!this.assetLock(i)) { D().assets.splice(i, 1); commit(); } },
     // 種類を変える。最後の現金・銀行口座なら変えずに false
-    setAssetKind(i, kind) { const as = D().assets; if (isLastRequired(as, as[i])) return false; as[i].kind = kind; commit(); return true; },
+    setAssetKind(i, kind) { const as = D().assets; if (isLastRequired(as, as[i]) || fixedKind(as, as[i])) return false; as[i].kind = kind; commit(); return true; },
     // 収支の項目の、入る先・支払い元の資産を決める（空なら未設定）
     setRowAsset(r, id) { if (id) r.asset = id; else delete r.asset; if ("account" in r) r.account = ""; commit(); },
     setTransactionAsset(i, asset) { const t = D().transactions[i]; if (asset) t.asset = asset; else delete t.asset; commit(); },
