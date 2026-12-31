@@ -78,7 +78,7 @@ const STEPS = [
 
   { icon: "🏛️", name: "住民税", need: "resident",
     html: D => { const y = new Date().getFullYear(), rs = D.tax.resident[residentSettingIndex(D.tax.resident, y)];
-      return `<p>${y}年1月1日に住民票があった自治体を選ぶと、住民税の税率と均等割が入ります。給与や税金の計算を使わないなら、選ばなくて構いません。</p><div class="row">${placeSelects(rs)}</div>
+      return `<p>${y}年1月1日に住民票があった自治体を選ぶと、住民税の税率と均等割が入ります。</p><div class="row">${placeSelects(rs)}</div>
       ${rs.city ? `<p class="hint">市民税 ${esc(rs.cityRate)}%・県民税 ${esc(rs.prefRate)}%、均等割 ${yen(rs.flatCity)} ＋ ${yen(rs.flatPref)}</p>` : ""}`; },
     bind: D => { const y = new Date().getFullYear(); bindPlace(residentSettingIndex(D.tax.resident, y), y); } },
 ];
