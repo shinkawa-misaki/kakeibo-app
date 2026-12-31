@@ -7,6 +7,7 @@ var tx = P("domain/ledger/transaction.js");
 var cf = P("domain/ledger/cashflow.js");
 var bu = P("domain/ledger/budget.js");
 var su = P("domain/ledger/setupCheck.js");
+var fs = P("domain/ledger/firstSteps.js");
 var sc = P("domain/ledger/sharedCost.js");
 var ps = P("domain/payroll/payslip.js");
 var np = P("domain/payroll/netPayReflection.js");
@@ -203,6 +204,7 @@ eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
   eq("資産の種類: 名前から推測し、決めた種類を優先する", [...["現金", "三井住友銀行", "楽天カード", "PayPay", "PayPay銀行", "へそくり"].map(name => as.kindOf({ name })), as.kindOf(Bk)], ["cash", "bank", "card", "emoney", "bank", "other", "bank"]);
   eq("現金と銀行口座は 1 件ずつ要る（名前が空なら数えない）", [as.missingKinds(undefined), as.missingKinds([W, Bk]), as.missingKinds([{ ...W, kind: "cash", name: " " }, Bk]), as.isLastRequired([W, Bk], W), as.isLastRequired([W, Bk, A], Bk), as.isLastRequired([C], C)], [["cash", "bank"], [], ["cash"], true, false, false]);
   eq("種類を書いておく: 名前で決まる種類だけ。書いてあれば何もしない", [as.settledKind({ name: "みずほ銀行" }), as.settledKind({ name: "新しい資産" }), as.settledKind(Bk), as.settledKind({ name: "現金", kind: "x" })], ["bank", "", "", "cash"]);
+  { const B2 = { id: "b2", name: "りそな", kind: "bank" }; eq("種類を固定する資産は、一番上の現金と一番上の銀行口座だけ", [as.fixedKind([W, Bk, B2], W), as.fixedKind([W, Bk, B2], Bk), as.fixedKind([W, Bk, B2], B2), as.fixedKind([B2, W, Bk], B2), as.fixedKind([B2, W, Bk], Bk), as.fixedKind([W, Bk, C], C)], [true, true, false, true, false, false]); }
   eq("最後の 1 件: 名前の無い同じ種類の資産は数えない（足りない種類と同じ数え方）", [as.isLastRequired([W, Bk, { id: "e", name: "", kind: "bank" }], Bk), as.isLastRequired([W, Bk, { id: "e", name: "りそな", kind: "bank" }], Bk)], [true, false]);
   eq("収支の項目の口座: 選んだ資産が先、無ければ同じ名前の資産", [as.rowAsset({ asset: "x", account: "銀行" }, [A]), as.rowAsset({ account: "銀行" }, [A]), as.rowAsset({ account: "ほか" }, [A]), as.rowAsset({}, [{ id: "n" }])], ["x", "a", "", ""]);
   eq("どこから・どこへは、資産が 2 件そろってから", [undefined, [], [A], [A, W]].map(as.canRoute), [false, false, false, true]);
@@ -309,6 +311,20 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
   eq("住民税は、その年の設定で市区町村まで選んでいないと進めない", [rs(() => {}), rs(d => { d.tax.resident[1].city = ""; }), rs(d => { d.tax.resident[1].from = 2027; })],
     ["", "住民税の自治体を、都道府県と市区町村まで選んでください。", "住民税の自治体を、都道府県と市区町村まで選んでください。"]);
   eq("予算の額が 0 だけでは進めない", [no(d => { d.budget.items[0].normal = 0; }, "budget"), no(d => { d.budget.items = []; }, "budget")], Array(2).fill("予算の額を 1 つ以上入れてください。"));
+}
+
+/* ---------- はじめにやること ---------- */
+{
+  var blank = function () { return { transactions: [], salary: { rows: [] }, overview: { incomes: [{ values: {} }], expenses: [{ values: { "2026-01-25": "" } }] } }; };
+  var r0 = fs.firstSteps(blank());
+  eq("はじめにやること: 空の家計簿は 4 つとも未済", [r0.count, r0.allDone, r0.steps.map(function (s) { return s.id; })], [0, false, ["tx", "label", "salary", "overview"]]);
+  var d = blank(); d.transactions.push({ date: "2026-01-02", amount: 500 });
+  eq("はじめにやること: 明細があれば取り込みは済み、ラベルはまだ", fs.firstSteps(d).steps.map(function (s) { return s.ok; }), [true, false, false, false]);
+  d.transactions.push({ date: "2026-01-03", amount: 800, label: "食費" }); d.salary.rows.push({ ym: "2026-01" }); d.overview.expenses[0].values["2026-01-25"] = 1200;
+  var r1 = fs.firstSteps(d);
+  eq("はじめにやること: ラベル・給与・収支の金額がそろえばすべて済み", [r1.count, r1.allDone], [4, true]);
+  var z = blank(); z.overview.incomes[0].values["2026-01-25"] = 0;
+  eq("はじめにやること: 収支の金額が 0 だけなら、まだ", fs.firstSteps(z).steps[3].ok, false);
 }
 
 console.log("OK " + ok + " / NG " + ng);
