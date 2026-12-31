@@ -155,7 +155,7 @@ export function openLabels(){
   const D = app.store.doc;
   const f = $("#dlgForm");
   f.innerHTML = `<h3 style="margin-top:0">ラベルを編集</h3>
-    <p class="hint">1 行に 1 つ。「計上済」は収支概要に計上済みの支払いで、変動費の集計から外れます。</p>
+    <p class="hint">1 行に 1 つ。「振替」は収支タブに入れてある支払いで、変動費の集計から外れます。</p>
     <textarea class="f" id="lblText" rows="10" style="width:100%">${esc(D.labels.join("\n"))}</textarea>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" value="ok">保存</button></div>`;
   $("#dlg").onclose = () => {

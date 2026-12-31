@@ -5,7 +5,7 @@ import { bindAssetDelete } from "../parts/assetDelete.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
 import { assetBalance, canRoute, isTransfer, isOutgoing } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
-import { transactionMonths, labelTotals, labelChoices } from "../../domain/ledger/transaction.js";
+import { transactionMonths, labelTotals, labelChoices, ALREADY_COUNTED } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
 import { formulaOf } from "../../application/arithmetic.js";
 import { openPaste, openCsv, openLabels, openDuplicates } from "../dialogs/importDialogs.js";
@@ -28,7 +28,7 @@ export function renderTx(){
     .sort((a, b) => b.date.localeCompare(a.date));
   const tot = labelTotals(inMonth);
   const byLabel = Object.entries(tot).filter(([, v]) => v).sort((a, b) => b[1] - a[1]); // 振替は labelTotals が除いている
-  const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot["計上済"] || 0);
+  const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot[ALREADY_COUNTED] || 0);
   const dep = inMonth.reduce((a, t) => a + (isTransfer(t) ? 0 : Number(t.deposit) || 0), 0);
   const nameOf = id => !id ? "（資産なし）" : assets.find(a => a.id === id)?.name ?? "（消した資産）";
   const max = Math.max(1, ...byLabel.map(([, v]) => v));
@@ -41,9 +41,9 @@ export function renderTx(){
   };
   $("#view").innerHTML = `
   <div class="kpis">
-    <div class="kpi"><div class="l">${V.txMonth === "all" ? "全期間" : mLabel(V.txMonth)}の変動費（計上済を除く）</div><div class="v">${yen(spend)}</div></div>
-    <div class="kpi"><div class="l">出金の合計（振替を除く）</div><div class="v">${yen(paid)}</div></div>
-    <div class="kpi"><div class="l">入金の合計（振替を除く）</div><div class="v">${yen(dep)}</div></div>
+    <div class="kpi"><div class="l">${V.txMonth === "all" ? "全期間" : mLabel(V.txMonth)}の変動費（振替のラベルを除く）</div><div class="v">${yen(spend)}</div></div>
+    <div class="kpi"><div class="l">出金の合計（⇄ 振替を除く）</div><div class="v">${yen(paid)}</div></div>
+    <div class="kpi"><div class="l">入金の合計（⇄ 振替を除く）</div><div class="v">${yen(dep)}</div></div>
     <div class="kpi"><div class="l">件数</div><div class="v">${inMonth.length}</div></div>
   </div>
   ${assetCard(assets, D.transactions)}
@@ -70,7 +70,7 @@ export function renderTx(){
     </div>
   </div>
   <div class="card">
-    <h2>ラベル別（振替を除く）</h2>
+    <h2>ラベル別（⇄ 振替を除く）</h2>
     ${byLabel.length ? byLabel.map(([l, v]) => `<div class="hbar"><span>${esc(l)}</span><div class="track"><div class="fill" style="width:${v/max*100}%"></div></div><span class="r">${yen(v)}</span></div>`).join("") : `<p class="hint">この月の明細はまだありません。</p>`}
   </div>
   </div>

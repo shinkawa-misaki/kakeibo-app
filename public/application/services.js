@@ -4,7 +4,7 @@ import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/resid
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
-import { ALREADY_COUNTED, labelChoices, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
@@ -99,6 +99,7 @@ export function createServices(store) {
     // 最初から入っている資産に基準日を入れる（今の残高を入れれば、今日からの明細で増減する）
     initSetup(asOf) { const as = (D().assets || []).filter(a => !a.asOf); for (const a of as) a.asOf = asOf; if (as.length) commit(AUTO); },
     // 名前から推測した種類を書いておく（あとで名前を変えても、種類が変わらないように）
+    renameAlreadyCounted() { if (renameAlreadyCounted(D())) commit(AUTO); },
     fixAssetKinds() { const as = (D().assets || []).filter(settledKind); for (const a of as) a.kind = settledKind(a); if (as.length) commit(AUTO); },
     finishSetup() { if (D().setup) { delete D().setup; commit(); } },
     addLabel(l) { const ls = D().labels, name = l.trim(); if (!name || ls.includes(name)) return false; const at = ls.indexOf(ALREADY_COUNTED); ls.splice(at < 0 ? ls.length : at, 0, name); commit(); return true; },

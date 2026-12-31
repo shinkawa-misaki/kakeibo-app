@@ -119,7 +119,7 @@ def blank_document(own_tables=True):
     return {
         "version": 1,
         "setup": True,  # 最初に開いたとき、初期設定の画面を出す（終えると消える）
-        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
+        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "振替"],
         "overview": default_overview(datetime.date.today().year),
         "transactions": [],
         "assets": [{"id": "as1", "name": "現金", "kind": "cash", "asOf": ""}, {"id": "as2", "name": "銀行口座", "kind": "bank", "asOf": ""}],
