@@ -241,6 +241,26 @@ await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
   await bset("#ovLastDebit", 10); await js(`document.querySelector("[data-all=lastDebit]").click(); return 1;`); await sleep(150); await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
   await bset("#ovPayday", 27); await sleep(150); eq("戻すと翌月 10日まで", await th(), ["3/27", "4/10"]); }
 
+/* ---------- 前月をコピー（空いている欄だけ・式も写す） ---------- */
+{ const at = (m, d) => `overview|expenses|1|values|${Y}-${m}-${d}`;
+  await bset("#pvMonth", 8); await sleep(150);
+  await js(`window.__msgs = []; window.alert = m => window.__msgs.push(["alert", m]); window.confirm = m => (window.__msgs.push(["confirm", m]), true); document.querySelector("#copyPrev").click(); return 1;`); await sleep(150);
+  const none = await js(`return window.__msgs`), before = (await serverDoc()).overview.expenses[0].values[`${Y}-08-27`];
+  eq("前月をコピー: 写せるものが無ければ知らせるだけ（入っている家賃は上書きしない）", [none.map(m => m[0]), /空いている欄にコピーできるものがありません/.test(none[0]?.[1]), before], [["alert"], true, 80000]);
+  await bset("#pvMonth", 7); await sleep(150); await typeInto(`[data-path="${at("07", "27")}"]`, "1000+500"); await waitSaved();
+  await bset("#pvMonth", 8); await sleep(150);
+  await js(`window.__msgs = []; document.querySelector("#copyPrev").click(); return 1;`); await waitSaved();
+  const msgs = await js(`return window.__msgs`), E = (await serverDoc()).overview.expenses;
+  eq("前月をコピー: 確かめてから空いている欄に写し、式も写る", [msgs.map(m => m[0]), /7月の金額を8月にコピー/.test(msgs[0]?.[1]) && /空いている 1 欄/.test(msgs[0]?.[1]), E[1].values[`${Y}-08-27`], E[1].values.formulas?.[`${Y}-08-27`], E[0].values[`${Y}-08-27`]],
+    [["confirm"], true, 1500, "=1000+500", 80000]);
+  eq("前月をコピー: 画面にも出る", await js(`return document.querySelector('[data-path="${at("08", "27")}"]').value`), "1,500");
+  for (const m of ["08", "07"]) { await bset("#pvMonth", Number(m)); await sleep(150);
+    await js(`const e = document.querySelector('[data-path="${at(m, "27")}"]'); e.focus(); e.select(); return 1;`);
+    for (const k of [["Backspace", 8], ["Enter", 13]]) for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k[0], code: k[0], windowsVirtualKeyCode: k[1] }); await waitSaved(); }
+  const back = (await serverDoc()).overview.expenses[1].values;
+  eq("前月をコピー: 試した金額は消して戻す", [back[`${Y}-07-27`], back[`${Y}-08-27`]], [undefined, undefined]);
+  await bset("#pvMonth", 3); await sleep(150); }
+
 /* ---------- 3. 金額の欄で計算できる・読めない式は元の値のまま・変換の Enter では離れない ---------- */
 const smaPath = `overview|expenses|1|values|${Y}-03-27`;
 await typeInto(`[data-path="${smaPath}"]`, "1000+234");
