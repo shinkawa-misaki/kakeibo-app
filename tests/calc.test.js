@@ -92,6 +92,7 @@ eq("協会けんぽ 標準報酬 134,000（額表の折半額 6,599.5 → 切り
 var dp = function (s, i, g) { var r = PT.dependentsFor(s, i, 2026, g || 5000000); return r.n + "," + r.locked; };
 eq("扶養の数: 家族の入力が無ければ設定の人数", [dp({ dependents: 2 }, {}), dp({ dependents: 0 }, {})].join("/"), "2,false/0,true");
 eq("扶養の数: 配偶者＋扶養＋障害者", dp({ dependents: 9 }, { spouse: "一般", spouseIncome: 950000, depSpecific: "1", depParent: "1", disability: "一般" }), "4,true");
+eq("扶養の数: 2026年からは源泉控除対象親族（特定親族特別控除 41万以上）も数える", [dp({}, { relative: 630000 }), dp({}, { relative: 310000 }), PT.dependentsFor({}, { relative: 630000 }, 2025, 5000000).n].join("/"), "1,true/0,true/0");
 eq("扶養の数: 配偶者の所得 95万超・本人の所得 900万超は数えない", [dp({}, { spouse: "一般", spouseIncome: 950001 }), dp({}, { spouse: "一般" }, 12000000)].join("/"), "0,true/0,true");
 // 取った表は、その年度から組み込みの値より優先する。形のおかしいものは使わない
 var ins27 = { std: D.ref.stdTable.map(function (r, i) { return i === 49 ? [1400000, r[1]] : r; }), care: 1.6, child: 0.24, pension: 18.3, pensionMin: 88000, health: Object.fromEntries(Array.from({ length: 47 }, function (_, i) { return [i === 12 ? "東京都" : "県" + i, 10]; })) };
@@ -258,6 +259,17 @@ eq("勤労学生 2024年分は 75万まで（2025年度の住民税も 75万）"
 eq("医療費控除 30万 − 10万", PD(2026, { medical: 300000 }).it.medical, 200000);
 eq("医療費控除 所得 100万なら 5% の 5万を引く", PD(2026, { medical: 300000 }, 1000000).rt.medical, 250000);
 eq("医療費控除の上限 200万", PD(2026, { medical: 5000000 }).it.medical, 2000000);
+eq("特定親族特別控除: 住民税は 45万で抑える（41万以下は同じ額）", JSON.stringify([63, 51, 41].map(m => { var r = PD(2026, { relative: m * 10000 }); return [r.it.relative, r.rt.relative]; })), JSON.stringify([[630000, 450000], [510000, 450000], [410000, 410000]]));
+// 給与 500万・社保 70万・特定親族（所得税 63万）: 住民税の控除は 45万 → 2027年度の住民税は 18万 × 10% 多い
+var rel = function (k) { var r = C.taxYear(2026, { salary: 5000000, social: 700000, withheld: 0, relative: k }, null, rs); return [r.dedIT, r.dedRT]; };
+eq("特定親族特別控除 所得税は 63万・住民税は 45万だけ控除を増やす", JSON.stringify([rel(630000)[0] - rel(0)[0], rel(630000)[1] - rel(0)[1]]), JSON.stringify([630000, 450000]));
+var ex = function (salary, inp) { var r = C.taxYear(2025, Object.assign({ salary: salary, social: 0, withheld: 0 }, inp), null, rs); return [r.exempt, r.wariCity + r.wariPref, r.flatCity + r.flatPref, r.resident]; };
+eq("住民税の非課税: 単身で合計所得 45万以下は均等割も 0（給与 110万）", JSON.stringify(ex(1100000)), JSON.stringify(["all", 0, 0, 0]));
+eq("住民税の非課税: 単身で合計所得 45万を超えるとかかる（給与 111万）", ex(1110000)[0], "");
+eq("住民税の非課税: 配偶者がいれば均等割は 35万×2＋10万＋21万＝101万まで、所得割は 113万まで", JSON.stringify([ex(1650000, { spouse: "一般" })[0], ex(1700000, { spouse: "一般" })[0], ex(1800000, { spouse: "一般" })[0]]), JSON.stringify(["all", "wari", ""]));
+eq("住民税の非課税: ひとり親は合計所得 135万以下", JSON.stringify([ex(2000000, { single: "ひとり親（母）" })[0], ex(2100000, { single: "ひとり親（母）" })[0]]), JSON.stringify(["all", ""]));
+var big = C.taxYear(2026, { salary: 30000000, social: 0, withheld: 0 }, null, rs);
+eq("合計所得 2,500万超は調整控除なし", big.adjCity + big.adjPref, 0);
 eq("iDeCo は全額", PD(2026, { ideco: 276000 }).rt.ideco, 276000);
 eq("何も無ければ 0", JSON.stringify([PD(2026, {}).it.total, PD(2026, {}).rt.total, PD(2026, {}).diff]), JSON.stringify([0, 0, 0]));
 // 年税額への反映: 給与 500万・社保 70万・2026年分。配偶者控除 38万で課税所得 1,820,000 → 1,440,000 → 72,000 × 1.021 → 73,500

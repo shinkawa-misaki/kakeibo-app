@@ -20,6 +20,9 @@ eq("金額 1,234", X.parseAmount("1,234"), 1234);
 eq("金額 ¥1,234円", X.parseAmount("¥1,234円"), 1234);
 eq("金額 -500", X.parseAmount("-500"), -500);
 eq("金額 △500", X.parseAmount("△500"), -500);
+eq("金額: 通貨の記号のあとの符号も負の数", ["¥-3,000", "￥－３，０００", "(¥500)", "¥500-"].map(X.parseAmount), [-3000, -3000, -500, -500]);
+eq("日付: 無い日は読まない", [X.parseDate("2026/2/30"), X.parseDate("2028/2/29"), X.parseDate("2026/4/31")], [null, "2028-02-29", null]);
+eq("区分: 銀行の「払戻」は出金。カードの返品・取消は入金", ["払戻", "払い戻し", "返品", "取消"].map(X.parseDirection), ["out", "out", "in", "in"]);
 eq("金額 (500)", X.parseAmount("(500)"), -500);
 eq("金額でないもの", X.parseAmount("PAYPAY"), null);
 
