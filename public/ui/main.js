@@ -9,7 +9,7 @@ import { createDeductionRates } from "../application/deductionRates.js";
 import { deductionRatesFile } from "../infrastructure/deductionRatesFile.js";
 import { openRoom, newCode, syncSupported } from "../infrastructure/syncRoom.js";
 import { createSync } from "../application/sync.js";
-import { onDevice, installed, deviceRepository, installFiles, claimWindow, showAlreadyOpen, showInstallGuide } from "./device.js";
+import { onDevice, noSync, installed, deviceRepository, installFiles, claimWindow, showAlreadyOpen, showInstallGuide } from "./device.js";
 import { openData } from "./dialogs/dataDialog.js";
 import { currentPeriod } from "../domain/ledger/cashflow.js";
 import { renderOverview } from "./views/overview.js";
@@ -132,7 +132,7 @@ async function startDevice(){
     onStatus: (t, ok) => { if (t) showSaveStatus(ok === false ? "⚠️ " + t : t); } }) });
   $("#dataBtn").hidden = false; $("#dataBtn").onclick = openData;
   navigator.storage?.persist?.().catch(() => {}); // 空き容量が足りないときに、ブラウザがデータを消さないように頼む
-  if (syncSupported()) {
+  if (syncSupported() && !noSync) {
     app.sync.resume().catch(e => setStatus("同期できません: " + e.message));
     setInterval(() => { if (!document.hidden) app.sync.now(); }, 30000);
     document.addEventListener("visibilitychange", () => { if (!document.hidden) app.sync.now(); });

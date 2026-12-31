@@ -4,6 +4,7 @@ import { $, esc } from "../format.js";
 import { isLedger } from "../../domain/ledger/document.js";
 import { parseCode, syncSupported } from "../../infrastructure/syncRoom.js";
 import qrcode from "../../vendor/qrcode.js";
+import { noSync } from "../device.js";
 
 const time = t => new Date(t).toLocaleString("ja-JP", { year: "numeric", month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 const form = () => $("#dlgForm");
@@ -30,7 +31,7 @@ async function home() {
   const kept = await navigator.storage?.persisted?.().catch(() => false);
   page("データと同期", `
     <h4>ほかの端末との同期</h4>
-    ${!syncSupported() ? `<p class="hint">このブラウザは同期に対応していません。OS かブラウザを新しくしてください。</p>` : Y.active ? `
+    ${noSync ? `<p class="hint">この置き場では、ほかの端末との同期は使えません。ほかの端末へは、下の「ファイルに書き出す」で書き出したファイルを、その端末の「ファイルから読み込む」で移してください。</p>` : !syncSupported() ? `<p class="hint">このブラウザは同期に対応していません。OS かブラウザを新しくしてください。</p>` : Y.active ? `
     <p>同期しています（${esc(Y.last.message || "確認中")}）</p>
     <div class="row">${button("syShow", "端末を足す（QR コード）", "p")}${button("syNow", "今すぐ同期")}${button("syStop", "同期をやめる")}</div>` : `
     <p class="hint">データは暗号化してから送ります。鍵は QR コードで端末どうしだけが持つので、サーバでは中身を読めません。</p>
