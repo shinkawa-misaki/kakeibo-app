@@ -99,9 +99,10 @@ await load();
   await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-kind="emoney"]');
   eq("初期設定: 資産の残高を入れ、選んだ名前で足せる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => [...r.querySelectorAll("input")].map(i => i.value))`), [["現金", ""], ["銀行口座", "300,000"], ["電子マネー", ""]]);
   await press('[data-asdel="2"]'); eq("初期設定: 資産を消せる", await q(`document.querySelectorAll("#suAs [data-asdel]").length`), 2);
-  const say = () => q(`document.querySelector("#status").textContent`), kinds = () => q(`[...document.querySelectorAll("[data-kind]")].map(s => s.value)`);
-  await press('[data-asdel="0"]'); const why = await say(); await choose('[data-kind="1"]', "card");
-  eq("初期設定: 最後の現金・銀行口座は、消せず種類も変えられない", [why.includes("1 件ずつ必ず"), await kinds()], [true, ["cash", "bank"]]);
+  const say = () => q(`document.querySelector("#status").textContent`), kinds = () => q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => r.querySelector("[data-kind]")?.value || r.querySelector("[data-kind-fixed]")?.dataset.kindFixed)`);
+  await press('[data-asdel="0"]'); const why = await say();
+  eq("初期設定: 最後の現金・銀行口座は消せず、一番上の現金・銀行口座の種類は選択欄にせず固定", [why.includes("1 件ずつ必ず"), await kinds(), await q(`[document.querySelectorAll("#suAs select[data-kind]").length, [...document.querySelectorAll("#suAs .kind")].map(e => e.textContent)]`)], [true, ["cash", "bank"], [0, ["現金", "銀行口座"]]]);
+  await press('[data-asset-kind="cash"]'); eq("初期設定: 2 件目の現金は、種類を選べる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => !!r.querySelector("select[data-kind]"))`), [false, false, true]); await press('[data-asdel="2"]');
   await typeInto('[data-path="assets|0|name"]', ""); await sleep(150); const gate = () => q(`[document.querySelector("#suNext").disabled, !!document.querySelector("#suNeed")]`), g1 = await gate();
   await typeInto('[data-path="assets|0|name"]', "財布"); await sleep(150); await typeInto('[data-path="assets|1|name"]', "みずほ"); await sleep(150); eq("初期設定: 現金と銀行口座がそろうまで、次へ進めない", [g1, await gate(), await kinds()], [[true, true], [false, false], ["cash", "bank"]]);
   await press("#suNext"); await choose('[data-day="payday"]', "25"); await press("#suNext"); const n = await q(`document.querySelectorAll("#suExT tbody tr").length`);
@@ -127,11 +128,30 @@ await load();
   eq("初期設定: 住民税の自治体を市区町村まで選ぶまで、はじめられない", [r1, await need()], [[true, "住民税の自治体を、都道府県と市区町村まで選んでください。"], [false, ""]]);
   await press("#suNext"); await waitSaved(); const d = await serverDoc();
   eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf, d.overview.incomes[0].asset, d.overview.expenses[0].asset], ["", false, 25, 300000, true, "as2", "as2"]);
+  // 初期設定を終えると、続けて使い方の案内が出る。タブ・設定・❓ などを 1 つずつ囲み、戻る・次へで動く
+  const tour = () => q(`(() => { const t = document.querySelector("#tour"); if (!t) return null; const h = t.querySelector(".tour-hole").getBoundingClientRect(); return [t.querySelector("#tourCount").textContent, t.querySelector("#tourTitle").textContent, Math.round(h.width) > 0, document.activeElement?.id]; })()`);
+  const t1 = await tour(); await press("#tourNext"); const t2 = await tour(); await press("#tourBack"); const t3 = await tour();
+  eq("初期設定のあと: 使い方の案内が出て、1 段目は真ん中・2 段目は収支タブを囲む。戻るで戻れる", [t1?.[1].startsWith("ようこそ"), t1?.[2], t1?.[3], t2?.[1], t2?.[2], t3?.[1] === t1?.[1]], [true, false, "tourNext", "🏠 収支", true, true]);
+  const total = Number(t1[0].split(" / ")[1]); for (let i = 1; i < total; i++) await press("#tourNext");
+  const tl = await tour(); await press("#tourNext");
+  eq("使い方の案内: 最後は ❓ を囲み「はじめる」で閉じる", [tl?.[1], await q(`document.querySelector("#tourNext")?.textContent ?? "閉じた"`), await tour(), await q(`document.activeElement?.id`)], ["❓ 使い方", "閉じた", null, "helpBtn"]);
+  await press("#helpBtn"); const h1 = await tour();
+  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(100);
+  eq("使い方の案内: ❓ でいつでも開け、Esc で閉じる", [h1?.[0].startsWith("1 / "), await tour()], [true, null]);
   await load(); const again = await step(); await tab(2); await press("#setupBtn"); const open = await step(), navOpen = await q(`[document.querySelector("#tabs").hidden, document.querySelector(".card h2").textContent.startsWith("⚙️ 設定"), document.querySelectorAll(".steps [data-step]").length, document.querySelector("#tabs button.on")?.dataset.t]`);
   await press('[data-step="5"]'); const jump = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await press("#suSkip");
   eq("収支タブ: 選んだ資産が出る", await q(`[...document.querySelectorAll("#ovt [data-row-asset]")].filter(s => s.value === "as2").map(s => s.dataset.rowAsset)`), ["in", "ex"]);
   eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（明細タブからでも収支タブに移って色を付け、段を並べてどこへでも飛べる）。「閉じる」で収支タブへ戻る", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 6, "overview"], "住民税", "", true]);
   await waitSaved(); }
+
+// はじめにやること: 収支タブの上に出し、済んだものには ✅。「やってみる」でそのタブへ。「もう出さない」で消える
+{ const q = v => js(`return ${v}`);
+  const card = () => q(`(() => { const c = document.querySelector("#firstSteps"); return c && [c.querySelector("h2 .hint").textContent, [...c.querySelectorAll("li")].map(l => l.classList.contains("ok"))]; })()`);
+  await tab(1); const c1 = await card();
+  await js(`document.querySelector('[data-first-go="tx"]').click(); return 1;`); await sleep(150); const went = await q(`document.querySelector("#tabs button.on").dataset.t`);
+  await tab(1); await js(`document.querySelector("#firstHide").click(); return 1;`); await sleep(150); const c2 = await card();
+  await load(); const c3 = await card(); await js(`localStorage.removeItem("kakeibo.firstSteps"); return 1;`);
+  eq("はじめにやること: 収支タブに出て、やってみるで明細タブへ。もう出さないで消え、開き直しても出ない", [c1?.[0], c1?.[1].length, went, c2, c3], ["0 / 4 済み", 4, "tx", null, null]); }
 
 await tab(3);
 eq("予算: 明細が無くても今月が選ばれ、12 か月から選べる", [(await bv()).slice(0, 2), await js(`return document.querySelector("#bMonth").options.length`)], [[Y, now.getMonth() + 1], 12]);
