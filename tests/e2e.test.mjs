@@ -109,12 +109,14 @@ await load();
   eq("初期設定: 支出の項目を足して消せる", [await step(), added - n, await q(`document.querySelectorAll("#suExT tbody tr").length`) - n], ["収入と支出", 1, 0]);
   eq("初期設定: 収入の入る先と支出の支払い元は、登録した資産から選ぶ", await q(`["#suInT", "#suExT"].map(t => [...document.querySelector(t + " [data-row-asset]").options].map(o => o.textContent))`), Array(2).fill(["未設定", "財布", "みずほ"]));
   const need = () => q(`[document.querySelector("#suNext").disabled, document.querySelector("#suNeed")?.textContent || ""]`), n1 = await need();
-  await choose("#suInT [data-row-asset]", "as2");
-  eq("初期設定: 収入の入る先を選ぶまで、次へ進めない", [n1, await need()], [[true, "収入の入る先を 1 つ以上選んでください。"], [false, ""]]);
-  await choose("#suExT [data-row-asset]", "as2");
+  // 1 行目はみずほ、ほかの行は財布を選ぶ（選ぶたびに描き直すので、毎回探し直す）
+  const route = async t => { const n = await q(`document.querySelectorAll("${t} [data-row-asset]").length`); for (let i = 0; i < n; i++) await choose(`${t} tbody tr:nth-child(${i + 1}) [data-row-asset]`, i ? "as1" : "as2"); };
+  await choose("#suInT [data-row-asset]", "as2"); const n2 = await need(); await route("#suInT"); const n3 = await need(); await route("#suExT");
+  eq("初期設定: 入る先と支払い元を、すべての項目で選ぶまで次へ進めない", [n1, n2[1].includes("入る先"), n3, await need()],
+    [[true, "「給与」「ボーナス」「副業」ほか 1 件の入る先を選んでください。使わない項目は ✕ で消せます。"], true, [true, "「家賃・住宅ローン」「電気」「ガス」ほか 13 件の支払い元を選んでください。使わない項目は ✕ で消せます。"], [false, ""]]);
   await press("#suNext"); await js(`document.querySelector("#suLabel [name=label]").value = "ペット"; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
   const labels = () => q(`[...document.querySelectorAll("#suLabels .chip")].map(e => e.firstChild.textContent)`), l1 = await labels(); await js(`[...document.querySelectorAll("#suLabels .chip")].find(e => e.textContent.startsWith("ペット")).querySelector("button").click(); return 1;`); await sleep(150);
-  eq("初期設定: ラベルは「計上済」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "計上済"], false]);
+  eq("初期設定: ラベルは「振替」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "振替"], false]);
   const keep = await labels(); for (let i = 1; i < keep.length; i++) await press("#suLabels [data-label-del]");
   const nl = await need(); await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(keep[0])}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
   eq("初期設定: ラベルが 1 つも無いと、次へ進めない", [nl[0], nl[1], (await need())[0]], [true, "ラベルを 1 つ以上足してください。", false]);
@@ -327,7 +329,7 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   { const names = desc => js(`const r = [...document.querySelectorAll("#txt tbody tr")].find(r => r.querySelector('[data-path$="|description"]').value === "${desc}"); return [4, 5].map(i => { const s = r.cells[i].querySelector("select"); return s ? s.selectedOptions[0].textContent : r.cells[i].textContent; });`);
     eq("明細: どこからどこへ動いたかが並ぶ", [await names("ATM"), await names("おやつ"), await q(`[...document.querySelectorAll("#txt thead th")].slice(4, 6).map(e => e.textContent)`)], [["銀行", "現金"], ["銀行", "支出"], ["どこから", "どこへ"]]);
     eq("ラベル別の枠には、振替を出さない", await q(`document.querySelector(".grid2").textContent.includes("→ どこへ") || document.querySelector(".grid2").textContent.includes("20,000")`), false); }
-  eq("ラベル別は振替だけを除き、計上済も出す", await js(`const D = await (await fetch("/api/data")).json(); return [...document.querySelectorAll(".grid2 .hbar .r")].reduce((a, e) => a + +e.textContent.replaceAll(",", ""), 0) === +document.querySelectorAll(".kpi .v")[1].textContent.replaceAll(",", "") && document.querySelector(".grid2").textContent.includes("ラベル別（振替を除く）")`), true);
+  eq("ラベル別は ⇄ 振替だけを除き、振替のラベルも出す", await js(`const D = await (await fetch("/api/data")).json(); return [...document.querySelectorAll(".grid2 .hbar .r")].reduce((a, e) => a + +e.textContent.replaceAll(",", ""), 0) === +document.querySelectorAll(".kpi .v")[1].textContent.replaceAll(",", "") && document.querySelector(".grid2").textContent.includes("ラベル別（⇄ 振替を除く）")`), true);
   await add(500, "同じ資産", 1); await waitSaved();
   let d = await serverDoc(); eq("振替: 同じ資産どうしは追加しない", d.transactions.length, D1.transactions.length + 2);
   // 相手側の明細が先に入っているとき、1 件にまとめる
@@ -556,13 +558,13 @@ eq("別のデータではシートから取り込めない", (await fetch(BASE +
   eq("読み込んだデータの値は、HTML として出さない", seen, [false, false]);
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 
-{ const D0 = await serverDoc(), D1 = structuredClone(D0); D1.transactions[0].label = "一覧に無いラベル"; D1.labels = D1.labels.filter(l => l !== "計上済");
+{ const D0 = await serverDoc(), D1 = structuredClone(D0); D1.transactions[0].label = "一覧に無いラベル"; D1.labels = D1.labels.filter(l => l !== "振替");
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(2);
   await js(`const s = document.querySelector("#txMonth"); s.value = "all"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
-  const opts = sel => js(`return [...document.querySelector(${JSON.stringify(sel)}).options].filter(o => !o.disabled).map(o => o.value)`), want = ["", ...D1.labels, "計上済"];
+  const opts = sel => js(`return [...document.querySelector(${JSON.stringify(sel)}).options].filter(o => !o.disabled).map(o => o.value)`), want = ["", ...D1.labels, "振替"];
   const stray = await js(`const o = [...document.querySelectorAll("#txt [data-label]")].map(s => s.selectedOptions[0]).find(o => o.value === "一覧に無いラベル"); return o ? [o.disabled, o.textContent] : null`);
   const others = await js(`return [...document.querySelectorAll("#txt [data-label]")].filter(s => s.value !== "一覧に無いラベル").every(s => ![...s.options].some(o => o.value === "一覧に無いラベル"))`);
-  eq("明細: 選べるラベルは一覧と「計上済」だけ（絞り込みは、その後ろに未分類と振替）", [await opts("#txAdd [name=label]"), (await opts("#txFilter")).slice(0, want.length + 1)], [want, [...want, "未分類"]]);
+  eq("明細: 選べるラベルは一覧と「振替」だけ（絞り込みは、その後ろに未分類と振替）", [await opts("#txAdd [name=label]"), (await opts("#txFilter")).slice(0, want.length + 1)], [want, [...want, "未分類"]]);
   eq("明細: 一覧に無いラベルは、付いている明細でだけ選べない形で見せる", [stray, others], [[true, "一覧に無いラベル（一覧に無いラベル）"], true]);
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 
