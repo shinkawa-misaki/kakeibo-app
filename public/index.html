@@ -203,7 +203,7 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .guide h2{font-size:18px;margin:0 0 8px}
 .guide li{margin:8px 0}
 /* 初期設定 */
-.steps button:disabled,#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)} #ovt select.c{width:150px}
+#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)} #ovt select.c{width:150px}
 #suExT th,#suExT td{padding:5px} #suExT input.c:not(.w){width:96px}
 @media (max-width:600px){ /* 資産は種類を名前の下に。支出は 1 項目を 2 段に並べる */
   #ovt select.c{width:116px} #suAs select.c{display:block;width:116px}
@@ -213,8 +213,7 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   #suExT td input.c,#suExT td input.c.w,#suExT td select.c{width:100%} #suExT td:last-child{grid-column:3;grid-row:1}
 }
 @media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT select.c{width:min(130px,10vw)}}
-.steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
-.steps button.on{background:var(--accent-strong);color:#fff;font-weight:700}
+.step-now{margin:0 0 14px;font-size:1.05rem}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
 .chips .chip{background:var(--soft);border-radius:999px;padding:4px 6px 4px 14px;display:inline-flex;align-items:center}
 .choice{border:2px solid var(--line);background:var(--panel);color:inherit;font:inherit;text-align:left;border-radius:14px;padding:10px 16px;cursor:pointer;flex:1 1 150px}
