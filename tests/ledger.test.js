@@ -6,6 +6,7 @@ var cal = P("domain/shared/calendar.js");
 var tx = P("domain/ledger/transaction.js");
 var cf = P("domain/ledger/cashflow.js");
 var bu = P("domain/ledger/budget.js");
+var su = P("domain/ledger/setupCheck.js");
 var sc = P("domain/ledger/sharedCost.js");
 var ps = P("domain/payroll/payslip.js");
 var np = P("domain/payroll/netPayReflection.js");
@@ -74,6 +75,15 @@ eq("知らない内容は空", tx.guessLabel(list, "UNKNOWN"), "");
     { date: "2026-12-05", amount: 500, deposit: 0, description: "V222222　みどり病院", label: "" },
   ];
   eq("推測で付けたラベルを次の推測の材料にしない", [tx.autoLabel(chain), chain.map(t => t.label)], [1, ["医療費", "医療費", ""]]);
+  const gone = [
+    { date: "2026-12-01", amount: 800, deposit: 0, description: "CAFE SAMPLE", label: "喫茶" },
+    { date: "2026-12-02", amount: 800, deposit: 0, description: "CAFE SAMPLE", label: "喫茶" },
+    { date: "2026-11-01", amount: 800, deposit: 0, description: "CAFE SAMPLE", label: "外食費" },
+    { date: "2026-12-03", amount: 800, deposit: 0, description: "CAFE SAMPLE", label: "" },
+  ];
+  eq("ラベルの一覧を渡すと、一覧に無いラベルは推測に使わない", [tx.guessLabel(gone, "CAFE SAMPLE"), tx.guessLabel(gone, "CAFE SAMPLE", ["外食費"]), tx.guessLabel(gone, "CAFE SAMPLE", ["食費"])], ["喫茶", "外食費", ""]);
+  eq("自動のラベルも、一覧にあるラベルだけ付ける", [tx.autoLabel(gone, ["外食費", "計上済"]), gone[3].label], [1, "外食費"]);
+  eq("明細で選べるラベルは一覧と「計上済」", [tx.labelChoices(["食費"]), tx.labelChoices(["食費", "計上済", "その他"])], [["食費", "計上済"], ["食費", "計上済", "その他"]]);
   const mine = [
     { date: "2026-12-01", amount: 500, deposit: 0, description: "V100001 CAFE A", label: "" },
     { date: "2026-12-02", amount: 600, deposit: 0, description: "V100002 cafe a", label: "" },
@@ -269,6 +279,24 @@ put("100+1"); eq("式: 空欄にすると式も消える", [put(""), fxd.r.value
 eq("式: 割り切れなくても、保存して開き直して残る", (() => { put("1000/3"); return ed.formulaAt(JSON.parse(JSON.stringify(fxd)), FX); })(), "=1000/3");
 eq("式: 文字の項目には残さない", [ed.setPath(doc, "a|n", "1+1", true), doc.a.n, "formulas" in doc.a], [true, "1+1", false]);
 eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), doc.a.m], [true, "メモ+"]);
+
+/* ---------- 初期設定で、次の段へ進む前にそろえること ---------- */
+{
+  const doc = () => ({ assets: [{ id: "as1", name: "財布", kind: "cash" }, { id: "as2", name: "みずほ", kind: "bank" }],
+    overview: { incomes: [{ id: "in1", name: "給与", asset: "as2" }], expenses: [{ id: "ex1", group: "生活", name: "食費" }] },
+    labels: ["食費", "計上済"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] } });
+  const gaps = d => Object.values(su.SETUP_NEEDS).map(f => f(d));
+  eq("そろっていれば、どの段も進める", gaps(doc()), ["", "", "", "", "", ""]);
+  const no = (f, k) => { const d = doc(); f(d); return su.SETUP_NEEDS[k](d); };
+  eq("現金・銀行口座が無いと進めない", no(d => { d.assets[1].name = ""; }, "assets").includes("「銀行口座」"), true);
+  eq("収入の項目が無いと進めない", no(d => { d.overview.incomes[0].name = " "; }, "overview"), "収入の項目を 1 つ以上入れてください。");
+  eq("収入の入る先を選んでいないと進めない", no(d => { delete d.overview.incomes[0].asset; }, "overview"), "収入の入る先を 1 つ以上選んでください。");
+  eq("消した資産を入る先にしていても進めない", no(d => { d.overview.incomes[0].asset = "as9"; }, "overview"), "収入の入る先を 1 つ以上選んでください。");
+  eq("前に文字で入れた口座が資産にあれば、入る先として数える", no(d => { delete d.overview.incomes[0].asset; d.overview.incomes[0].account = "みずほ"; }, "overview"), "");
+  eq("支出の項目が無いと進めない（支払い元は選ばなくてよい）", [no(d => { d.overview.expenses = []; }, "overview"), no(() => {}, "overview")], ["支出の項目を 1 つ以上入れてください。", ""]);
+  eq("「計上済」だけでは、ラベルが無いのと同じ", no(d => { d.labels = ["計上済"]; }, "labels"), "ラベルを 1 つ以上足してください。");
+  eq("予算の額が 0 だけでは進めない", [no(d => { d.budget.items[0].normal = 0; }, "budget"), no(d => { d.budget.items = []; }, "budget")], Array(2).fill("予算の額を 1 つ以上入れてください。"));
+}
 
 console.log("OK " + ok + " / NG " + ng);
 process.exit(ng ? 1 : 0);
