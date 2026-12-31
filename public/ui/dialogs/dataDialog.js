@@ -30,7 +30,7 @@ async function home() {
   const R = app.device, Y = app.sync, info = await R.info(), { recent, yearly } = await R.backups();
   const kept = await navigator.storage?.persisted?.().catch(() => false);
   page(noSync ? "データ" : "データと同期", `
-    <h4>ほかの端末との同期</h4>
+    <h4>${noSync ? "ほかの端末へ移す" : "ほかの端末との同期"}</h4>
     ${noSync ? `<p class="hint">この置き場では、ほかの端末との同期は使えません。ほかの端末へは、下の「ファイルに書き出す」で書き出したファイルを、その端末の「ファイルから読み込む」で移してください。</p>` : !syncSupported() ? `<p class="hint">このブラウザは同期に対応していません。OS かブラウザを新しくしてください。</p>` : Y.active ? `
     <p>同期しています（${esc(Y.last.message || "確認中")}）</p>
     <div class="row">${button("syShow", "端末を足す（QR コード）", "p")}${button("syNow", "今すぐ同期")}${button("syStop", "同期をやめる")}</div>` : `
