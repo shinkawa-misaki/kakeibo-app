@@ -49,7 +49,7 @@ ws.addEventListener("message", ev => {
   if (m.method === "Page.javascriptDialogOpening") send("Page.handleJavaScriptDialog", { accept: true }, m.sessionId);
 });
 const newDevice = async () => (await send("Target.createBrowserContext")).browserContextId;
-async function open(browserContextId, { installed = true, mobile = false } = {}) {
+async function open(browserContextId, { installed = true, mobile = false, url = BASE } = {}) {
   const { targetId } = await send("Target.createTarget", { url: "about:blank", browserContextId });
   const { sessionId } = await send("Target.attachToTarget", { targetId, flatten: true });
   const cdp = (m, p) => send(m, p, sessionId);
@@ -64,7 +64,7 @@ async function open(browserContextId, { installed = true, mobile = false } = {})
   const until = async (expr, ms = 8000) => { const end = Date.now() + ms; for (;;) { const v = await js(`return ${expr}`).catch(() => null); if (v || Date.now() > end) return v; await sleep(100); } };
   const page = { cdp, js, until,
     close: () => send("Target.closeTarget", { targetId }),
-    load: async () => { await cdp("Page.navigate", { url: BASE }); await until(`document.querySelector("#view").children.length && document.querySelector("#status").textContent !== "読み込み中…"`); },
+    load: async () => { await cdp("Page.navigate", { url }); await until(`document.querySelector("#view").children.length && document.querySelector("#status").textContent !== "読み込み中…"`); },
     click: async sel => { if (!await until(`!!document.querySelector(${JSON.stringify(sel)})`)) throw new Error("見つかりません: " + sel); await js(`document.querySelector(${JSON.stringify(sel)}).click()`); },
     type: async (sel, text) => { await js(`const e = document.querySelector(${JSON.stringify(sel)}); e.focus(); e.select();`); await cdp("Input.insertText", { text }); for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: "Enter", code: "Enter", windowsVirtualKeyCode: 13 }); await sleep(100); },
     tab: async i => { await js(`document.querySelector("nav button:nth-child(${i})").click()`); await sleep(100); },
@@ -213,6 +213,21 @@ eq("押すと新しい版で開き直し、家計簿は残る", [await A.until(`
 
 /* ---------- 9. スマホの幅 ---------- */
 for (const i of [1, 3]) { await B.tab(i); eq(`スマホの幅で横にはみ出さない（タブ ${i}）`, await B.js(`return document.documentElement.scrollWidth <= innerWidth`), true); await B.shot(`phone${i}.png`); }
+/* ---------- 10. GitHub Pages に置く版 ---------- */
+// 同期のサーバが無い、ファイルを置くだけの場所の、/kakeibo-app/ の下に置いたときと同じ形で確かめる
+{ const site = join(dir, "site"), pport = await freePort();
+  execFileSync("python3", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import build_app; build_app.build(sys.argv[2], fetch=False, sync=False)", ROOT, join(site, "kakeibo-app")]);
+  const pages = spawn("python3", ["-m", "http.server", String(pport), "--bind", "127.0.0.1", "--directory", site], { stdio: "ignore" }); procs.push(pages);
+  const url = `http://127.0.0.1:${pport}/kakeibo-app/`;
+  for (let i = 0; i < 50; i++) { try { if ((await fetch(url)).ok) break; } catch { await sleep(100); } }
+  const P = await open(await newDevice(), { url }); await P.load();
+  eq("下の階層に置いても起動する", await P.until(`!document.querySelector("#dataBtn").hidden`), true);
+  await P.click("#dataBtn"); await P.until(`document.querySelector("#fxOut")`);
+  eq("同期は出さず、ファイルで移す案内を出す", await P.js(`return [!!document.querySelector("#syStart"), document.querySelector("#dlgForm").textContent.includes("この置き場では、ほかの端末との同期は使えません")]`), [false, true]);
+  await P.js(`document.querySelector("#dlg").close()`); await P.tab(3); await P.type(normal(0), "40000"); await sleep(800);
+  await P.load(); eq("端末の中に保存できる", (await budget(P))[0], 40000);
+  eq("オフライン用のファイルが入る（下の階層）", await P.until(`navigator.serviceWorker.controller && (await caches.keys()).some(k => k.startsWith("kakeibo-app-"))`), true);
+  await P.close(); }
 eq("画面でエラーが起きていない", errors, []);
 
 ws.close(); console.log("OK " + ok + " / NG " + ng); await cleanup(); process.exit(ng ? 1 : 0);
