@@ -127,10 +127,10 @@ await load();
   eq("初期設定: 住民税の自治体を市区町村まで選ぶまで、はじめられない", [r1, await need()], [[true, "住民税の自治体を、都道府県と市区町村まで選んでください。"], [false, ""]]);
   await press("#suNext"); await waitSaved(); const d = await serverDoc();
   eq("初期設定: 「はじめる」で閉じ、設定が残る", [await step(), "setup" in d, d.overview.payday, d.assets[1].balance, !!d.assets[0].asOf, d.overview.incomes[0].asset, d.overview.expenses[0].asset], ["", false, 25, 300000, true, "as2", "as2"]);
-  await load(); const again = await step(); await press("#setupBtn"); const open = await step(), navOpen = await q(`[document.querySelector("#tabs").hidden, document.querySelector(".card h2").textContent.startsWith("⚙️ 設定"), document.querySelectorAll(".steps [data-step]").length]`);
+  await load(); const again = await step(); await press("#setupBtn"); const open = await step(), navOpen = await q(`[document.querySelector("#tabs").hidden, document.querySelector(".card h2").textContent.startsWith("⚙️ 設定"), document.querySelectorAll(".steps [data-step]").length, document.querySelector("#tabs button.on")?.dataset.t]`);
   await press('[data-step="5"]'); const jump = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await press("#suSkip"); await tab(1);
   eq("収支タブ: 選んだ資産が出る", await q(`[...document.querySelectorAll("#ovt [data-row-asset]")].filter(s => s.value === "as2").map(s => s.dataset.rowAsset)`), ["in", "ex"]);
-  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（タブも出し、段を並べてどこへでも飛べる）。「閉じる」で離れられる", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 6], "住民税", "", true]);
+  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（タブも出して開く前のタブに色を付け、段を並べてどこへでも飛べる）。「閉じる」で離れられる", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 6, "overview"], "住民税", "", true]);
   await waitSaved(); }
 
 await tab(3);
