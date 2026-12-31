@@ -1,5 +1,5 @@
 # インストールして使う版を GitHub Pages に置く。データは端末の中だけで、Pages に届くことは無い
-# main に入ったとき・週 1 回（税率の取り直し。今年の分がそろっていれば取りにいかない）・手で動かしたときに組み立て直す
+# main に入ったとき・週 1 回（税率の取り直し。今年の分がそろっていれば取りにいかず、変わっていなければ置き直さない）・手で動かしたときに組み立て直す
 name: GitHub Pages
 
 on:
@@ -40,14 +40,25 @@ jobs:
           mkdir -p dist
           code=$(curl -sSL --retry 3 --retry-all-errors -o dist/rates.json -w '%{http_code}' "$URL") || code=000
           case "$code" in
-            200) ;;
+            200) cp dist/rates.json "$RUNNER_TEMP/prev-rates.json" ;;
             404) rm -f dist/rates.json; echo "まだ置いたことが無いので、税率は引き継がない" ;;
             *) echo "::error::前の税率を取れませんでした（$code）"; exit 1 ;;
           esac
       - name: 組み立てる
         run: python3 build_app.py --pages
-      - uses: actions/upload-pages-artifact@v3
+      # 週 1 回の実行で税率が変わっていなければ置き直さない。置き直すと、空の家計簿に入る年月が変わって版が変わり、
+      # コードを変えていないのに、入れた端末に「新しい版に更新」が出てしまう
+      - id: check
+        name: 置き直すかを決める
+        run: |
+          if [ "${{ github.event_name }}" = schedule ] && cmp -s "$RUNNER_TEMP/prev-rates.json" dist/rates.json; then
+            echo "税率は変わっていないので、置き直さない"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@v3
         with:
           path: dist
       - id: deployment
+        if: steps.check.outputs.skip != 'true'
         uses: actions/deploy-pages@v4
