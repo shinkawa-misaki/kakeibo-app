@@ -43,7 +43,7 @@ AWS を使わずに、GitHub Pages に置くこともできる。データが端
 3. `https://<ユーザー名>.github.io/<リポジトリ名>/` をスマホと PC で開いてインストールする
 
 - 同期のサーバが無いので、🔄 に同期は出ない。ほかの端末へは「ファイルに書き出す」→ その端末で「ファイルから読み込む」で移す
-- 税率は週 1 回組み立て直して取り直す（今年の分がそろっていれば取りにいかない。取れなかった項目は前の値が残る）。変わっていなければ置き直さないので、入れた端末に「新しい版に更新」は出ない
+- 税率は週 1 回組み立て直して取り直す（今年の分がそろっていれば取りにいかない。取れなかった項目は前の値が残る）。置いてあるのが同じコミットで、税率の中身（取り直した時刻や読めなかった項目の知らせは除く）も変わっていなければ置き直さないので、入れた端末に「新しい版に更新」は出ない
 - 前の税率を Pages から取れなかったとき（まだ置いたことが無いときを除く）は、前の値を消さないよう、組み立てを止める
 - 住所を知っている人は誰でもアプリを入れられるが、見られるのは空の家計簿だけ
 - 家計簿は `<ユーザー名>.github.io` の端末の中に保存される。同じアカウントのほかの GitHub Pages も同じ置き場を読めるので、**同じアカウントでほかの Pages を公開しない**（公開するなら、家計簿は独自ドメインに置いて分ける）
@@ -100,6 +100,7 @@ deduction_fetch.py        税率・控除の金額の取得（国税庁・総務
 payroll_fetch.py          給与の計算に使う表と料率の取得（国税庁・協会けんぽ・厚生労働省）。Excel は sheet_reader.py、PDF は pdf_text.py で読む
 build_app.py              インストールして使う版を dist/ に組み立てる（pwa/ の部品を足す。--pages は同期を出さない GitHub Pages 用）
 .github/workflows/        GitHub Pages に組み立てて置く（pages.yml）
+.github/scripts/          pages.yml から使う道具（税率の中身が同じかを比べる same_rates.py）
 aws/                      AWS の設定（template.yaml）・置く手順（deploy.sh）・同期の置き場（sync_api.py）・税率の取り直し（rates_job.py）
 import_sheet.py           スプレッドシート → data.json の変換（外の形式を家計簿の形にする腐敗防止層）
 ```
@@ -115,5 +116,6 @@ import_sheet.py           スプレッドシート → data.json の変換（外
 - `node tests/e2e.test.mjs`: 画面の E2E テスト。使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する（収支の年月の選択・金額欄の計算・明細のラベルの反映と自動振り分け・二重の明細・CSV の取り込み・障害者控除）。Node 22 以上と Chrome が要る。いつもの `data.json` には触れない
 - `node tests/sync.test.js`: 同期のまとめ方・暗号化・年末のバックアップ（Python 版と同じ結果か）
 - `python3 tests/sync_api_test.py`: 同期の置き場と、`dist/` の組み立て
+- `python3 tests/same_rates_test.py`: GitHub Pages に置き直すかを決める、税率の中身の比べ方
 - `node tests/device.test.mjs`: インストールして使う版の E2E テスト。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新と、GitHub Pages 用の版（下の階層に置く・同期を出さない）を確かめる
 - `node tests/local.test.js`: 自分の `data.json` と実際の給与明細で照合する（git には入れない）
