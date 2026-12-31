@@ -37,7 +37,7 @@ export function renderOverview(){
       <td><button class="x" data-del="${kind}" data-id="${esc(r.id)}" title="行を削除">✕</button></td></tr>`;
   };
   const extra = (tag, text = "") => hasAssets ? `<${tag} class="t">${text}</${tag}>` : ""; // 支払い元の列
-  const thisYear = new Date().getFullYear();
+  const thisYear = new Date().getFullYear(), prevName = cur === 1 ? `${O.year - 1}年12月` : `${cur - 1}月`;
   $("#view").innerHTML = `${firstStepsCard(D)}
   <div class="period">
     <button class="b ic" id="pvPrev" title="前の月" aria-label="前の月">‹</button>
@@ -58,7 +58,7 @@ export function renderOverview(){
   </div>
   <div class="card">
     <h2>収支表 <span class="hint">${O.year}年${cur}月</span><span class="sp"></span>
-      <button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
+      <button class="b" id="copyPrev" title="${prevName}の金額を、${cur}月の空いている欄にコピーします">⤵ 前月をコピー</button><button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
     <div class="ovlabel">収入</div>
     <div class="scroll" style="max-height:70vh"><table id="ovt" class="frames">
       <thead><tr><th class="t sticky">項目</th><th class="t sticky2">口座</th><th class="sticky3"></th>${heads("th")}${extra("th")}<th></th></tr></thead>
@@ -111,6 +111,11 @@ export function renderOverview(){
   }
   bindRowAssets();
   bindFirstSteps(startTour);
+  $("#copyPrev").onclick = () => {
+    const n = S.prevMonthCopies(ym);
+    if (!n) { alert(`${prevName}の金額のうち、${cur}月の空いている欄にコピーできるものがありません。\n${cur}月にもう入っている金額は、上書きしません。`); return; }
+    if (confirm(`${prevName}の金額を${cur}月にコピーしますか？\n空いている ${n} 欄に入れます。${cur}月にもう入っている金額はそのままです。`)) S.copyPrevMonth(ym);
+  };
   $("#addIn").onclick = () => S.addIncome();
   $("#addEx").onclick = () => S.addExpense();
   $("#ovt").onclick = e => {
