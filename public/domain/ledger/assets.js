@@ -31,10 +31,13 @@ export const REQUIRED_KINDS = ["cash", "bank"];
 const GUESS = [["card", /カード|クレジット/], ["cash", /現金|財布/], ["emoney", /電子マネー|Suica|PASMO|PayPay(?!銀行)|スイカ|パスモ/i], ["saving", /貯金|投資|証券|NISA|iDeCo/i], ["bank", /銀行|口座|バンク|信用金庫|信金|信用組合|労働金庫|ろうきん|農協/]];
 export const guessKind = name => GUESS.find(([, re]) => re.test(name || ""))?.[0] || "other";
 export const kindOf = a => KINDS[a.kind] ? a.kind : guessKind(a.name);
-// 足りない種類（名前の無い資産は、登録したうちに数えない）
-export const missingKinds = assets => REQUIRED_KINDS.filter(k => !(assets || []).some(a => kindOf(a) === k && (a.name || "").trim()));
-// その種類の最後の 1 件で、消したり種類を変えたりできない資産か
-export const isLastRequired = (assets, a) => REQUIRED_KINDS.includes(kindOf(a)) && !assets.some(x => x !== a && kindOf(x) === kindOf(a));
+// 種類をまだ書いていない資産で、名前から種類が決まったもの（「その他」以外）はその種類。書いておけば、名前を変えても種類が変わらない
+export const settledKind = a => !KINDS[a.kind] && guessKind(a.name) !== "other" ? guessKind(a.name) : "";
+const named = a => !!(a.name || "").trim(); // 名前の無い資産は、登録したうちに数えない
+// 足りない種類
+export const missingKinds = assets => REQUIRED_KINDS.filter(k => !(assets || []).some(a => kindOf(a) === k && named(a)));
+// その種類の最後の 1 件で、消したり種類を変えたりできない資産か（ほかに同じ種類の、名前のある資産が無い）
+export const isLastRequired = (assets, a) => REQUIRED_KINDS.includes(kindOf(a)) && !assets.some(x => x !== a && kindOf(x) === kindOf(a) && named(x));
 
 // 収支の項目（収入の入る先・支出の支払い元）の資産。前に文字で入れた口座は、同じ名前の資産があればそれとみなす
 export const rowAsset = (r, assets) => r.asset || assets.find(a => r.account && a.name === r.account)?.id || "";
