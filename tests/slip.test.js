@@ -19,7 +19,7 @@ var b = S.readSlip(pages("受給者交付用"));
 eq("受給者交付用（3 桁ごとに分けた金額）", pick(b, MONEY), [2025, 5870000, 4254400, 2326110, 96400, 836110, 40000, 12000, null, 630000]);
 eq("受給者交付用の家族・本人", pick(b, WHO), ["老人", 1, 2, 0, 1, "特別", "ひとり親", ""]);
 eq("ひとり親は、前に選んだ父・母を残す", [S.slipToInputs(b, { single: "ひとり親（父）" }).single, S.slipToInputs(b).single], ["ひとり親（父）", "ひとり親（母）"]);
-eq("人数は文字、0 人は空、特定親族特別控除はその他へ", pick(S.slipToInputs(b), "depSpecific depElderly otherDed"), ["2", "", 630000]);
+eq("人数は文字、0 人は空、特定親族特別控除はその欄へ（その他には入れない）", pick(S.slipToInputs(b), "depSpecific depElderly relative otherDed"), ["2", "", 630000, undefined]);
 
 var c = S.readSlip(pages("2024年分まで"));
 eq("前の様式（内書き・摘要の前職分は使わない）", pick(c, MONEY), [2024, 3500000, 2370000, 1000000, 69900, 512345, 0, 5000, null, undefined]);
