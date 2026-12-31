@@ -35,11 +35,12 @@ $("#tabs").addEventListener("click", e => {
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
-$("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.setup = 0; render(); scrollTo(0, 0); };
+// ⚙️ の設定は、収支タブの中で開く（収支タブに色が付き、「閉じる」で収支タブへ戻る）
+$("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
 function render(){
   const tab = viewState.setup === null ? viewState.tab : "setup";
   $("#tabs").hidden = tab === "setup" && !!store.doc.setup; // 最初の初期設定の間は、上のタブを出さない（⚙️ の設定では出す）
-  // ⚙️ の設定を開いている間も、開く前のタブに色を付けたままにする（押すとそのタブへ戻る）
+  // ⚙️ の設定を開いている間は、収支タブに色を付ける（押すと収支タブへ戻る）
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === viewState.tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
   if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
