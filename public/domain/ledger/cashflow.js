@@ -58,6 +58,22 @@ export function currentPeriodMonth(now, year, O) {
   return p.y === year ? p.m : null;
 }
 
+// ym の月の金額の欄の名前（給料日の欄と、翌月の固定費最終引き落とし日の欄）
+export const slotsOf = ym => [`${ym}-27`, `${addMonths(ym, 1)}-10`];
+const filled = v => v != null && v !== "";
+// 前の月の金額を ym の月へ写す計画（[行, 写す元の欄, 写す先の欄] の配列）。ym の月にもう入っている欄は写さない
+export function prevMonthCopies(O, ym) {
+  const from = slotsOf(addMonths(ym, -1)), to = slotsOf(ym), out = [];
+  for (const r of [...O.incomes, ...O.expenses]) from.forEach((f, i) => { if (filled(r.values?.[f]) && !filled(r.values?.[to[i]])) out.push([r, f, to[i]]); });
+  return out;
+}
+// 前の月の金額を ym の月へ写す。入れた式も写す。写した欄の数を返す
+export function copyPrevMonth(O, ym) {
+  const plan = prevMonthCopies(O, ym);
+  for (const [r, f, t] of plan) { r.values[t] = r.values[f]; const fm = r.values.formulas?.[f]; if (fm) r.values.formulas[t] = fm; }
+  return plan.length;
+}
+
 export const newIncome = (id, name = "新しい収入") => ({id, name, account: "", values: {}});
 export const newExpense = id => ({id, group: "", name: "新しい支出", budget: null, values: {}});
 
