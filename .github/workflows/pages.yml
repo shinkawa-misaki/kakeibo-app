@@ -32,10 +32,18 @@ jobs:
       - id: pages
         uses: actions/configure-pages@v5
       # 前に取れた税率を引き継ぐ（取れなかった項目だけ、前の値が残る）
+      # まだ置いたことが無い（404）ときだけ引き継がずに進む。ほかの失敗で進むと前の値が消えて置かれるので、止める
       - name: 前の税率を取る
+        env:
+          URL: ${{ steps.pages.outputs.base_url }}/rates.json
         run: |
           mkdir -p dist
-          curl -fsSL "${{ steps.pages.outputs.base_url }}/rates.json" -o dist/rates.json || rm -f dist/rates.json
+          code=$(curl -sSL --retry 3 --retry-all-errors -o dist/rates.json -w '%{http_code}' "$URL") || code=000
+          case "$code" in
+            200) ;;
+            404) rm -f dist/rates.json; echo "まだ置いたことが無いので、税率は引き継がない" ;;
+            *) echo "::error::前の税率を取れませんでした（$code）"; exit 1 ;;
+          esac
       - name: 組み立てる
         run: python3 build_app.py --pages
       - uses: actions/upload-pages-artifact@v3
