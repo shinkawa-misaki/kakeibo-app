@@ -22,7 +22,7 @@ const STEPS = [
       ${missingKinds(as).length ? `<p class="neg" id="suNeed">${missingKinds(as).map(k => `「${KINDS[k]}」`).join("と")}がまだありません。下のボタンで足すか、名前と種類を確かめてください。</p>` : ""}
       <div class="row" style="margin-bottom:14px">${Object.entries(KINDS).map(([k, n]) => `<button class="b" data-asset-kind="${k}">＋ ${n}</button>`).join("")}</div>
       ${as.length ? `<div class="scroll"><table class="frames boxed" id="suAs"><thead><tr><th class="t">名前と種類</th><th>残高</th><th></th></tr></thead><tbody>${
-        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w")} <select class="c" data-kind="${i}" aria-label="${esc(a.name)} の種類">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === kindOf(a) ? "selected" : ""}>${n}</option>`).join("")}</select></td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
+        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w", "資産の名前")} <select class="c" data-kind="${i}" aria-label="${esc(a.name)} の種類">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === kindOf(a) ? "selected" : ""}>${n}</option>`).join("")}</select></td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
           <td><button class="x" data-asdel="${i}" title="削除" aria-label="${esc(a.name)} を削除">✕</button></td></tr>`).join("")}</tbody></table></div>` : ""}
       <p class="hint">この日より後の明細で、残高が増減します。クレジットカードは、まだ引き落とされていない額をマイナスで入れてください（例: -30000）。2 件以上あると、明細で振替を使えます。残高の日付は、明細タブで変えられます。</p>`; },
     bind: () => { const S = app.services; bindAssetDelete();
@@ -43,10 +43,10 @@ const STEPS = [
     html: D => { const O = D.overview, del = (k, r) => `<td><button class="x" data-del="${k}" data-id="${esc(r.id)}" title="削除" aria-label="${esc(r.name)} を削除">✕</button></td>`;
       return `<p>収支タブに並べる項目です。収入の入る先と支出の支払い元は、登録した資産から選びます。毎月の予算が決まっている支出は、予算も入れておけます。</p><div class="grid2">
       <div><h2>収入 <span class="sp"></span><button class="b" id="suIn">＋ 収入</button></h2><div class="scroll"><table class="frames boxed" id="suInT"><thead><tr><th class="t">項目</th><th class="t">入る先</th><th></th></tr></thead><tbody>${
-        O.incomes.map((r, i) => `<tr><td class="t">${cell(`overview|incomes|${i}|name`, r.name, "w")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
+        O.incomes.map((r, i) => `<tr><td class="t">${cell(`overview|incomes|${i}|name`, r.name, "w", "収入の項目名")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
         <p class="hint">「給与」「ボーナス」には、給与タブの手取りを入れられます。名前を変えると、手取りを反映するときに同じ名前の行が新しくできます。</p></div>
       <div><h2>支出 <span class="sp"></span><button class="b" id="suEx">＋ 支出</button></h2><div class="scroll"><table class="frames boxed" id="suExT"><thead><tr><th class="t">分類</th><th class="t">小分類</th><th class="t">支払い元</th><th>予算</th><th></th></tr></thead><tbody>${
-        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${cell(`overview|expenses|${i}|group`, r.group, "w")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w")}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
+        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${cell(`overview|expenses|${i}|group`, r.group, "w", "支出の分類")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
     bind: D => { const S = app.services, O = D.overview; bindRowAssets();
       $("#suIn").onclick = () => S.addIncome(); $("#suEx").onclick = () => S.addExpense();
       $("#view").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
@@ -79,7 +79,7 @@ const STEPS = [
   { icon: "🏛️", name: "住民税",
     html: D => { const y = new Date().getFullYear(), rs = D.tax.resident[residentSettingIndex(D.tax.resident, y)];
       return `<p>${y}年1月1日に住民票があった自治体を選ぶと、住民税の税率と均等割が入ります。給与や税金の計算を使わないなら、選ばなくて構いません。</p><div class="row">${placeSelects(rs)}</div>
-      ${rs.city ? `<p class="hint">市民税 ${rs.cityRate}%・県民税 ${rs.prefRate}%、均等割 ${yen(rs.flatCity)} ＋ ${yen(rs.flatPref)}</p>` : ""}`; },
+      ${rs.city ? `<p class="hint">市民税 ${esc(rs.cityRate)}%・県民税 ${esc(rs.prefRate)}%、均等割 ${yen(rs.flatCity)} ＋ ${yen(rs.flatPref)}</p>` : ""}`; },
     bind: D => { const y = new Date().getFullYear(); bindPlace(residentSettingIndex(D.tax.resident, y), y); } },
 ];
 

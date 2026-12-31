@@ -1,6 +1,6 @@
 // 収支概要タブ: 選んだ月（給料日〜固定費最終引き落とし日）の収入・支出の表と、1 年分の月の収支差
 import { app, viewState as V } from "../app.js";
-import { $, yen, sgn, dLabel } from "../format.js";
+import { $, yen, sgn, esc, dLabel } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
 import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, usualDay, dayFor } from "../../domain/ledger/cashflow.js";
@@ -27,12 +27,12 @@ export function renderOverview(){
   const row = (r, kind, cls = "") => {
     const list = kind === "in" ? "incomes" : "expenses", at = `overview|${list}|${idx(O[list], r)}`;
     return `<tr class="${cls}">
-      <td class="t sticky">${kind === "in" ? cell(`${at}|name`, r.name, "w") : cell(`${at}|group`, r.group, "w")}</td>
-      <td class="t sticky2">${kind === "in" ? (hasAssets ? rowAssetSelect("in", r, "入る先") : cell(`${at}|account`, r.account, "w")) : cell(`${at}|name`, r.name, "w")}</td>
+      <td class="t sticky">${kind === "in" ? cell(`${at}|name`, r.name, "w", "収入の項目名") : cell(`${at}|group`, r.group, "w", "支出の分類")}</td>
+      <td class="t sticky2">${kind === "in" ? (hasAssets ? rowAssetSelect("in", r, "入る先") : cell(`${at}|account`, r.account, "w", `${r.name || ""} の入る先`)) : cell(`${at}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td>
       <td class="sticky3">${kind === "ex" ? cell(`${at}|budget`, r.budget) : ""}</td>
       ${slots.map(d => `<td>${cell(`${at}|values|${d}`, r.values[d])}</td>`).join("")}
       <td>${yen(slots.reduce((a, d) => a + (Number(r.values[d]) || 0), 0) || "")}</td>${hasAssets ? `<td class="t">${kind === "ex" ? rowAssetSelect("ex", r, "支払い元") : ""}</td>` : ""}
-      <td><button class="x" data-del="${kind}" data-id="${r.id}" title="行を削除">✕</button></td></tr>`;
+      <td><button class="x" data-del="${kind}" data-id="${esc(r.id)}" title="行を削除">✕</button></td></tr>`;
   };
   const extra = (tag, text = "") => hasAssets ? `<${tag} class="t">${text}</${tag}>` : ""; // 支払い元の列
   const thisYear = new Date().getFullYear();
