@@ -94,23 +94,30 @@ await load();
 { const q = v => js(`return ${v}`), press = async sel => { await js(`document.querySelector(${JSON.stringify(sel)}).click(); return 1;`); await sleep(150); }, choose = async (sel, v) => { await js(`const s = document.querySelector(${JSON.stringify(sel)}); s.value = ${JSON.stringify(v)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(200); };
   await js(`window.confirm = () => true; return 1;`);
   const step = () => q(`document.querySelector(".steps .on")?.textContent.replace(/^\\S+ /, "") || ""`);
-  eq("空の家計簿を開くと、初期設定が出る", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`!!document.querySelector("nav button.on")`)], ["資産", 2, false]);
+  eq("空の家計簿を開くと、初期設定が出る（「あとで設定する」で飛ばせない）", [await step(), await q(`document.querySelectorAll("#suAs [data-asdel]").length`), await q(`!!document.querySelector("nav button.on")`), await q(`!!document.querySelector("#suSkip")`)], ["資産", 2, false, false]);
   await typeInto('[data-path="assets|1|balance"]', "300000"); await press('[data-asset-kind="emoney"]');
   eq("初期設定: 資産の残高を入れ、選んだ名前で足せる", await q(`[...document.querySelectorAll("#suAs tbody tr")].map(r => [...r.querySelectorAll("input")].map(i => i.value))`), [["現金", ""], ["銀行口座", "300,000"], ["電子マネー", ""]]);
   await press('[data-asdel="2"]'); eq("初期設定: 資産を消せる", await q(`document.querySelectorAll("#suAs [data-asdel]").length`), 2);
   const say = () => q(`document.querySelector("#status").textContent`), kinds = () => q(`[...document.querySelectorAll("[data-kind]")].map(s => s.value)`);
   await press('[data-asdel="0"]'); const why = await say(); await choose('[data-kind="1"]', "card");
   eq("初期設定: 最後の現金・銀行口座は、消せず種類も変えられない", [why.includes("1 件ずつ必ず"), await kinds()], [true, ["cash", "bank"]]);
-  await typeInto('[data-path="assets|0|name"]', ""); await sleep(150); const gate = () => q(`[document.querySelector("#suNext").disabled, document.querySelector('[data-step="3"]').disabled, !!document.querySelector("#suNeed")]`), g1 = await gate();
+  await typeInto('[data-path="assets|0|name"]', ""); await sleep(150); const gate = () => q(`[document.querySelector("#suNext").disabled, document.querySelector('[data-step="2"]').disabled, !!document.querySelector("#suNeed")]`), g1 = await gate();
   await typeInto('[data-path="assets|0|name"]', "財布"); await sleep(150); await typeInto('[data-path="assets|1|name"]', "みずほ"); await sleep(150); eq("初期設定: 現金と銀行口座がそろうまで、次へ進めない", [g1, await gate(), await kinds()], [[true, true, true], [false, false, false], ["cash", "bank"]]);
   await press("#suNext"); await choose('[data-day="payday"]', "25"); await press("#suNext"); const n = await q(`document.querySelectorAll("#suExT tbody tr").length`);
   await press("#suEx"); const added = await q(`document.querySelectorAll("#suExT tbody tr").length`); await js(`[...document.querySelectorAll('#suExT [data-del]')].at(-1).click(); return 1;`); await sleep(150);
   eq("初期設定: 支出の項目を足して消せる", [await step(), added - n, await q(`document.querySelectorAll("#suExT tbody tr").length`) - n], ["収入と支出", 1, 0]);
   eq("初期設定: 収入の入る先と支出の支払い元は、登録した資産から選ぶ", await q(`["#suInT", "#suExT"].map(t => [...document.querySelector(t + " [data-row-asset]").options].map(o => o.textContent))`), Array(2).fill(["未設定", "財布", "みずほ"]));
-  await choose("#suInT [data-row-asset]", "as2"); await choose("#suExT [data-row-asset]", "as2");
+  const need = () => q(`[document.querySelector("#suNext").disabled, document.querySelector("#suNeed")?.textContent || "", [...document.querySelectorAll("[data-step]")].map(b => b.disabled)]`), n1 = await need();
+  await choose("#suInT [data-row-asset]", "as2");
+  eq("初期設定: 収入の入る先を選ぶまで、次へも先の段へも進めない", [n1, await need()], [[true, "収入の入る先を 1 つ以上選んでください。", [false, false, false, true, true, true]], [false, "", Array(6).fill(false)]]);
+  await choose("#suExT [data-row-asset]", "as2");
   await press("#suNext"); await js(`document.querySelector("#suLabel [name=label]").value = "ペット"; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
   const labels = () => q(`[...document.querySelectorAll("#suLabels .chip")].map(e => e.firstChild.textContent)`), l1 = await labels(); await js(`[...document.querySelectorAll("#suLabels .chip")].find(e => e.textContent.startsWith("ペット")).querySelector("button").click(); return 1;`); await sleep(150);
   eq("初期設定: ラベルは「計上済」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "計上済"], false]);
+  const keep = await labels(); for (let i = 1; i < keep.length; i++) await press("#suLabels [data-label-del]");
+  const nl = await need(); await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(keep[0])}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
+  eq("初期設定: ラベルが 1 つも無いと、次へ進めない", [nl[0], nl[1], (await need())[0]], [true, "ラベルを 1 つ以上足してください。", false]);
+  for (const l of keep.slice(1, -1)) { await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(l)}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150); }
   await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
   await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]); await choose("#rsPref", "");
   await press("#suNext"); await waitSaved(); const d = await serverDoc();
@@ -546,11 +553,14 @@ eq("別のデータではシートから取り込めない", (await fetch(BASE +
   eq("読み込んだデータの値は、HTML として出さない", seen, [false, false]);
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 
-{ const D0 = await serverDoc(), D1 = structuredClone(D0); D1.transactions[0].label = "一覧に無いラベル";
+{ const D0 = await serverDoc(), D1 = structuredClone(D0); D1.transactions[0].label = "一覧に無いラベル"; D1.labels = D1.labels.filter(l => l !== "計上済");
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(2);
   await js(`const s = document.querySelector("#txMonth"); s.value = "all"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
-  await js(`const s = document.querySelector("#txFilter"); s.value = "一覧に無いラベル"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
-  eq("ラベルの一覧から消したラベルでも、明細に残っていれば絞れる", await js(`return [document.querySelector("#txFilter").value, document.querySelectorAll("#txt tbody tr").length]`), ["一覧に無いラベル", 1]);
+  const opts = sel => js(`return [...document.querySelector(${JSON.stringify(sel)}).options].filter(o => !o.disabled).map(o => o.value)`), want = ["", ...D1.labels, "計上済"];
+  const stray = await js(`const o = [...document.querySelectorAll("#txt [data-label]")].map(s => s.selectedOptions[0]).find(o => o.value === "一覧に無いラベル"); return o ? [o.disabled, o.textContent] : null`);
+  const others = await js(`return [...document.querySelectorAll("#txt [data-label]")].filter(s => s.value !== "一覧に無いラベル").every(s => ![...s.options].some(o => o.value === "一覧に無いラベル"))`);
+  eq("明細: 選べるラベルは一覧と「計上済」だけ（絞り込みは、その後ろに未分類と振替）", [await opts("#txAdd [name=label]"), (await opts("#txFilter")).slice(0, want.length + 1)], [want, [...want, "未分類"]]);
+  eq("明細: 一覧に無いラベルは、付いている明細でだけ選べない形で見せる", [stray, others], [[true, "一覧に無いラベル（一覧に無いラベル）"], true]);
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 
 eq("画面でエラーが起きていない", pageErrors, []);
