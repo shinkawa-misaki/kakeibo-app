@@ -39,7 +39,8 @@ $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.setup =
 function render(){
   const tab = viewState.setup === null ? viewState.tab : "setup";
   $("#tabs").hidden = tab === "setup" && !!store.doc.setup; // 最初の初期設定の間は、上のタブを出さない（⚙️ の設定では出す）
-  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === tab));
+  // ⚙️ の設定を開いている間も、開く前のタブに色を付けたままにする（押すとそのタブへ戻る）
+  document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === viewState.tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
   if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
   render.last = tab;
