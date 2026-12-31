@@ -303,6 +303,8 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   for (const i of [0, 1]) { if (i) eq("資産が 1 件では、どこから・どこへは使えない", await shownCols(), [false, false, false, false, true]);
     await js(`document.querySelector("#asAdd").click(); return 1;`); await sleep(150); await typeInto(`[data-path="assets|${i}|name"]`, ["銀行", "現金"][i]); await sleep(100); await typeInto(`[data-path="assets|${i}|balance"]`, ["100000", "5000"][i]); await sleep(100); }
   eq("資産が 2 件そろうと、どこから・どこへが使える", await shownCols(), [true, true, true, true, false]);
+  { await typeInto('[data-path="assets|0|name"]', "三井住友"); await waitSaved(); const k = (await serverDoc()).assets.map(a => a.kind);
+    await typeInto('[data-path="assets|0|name"]', "銀行"); await waitSaved(); eq("資産の名前を変えても、名前で決まっていた種類は変わらない", k, ["bank", undefined]); }
   { const n = await q(`document.querySelectorAll("#txt tbody tr").length`); eq("資産を選んでいない明細でも、どこから・どこへの両方を選べる", await q(`[...document.querySelectorAll("#txt [data-asset], #txt [data-transfer]")].filter(e => !e.disabled).length`), n * 2);
     const pick = (sel, v) => js(`const s = document.querySelector('#txt tbody tr ${sel}'); s.value = s.options[${v}].value; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`), t0 = async () => { const id = await q(`document.querySelector("#txt [data-asset]").dataset.asset`); await waitSaved(); const t = (await serverDoc()).transactions[id]; return [!!t.asset, !!t.transfer]; };
     await pick("[data-transfer]", 2); const a = await t0(); await pick("[data-asset]", 1); const b = await t0(); await pick("[data-transfer]", 0); await pick("[data-asset]", 0); eq("どこへを先に選んでから、どこからを選べる。両方とも戻せる", [a, b, await t0()], [[false, true], [true, true], [false, false]]); }

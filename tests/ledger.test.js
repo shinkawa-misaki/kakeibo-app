@@ -187,6 +187,8 @@ eq("月が無ければ今月の翌月から", F2.months, ["2026-12"]);
   const Bk = { id: "b2", name: "みずほ", kind: "bank" };
   eq("資産の種類: 名前から推測し、決めた種類を優先する", [...["現金", "三井住友銀行", "楽天カード", "PayPay", "PayPay銀行", "へそくり"].map(name => as.kindOf({ name })), as.kindOf(Bk)], ["cash", "bank", "card", "emoney", "bank", "other", "bank"]);
   eq("現金と銀行口座は 1 件ずつ要る（名前が空なら数えない）", [as.missingKinds(undefined), as.missingKinds([W, Bk]), as.missingKinds([{ ...W, kind: "cash", name: " " }, Bk]), as.isLastRequired([W, Bk], W), as.isLastRequired([W, Bk, A], Bk), as.isLastRequired([C], C)], [["cash", "bank"], [], ["cash"], true, false, false]);
+  eq("種類を書いておく: 名前で決まる種類だけ。書いてあれば何もしない", [as.settledKind({ name: "みずほ銀行" }), as.settledKind({ name: "新しい資産" }), as.settledKind(Bk), as.settledKind({ name: "現金", kind: "x" })], ["bank", "", "", "cash"]);
+  eq("最後の 1 件: 名前の無い同じ種類の資産は数えない（足りない種類と同じ数え方）", [as.isLastRequired([W, Bk, { id: "e", name: "", kind: "bank" }], Bk), as.isLastRequired([W, Bk, { id: "e", name: "りそな", kind: "bank" }], Bk)], [true, false]);
   eq("収支の項目の口座: 選んだ資産が先、無ければ同じ名前の資産", [as.rowAsset({ asset: "x", account: "銀行" }, [A]), as.rowAsset({ account: "銀行" }, [A]), as.rowAsset({ account: "ほか" }, [A]), as.rowAsset({}, [{ id: "n" }])], ["x", "a", "", ""]);
   eq("どこから・どこへは、資産が 2 件そろってから", [undefined, [], [A], [A, W]].map(as.canRoute), [false, false, false, true]);
   eq("資産: 基準日の翌日から数え、振替は両方を動かす。入金の振替は相手から出る", bal("2026-12-31"), [86500, 9700, 0]);
