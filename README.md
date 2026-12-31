@@ -35,6 +35,17 @@ Google スプレッドシートの家計簿をもとにしたローカルアプ�
 
 手元で試す: `python3 build_app.py && python3 tests/app_server.py 8790`（この PC だけ。同期の置き場は止めると消える）
 
+### GitHub Pages に置く（同期なし）
+AWS を使わずに、GitHub Pages に置くこともできる。データが端末の中だけなのは同じで、Pages に家計簿の中身が届くことは無い。
+
+1. リポジトリの Settings → Pages の「Source」を **GitHub Actions** にする
+2. main に入ると `.github/workflows/pages.yml` が `python3 build_app.py --pages` で組み立てて置き直す（Actions から手で動かすこともできる）
+3. `https://<ユーザー名>.github.io/<リポジトリ名>/` をスマホと PC で開いてインストールする
+
+- 同期のサーバが無いので、🔄 に同期は出ない。ほかの端末へは「ファイルに書き出す」→ その端末で「ファイルから読み込む」で移す
+- 税率は週 1 回組み立て直して取り直す（今年の分がそろっていれば取りにいかない。取れなかった項目は前の値が残る）
+- 住所を知っている人は誰でもアプリを入れられるが、見られるのは空の家計簿だけ
+
 ## 画面
 初期設定（⚙️）では、資産・月の区切り（給料日と固定費最終引き落とし日）・収入と支出の項目・明細のラベル・予算・住民税の自治体を順に決める。空の家計簿を最初に開いたときは、自動でこの画面が出る（`data.json` の `setup`。「はじめる」で消える）。最初は上のタブを出さず、今の段だけを見せて 1 段ずつ進み、各段の最低限のことがそろうまで、次の段へは進めない。あとから ⚙️ で開くと「設定」の画面になり、段を並べてどこへでも飛べる（足りないことは知らせるだけ）（`public/domain/ledger/setupCheck.js`）。現金と銀行口座が 1 件ずつ（資産の `kind`）、収入と支出の項目を 1 つ以上ずつ（入る先と支払い元は、すべての項目で選ぶ）、ラベルを 1 つ以上、予算の額を 1 つ以上、住民税の自治体（都道府県と市区町村まで）。月の区切りは決めなくても進める。収入の入る先と支出の支払い元は登録した資産から選ぶ（収支の項目の `asset`。残高の計算には使わない）。どれもあとから変えられる。明細で選べるラベルは、ラベルの一覧（と「振替」）だけ。ラベルの「振替」は収支タブに入れてある支払いで、変動費の集計から外れる（前の名前は「計上済」。開くと「振替」にそろえる）。資産から資産へお金を動かす ⇄ 振替とは別
 
@@ -85,7 +96,8 @@ server.py                 HTTP の受け口（/api/data の GET・PUT、/api/rei
 data_repository.py        data.json の読み書きとバックアップ（年末の 1 年分も）
 deduction_fetch.py        税率・控除の金額の取得（国税庁・総務省）
 payroll_fetch.py          給与の計算に使う表と料率の取得（国税庁・協会けんぽ・厚生労働省）。Excel は sheet_reader.py、PDF は pdf_text.py で読む
-build_app.py              インストールして使う版を dist/ に組み立てる（pwa/ の部品を足す）
+build_app.py              インストールして使う版を dist/ に組み立てる（pwa/ の部品を足す。--pages は同期を出さない GitHub Pages 用）
+.github/workflows/        GitHub Pages に組み立てて置く（pages.yml）
 aws/                      AWS の設定（template.yaml）・置く手順（deploy.sh）・同期の置き場（sync_api.py）・税率の取り直し（rates_job.py）
 import_sheet.py           スプレッドシート → data.json の変換（外の形式を家計簿の形にする腐敗防止層）
 ```
@@ -101,5 +113,5 @@ import_sheet.py           スプレッドシート → data.json の変換（外
 - `node tests/e2e.test.mjs`: 画面の E2E テスト。使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する（収支の年月の選択・金額欄の計算・明細のラベルの反映と自動振り分け・二重の明細・CSV の取り込み・障害者控除）。Node 22 以上と Chrome が要る。いつもの `data.json` には触れない
 - `node tests/sync.test.js`: 同期のまとめ方・暗号化・年末のバックアップ（Python 版と同じ結果か）
 - `python3 tests/sync_api_test.py`: 同期の置き場と、`dist/` の組み立て
-- `node tests/device.test.mjs`: インストールして使う版の E2E テスト。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新を確かめる
+- `node tests/device.test.mjs`: インストールして使う版の E2E テスト。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新と、GitHub Pages 用の版（下の階層に置く・同期を出さない）を確かめる
 - `node tests/local.test.js`: 自分の `data.json` と実際の給与明細で照合する（git には入れない）
