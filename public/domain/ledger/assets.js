@@ -37,6 +37,8 @@ const named = a => !!(a.name || "").trim(); // 名前の無い資産は、登録
 // 足りない種類
 export const missingKinds = assets => REQUIRED_KINDS.filter(k => !(assets || []).some(a => kindOf(a) === k && named(a)));
 // その種類の最後の 1 件で、消したり種類を変えたりできない資産か（ほかに同じ種類の、名前のある資産が無い）
+// 種類を変えられない資産: 一番上の現金と、一番上の銀行口座（どちらも必ず要るので、種類は固定にする）
+export const fixedKind = (assets, a) => REQUIRED_KINDS.includes(kindOf(a)) && assets.find(x => kindOf(x) === kindOf(a)) === a;
 export const isLastRequired = (assets, a) => REQUIRED_KINDS.includes(kindOf(a)) && !assets.some(x => x !== a && kindOf(x) === kindOf(a) && named(x));
 
 // 収支の項目（収入の入る先・支出の支払い元）の資産。前に文字で入れた口座は、同じ名前の資産があればそれとみなす
