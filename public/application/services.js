@@ -5,7 +5,7 @@ import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
 import { ALREADY_COUNTED, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
-import { newAsset, assetUses, findOtherLeg, guessKind, isLastRequired } from "../domain/ledger/assets.js";
+import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
 import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
@@ -18,13 +18,15 @@ export function createServices(store) {
   const D = () => store.doc;
   const commit = opt => store.commit(true, opt), AUTO = { auto: true };
 
+  // 資産の名前を変える前に、今の名前で決まっている種類を書いておく（名前を変えても、銀行口座が「その他」にならないように）
+  const keepAssetKind = path => { const k = path.split("|"), a = k[0] === "assets" && k[2] === "name" && D().assets?.[k[1]], kind = a && settledKind(a); if (kind) a.kind = kind; };
   // 自治体の税率を手で直したら、年 1 回の自動更新の対象から外す
   const markManualRate = path => { const k = path.split("|"); if (k[0] === "tax" && k[1] === "resident") D().tax.resident[k[2]].auto = false; };
 
   return {
     // 入力セルの値を書き込む
     // 読めない入力なら false（元の値のまま描き直す）
-    edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
+    edit(path, raw, isText) { keepAssetKind(path); const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
@@ -97,7 +99,7 @@ export function createServices(store) {
     // 最初から入っている資産に基準日を入れる（今の残高を入れれば、今日からの明細で増減する）
     initSetup(asOf) { const as = (D().assets || []).filter(a => !a.asOf); for (const a of as) a.asOf = asOf; if (as.length) commit(AUTO); },
     // 名前から推測した種類を書いておく（あとで名前を変えても、種類が変わらないように）
-    fixAssetKinds() { const as = (D().assets || []).filter(a => !a.kind && guessKind(a.name) !== "other"); for (const a of as) a.kind = guessKind(a.name); if (as.length) commit(AUTO); },
+    fixAssetKinds() { const as = (D().assets || []).filter(settledKind); for (const a of as) a.kind = settledKind(a); if (as.length) commit(AUTO); },
     finishSetup() { if (D().setup) { delete D().setup; commit(); } },
     addLabel(l) { const ls = D().labels, name = l.trim(); if (!name || ls.includes(name)) return false; const at = ls.indexOf(ALREADY_COUNTED); ls.splice(at < 0 ? ls.length : at, 0, name); commit(); return true; },
     // 明細で使っているラベルは消さない（使っている件数を返す。消したら 0）
