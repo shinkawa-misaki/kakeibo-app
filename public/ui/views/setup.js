@@ -3,7 +3,8 @@ import { app, viewState as V } from "../app.js";
 import { $, yen, esc, yesterday } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
-import { KINDS, kindOf } from "../../domain/ledger/assets.js";
+import { startTour } from "../parts/tour.js";
+import { KINDS, kindOf, fixedKind } from "../../domain/ledger/assets.js";
 import { SETUP_NEEDS } from "../../domain/ledger/setupCheck.js";
 import { bindAssetDelete } from "../parts/assetDelete.js";
 import { placeSelects, bindPlace } from "../parts/municipality.js";
@@ -22,7 +23,7 @@ const STEPS = [
     html: D => { const as = D.assets || []; return `<p>お金の置き場所と、その残高を入れます。<b>現金と銀行口座は、1 件ずつ必ず登録してください。</b></p>
       <div class="row" style="margin-bottom:14px">${Object.entries(KINDS).map(([k, n]) => `<button class="b" data-asset-kind="${k}">＋ ${n}</button>`).join("")}</div>
       ${as.length ? `<div class="scroll"><table class="frames boxed" id="suAs"><thead><tr><th class="t">名前と種類</th><th>残高</th><th></th></tr></thead><tbody>${
-        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w", "資産の名前")} <select class="c" data-kind="${i}" aria-label="${esc(a.name)} の種類">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === kindOf(a) ? "selected" : ""}>${n}</option>`).join("")}</select></td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
+        as.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w", "資産の名前")} ${fixedKind(as, a) ? `<span class="kind" data-kind-fixed="${kindOf(a)}">${KINDS[kindOf(a)]}</span>` : `<select class="c" data-kind="${i}" aria-label="${esc(a.name)} の種類">${Object.entries(KINDS).map(([k, n]) => `<option value="${k}" ${k === kindOf(a) ? "selected" : ""}>${n}</option>`).join("")}</select>`}</td><td>${cell(`assets|${i}|balance`, a.balance)}<br><span class="hint">${a.asOf ? `${Number(a.asOf.slice(5, 7))}/${Number(a.asOf.slice(8))} の終わり` : "明細を入れる前"}</span></td>
           <td><button class="x" data-asdel="${i}" title="削除" aria-label="${esc(a.name)} を削除">✕</button></td></tr>`).join("")}</tbody></table></div>` : ""}
       <p class="hint">この日より後の明細で、残高が増減します。クレジットカードは、まだ引き落とされていない額をマイナスで入れてください（例: -30000）。2 件以上あると、明細で振替を使えます。残高の日付は、明細タブで変えられます。</p>`; },
     bind: () => { const S = app.services; bindAssetDelete();
@@ -92,7 +93,8 @@ export function renderSetup(){
   if (first && V.setup > reach) V.setup = reach; // 前の段を直して足りなくなったら、その段へ戻す
   const at = V.setup, step = STEPS[at], last = at === STEPS.length - 1, need = gaps[at], stuck = first && !!need;
   const go = n => { V.setup = n; app.render(); scrollTo(0, 0); };
-  const close = () => { V.setup = null; app.services.finishSetup(); app.render(); scrollTo(0, 0); };
+  // 最初の初期設定を終えたら、続けて使い方の案内を出す
+  const close = () => { V.setup = null; app.services.finishSetup(); app.render(); scrollTo(0, 0); if (first) startTour(); };
   $("#view").innerHTML = `
   <div class="card"><h2>${first ? `⚙️ 初期設定 <span class="hint">${at + 1} / ${STEPS.length}</span>` : "⚙️ 設定"}<span class="sp"></span>${first ? "" : `<button class="b" id="suSkip">閉じる</button>`}</h2>
     ${first && app.device ? `<p class="hint">ほかの端末で使っている家計簿があるなら、右上の 🔄 からつなぐと、設定も一緒に届きます。</p>` : ""}

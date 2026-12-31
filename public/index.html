@@ -230,6 +230,20 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   table.setting,table.setting tbody{display:block}
   table.setting td{border:0;padding:2px 6px} table.setting td.hint{flex-basis:100%;white-space:normal} table.setting select.c{max-width:200px}
 }
+/* 使い方の案内（ツアー）: 部品を明るく囲み（まわりを暗くする）、吹き出しで説明する */
+#tour{position:fixed;inset:0;z-index:50}
+#tour .tour-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(80,50,65,.45);outline:3px solid var(--accent);transition:left .2s,top .2s,width .2s,height .2s;pointer-events:none}
+#tour .tour-tip{position:fixed;width:min(340px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border-radius:var(--radius);padding:14px 18px 16px;box-shadow:0 12px 40px rgba(120,70,90,.3)}
+#tour .tour-tip h3{margin:0 0 6px;font-size:16px} #tour .tour-tip p{margin:0 0 12px} #tour .tour-tip p.hint{margin:0 0 2px}
+#tour .row{display:flex;gap:8px;align-items:center} #tour .sp{flex:1}
+@media (prefers-reduced-motion: reduce){#tour .tour-hole{transition:none}}
+/* 初期設定の資産: 一番上の現金・銀行口座の種類は固定（選択欄にしない） */
+#suAs .kind{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:12px}
+/* はじめにやること（収支タブの上） */
+.first .steps-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.first .steps-list li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--soft)}
+.first .steps-list li.ok{opacity:.65}
+.first .steps-list .mark{font-size:18px} .first .steps-list .what{flex:1}
 </style>
 </head>
 <body>
@@ -246,6 +260,7 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   <span id="status" role="status">読み込み中…</span>
   <button class="b" id="updateBtn" hidden>新しい版に更新</button>
   <button class="b" id="dataBtn" title="データと同期" aria-label="データと同期" hidden>🔄</button>
+  <button class="b" id="helpBtn" title="使い方" aria-label="使い方" hidden>❓</button>
   <button class="b" id="setupBtn" title="設定" aria-label="設定" hidden>⚙️</button>
 </div></header>
 <main id="view"></main>
