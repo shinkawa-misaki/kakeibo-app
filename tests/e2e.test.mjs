@@ -10,6 +10,7 @@ import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
+import { request } from "node:http";
 import { payDates } from "../public/domain/shared/calendar.js";
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -30,7 +31,7 @@ function eq(name, got, want) {
 /* ---------- 準備: サーバ・Chrome ---------- */
 const dataDir = mkdtempSync(join(tmpdir(), "kakeibo-e2e-"));
 const port = await freePort(), cdpPort = await freePort();
-const BASE = `http://127.0.0.1:${port}`;
+const BASE = `http://127.0.0.1:${port}`, JH = { "Content-Type": "application/json" };
 const procs = [];
 // 片付け: サーバと Chrome が終わるのを待ってから一時フォルダを消す（先に消すと Chrome が書き戻して残る）
 async function cleanup() {
@@ -156,7 +157,7 @@ D0.transactions = [
   T("t5", `${Y}-11-23`, 640, "V100004 CAFE BLUE"),
 ];
 D0.salary.rows = [{ id: "s1", ym: `${Y}-01`, kind: "給与", gross: 300000, commute: 0, note: "見込み" }];
-await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D0) });
+await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) });
 
 /* ---------- 1. どのタブも表示でき、undefined・NaN が出ない ---------- */
 await load();
@@ -415,6 +416,7 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
   eq("源泉徴収票: パスワードのかかった PDF は聞く。入れるボタンを押すと理由が出る", [await until(`!document.querySelector("#slipPass").hidden`), await pressGo()], [true, [true, true, "PDF のパスワードを入れて「開く」を押してください"]]);
   await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`);
   eq("源泉徴収票: 読み取った額を見せる", [await until(`document.querySelector("#slipT")`), await js(`return [document.querySelector("#slipYear").value, [...document.querySelectorAll("#slipT tbody tr")].slice(0, 3).map(r => r.cells[3].textContent)]`)], [true, ["2024", ["3,500,000", "512,345", "69,900"]]]);
+  eq("源泉徴収票: どの項目にも名前が出る", await js(`return [...document.querySelectorAll("#slipT tbody tr")].filter(r => /undefined/.test(r.textContent + r.querySelector("input").getAttribute("aria-label"))).length`), 0);
   { const pickYear = v => js(`const s = document.querySelector("#slipYear"); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`), flip = on => js(`for (let i = 0; i < 20; i++) { const c = document.querySelector('#slipT input[data-i="' + i + '"]'); if (c && !c.disabled && c.checked !== ${on}) c.click(); } return 1;`);
     await flip(false); eq("源泉徴収票: チェックが無ければ、閉じずに理由を出す", await pressGo(), [true, true, "入れる項目にチェックを付けてください"]);
     await js(`document.querySelector("#slipYear").add(new Option("選ぶ", "")); return 1;`); await pickYear(""); eq("源泉徴収票: 年が決まっていなければ、選ぶように言う", (await pressGo())[2], "何年分かを選んでください");
@@ -424,16 +426,16 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
   eq("源泉徴収票: 選んだ項目がその年に入り、その年を表示する", [t.salary, t.social, t.withheld, t.quake, t.single, t.depGeneral, "lifeKaigo" in t, await js(`return document.querySelector("#tyYear").value`)], [3500000, 512345, 69900, 5000, "寡婦", "2", false, "2024"]);
   // 給与タブに 1 年分の明細があり、ほかの項目も同じなら、入れるものが無い
   { const rows = D1.salary.rows, pdf = readFileSync(join(ROOT, "tests/slip.pdf")).toString("base64");
-    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); await load(); await tab(6);
+    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(6);
     await js(`document.querySelector("#slipBtn").click(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob("${pdf}"), c => c.charCodeAt(0))], "slip.pdf")); const i = document.querySelector("#slipFile"); i.files = dt.files; i.dispatchEvent(new Event("change")); return 1;`);
     await until(`!document.querySelector("#slipPass").hidden`); await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`); await until(`document.querySelector("#slipT")`);
     const p = await pressGo(); eq("源泉徴収票: 給与タブの額を使っていて入れる項目が無いときは、その理由を出す", [p[0], p[1], p[2].startsWith("入れる項目がありません。給与収入（支払金額）・社会保険料は、給与タブの2024年")], [true, true, true]); if (!p[2].startsWith("入れる")) console.log(p, await js(`return document.querySelector("#slipT").innerText`));
     if (process.env.SHOT) { const { data } = await cdp("Page.captureScreenshot", {}); (await import("node:fs")).writeFileSync(process.env.SHOT, Buffer.from(data, "base64")); }
     await js(`document.querySelector("#dlg").close("cancel"); return 1;`); D1.salary.rows = rows; }
-  delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); await load(); await tab(6); }
+  delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(6); }
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
-{ const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D1) }); }
+{ const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); }
 await load(); await tab(6);
 await js(`document.querySelector("#tyNext").click(); return 1;`);
 eq("税金タブ: 次の年に送ると、表の入力欄とカードがその年になる", await js(`return { path: document.querySelector("#taxt [data-path]").dataset.path, kpi: document.querySelector(".kpi .l").textContent.slice(0, 5), now: !!document.querySelector("#tyNow"), next: document.querySelector("#tyNext").disabled };`),
@@ -516,14 +518,40 @@ for (let i = 1; i <= 6; i++) { await tab(i); (await js(`return [...document.quer
 eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
 
 /* ---------- 7c. 前に別の年を見ていても、開いたときは今の期間 ---------- */
-{ const D3 = await serverDoc(); D3.overview.year = Y - 2; await fetch(BASE + "/api/data", { method: "PUT", body: JSON.stringify(D3) });
+{ const D3 = await serverDoc(); D3.overview.year = Y - 2; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D3) });
   await load(); await tab(1); p = await pv();
   eq("開いたときは前に見ていた年ではなく今の期間", [p.y, p.m, p.shown], nowM ? [Y, nowM, true] : [Y - 1, 12, true]); }
 
 /* ---------- 8. サーバ ---------- */
 const head = await fetch(BASE + "/ui/main.js");
 eq("画面のファイルは毎回新しいかを確かめさせる", head.headers.get("cache-control"), "no-cache");
-eq("別のデータではシートから取り込めない", (await fetch(BASE + "/api/reimport", { method: "POST" })).status, 400);
+eq("別のデータではシートから取り込めない", (await fetch(BASE + "/api/reimport", { method: "POST", headers: JH })).status, 400);
+{ const raw = (method, headers) => new Promise((ok, ng) => { const r = request({ host: "127.0.0.1", port, path: "/api/data", method, headers }, res => { res.resume(); ok(res.statusCode); }); r.on("error", ng); r.end(method === "PUT" ? "{}" : undefined); });
+  const before = JSON.stringify(await serverDoc());
+  eq("ほかのサイトからの要求は断る（ほかの住所の Host・ほかの Origin・JSON と名乗らない書き込み）", [await raw("GET", { Host: "evil.example:" + port }), await raw("PUT", { "Content-Type": "application/json", Origin: "http://evil.example" }), await raw("PUT", { "Content-Type": "text/plain" }), await raw("GET", { Host: "localhost:" + port })], [403, 403, 403, 200]);
+  eq("断った書き込みは保存しない", JSON.stringify(await serverDoc()), before); }
+
+{ await tab(2); const labels = (await serverDoc()).labels;
+  await js(`document.querySelector("#labelBtn").click(); document.querySelector('#dlgForm button[value="ok"]').click(); return 1;`); await waitSaved();
+  await js(`document.querySelector("#labelBtn").click(); document.querySelector("#lblText").value = "消えるラベル"; document.querySelector("#dlg").close(); return 1;`); await sleep(200);
+  eq("前に保存したあとでも、Esc で閉じたラベルの編集は保存しない", (await serverDoc()).labels, labels); }
+{ await tab(2); const path = await js(`return document.querySelector('#txt input[type=date]').dataset.path`), i = +path.split("|")[1], before = (await serverDoc()).transactions[i].date;
+  await js(`const e = document.querySelector('#txt input[type=date]'); e.value = ""; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(300);
+  eq("明細の日付を空にしても保存せず、元の日付に戻す", [(await serverDoc()).transactions[i].date, await js(`return document.querySelector('[data-path="${path}"]').value`)], [before, before]); }
+
+{ const D0 = await serverDoc(), bad = '"><img id=xss src=x>', D1 = structuredClone(D0);
+  if (D1.overview.incomes[0]) D1.overview.incomes[0].id = bad; D1.fixed.months = [...D1.fixed.months, "2099-1" + bad];
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); const seen = [];
+  for (const t of [1, 4]) { await tab(t); seen.push(await js(`return !!document.querySelector("#xss")`)); }
+  eq("読み込んだデータの値は、HTML として出さない", seen, [false, false]);
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
+
+{ const D0 = await serverDoc(), D1 = structuredClone(D0); D1.transactions[0].label = "一覧に無いラベル";
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(2);
+  await js(`const s = document.querySelector("#txMonth"); s.value = "all"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
+  await js(`const s = document.querySelector("#txFilter"); s.value = "一覧に無いラベル"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
+  eq("ラベルの一覧から消したラベルでも、明細に残っていれば絞れる", await js(`return [document.querySelector("#txFilter").value, document.querySelectorAll("#txt tbody tr").length]`), ["一覧に無いラベル", 1]);
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 
 eq("画面でエラーが起きていない", pageErrors, []);
 
