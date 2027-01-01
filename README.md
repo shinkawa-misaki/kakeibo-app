@@ -33,7 +33,7 @@ Google スプレッドシートの家計簿をもとにしたローカルアプ�
 使うもの: CloudFront・S3（ファイルと暗号文）・Lambda（同期と税率）・DynamoDB（版の番号）。住所を知っている人は誰でもアプリを入れられるが、見られるのは空の家計簿だけ。同期できる組の数は 5 つまで（`aws/template.yaml` の `MaxRooms`）。いっぱいのときに新しく共有すると、30 日以上使われていない組を片付ける（それぞれの端末の家計簿は残る）。住所を知っている人が組を作って使い続けると、いっぱいのまま共有できなくなる（そのときは住所を人に教えない・作り直す）。
 やめるときは CloudFormation の `kakeibo` を消す。S3 と DynamoDB は残るので、要らなければ手で消す。
 
-手元で試す: `python3 build_app.py && python3 tests/app_server.py 8790`（この PC だけ。同期の置き場は止めると消える）
+手元で試す: `python3 build_app.py && python3 tests/support/app_server.py 8790`（この PC だけ。同期の置き場は止めると消える）
 
 ### GitHub Pages に置く（同期なし）
 AWS を使わずに、GitHub Pages に置くこともできる。データが端末の中だけなのは同じで、Pages に家計簿の中身が届くことは無い。
@@ -114,17 +114,24 @@ aws/                      AWS の設定（template.yaml）・置く手順（depl
 import_sheet.py           スプレッドシート → data.json の変換（外の形式を家計簿の形にする腐敗防止層）
 ```
 
-## 計算のテスト
-- `node tests/calc.test.js`: 架空のデータ（`tests/fixture.json`）で規則どおりか確かめる（給与所得控除・基礎控除・生命保険料控除・所得税・源泉徴収（令和8年分・令和9年分の月額表、賞与の算出率の表）・社会保険・定時決定・住民税・ふるさと納税の上限）
-- `node tests/ledger.test.js`: 家計のルール（明細の重複・ラベルの推測・はじめにやることの判定・月の収支差・予算と実績・固定費の残高・手取りの反映・貼り付けの読み取り）
-- `node tests/csv.test.js`: 明細 CSV の読み取り（引用符・前置きの行・見出し・± の金額列・返品・Shift_JIS）
-- `python3 tests/deduction_fetch_test.py`: 税率・控除の金額の読み取りと取り直す時期（通信はしない）
-- `python3 tests/payroll_fetch_test.py`: 給与の計算に使う表と料率の読み取りと取る時期（通信はしない）
-- `node tests/slip.test.js`: 源泉徴収票の読み取り（国税庁の様式に架空の値を入れたもの）
-- `python3 tests/yearly_backup_test.py`: 年末のバックアップと空の家計簿
-- `node tests/e2e.test.mjs`: 画面の E2E テスト。使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する（収支の年月の選択・金額欄の計算・明細のラベルの反映と自動振り分け・二重の明細・CSV の取り込み・障害者控除・使い方の案内とはじめにやること）。Node 22 以上と Chrome が要る。いつもの `data.json` には触れない
-- `node tests/sync.test.js`: 同期のまとめ方・暗号化・年末のバックアップ（Python 版と同じ結果か）
-- `python3 tests/sync_api_test.py`: 同期の置き場と、`dist/` の組み立て
-- `python3 tests/same_rates_test.py`: GitHub Pages に置き直すかを決める、税率の中身の比べ方
-- `node tests/device.test.mjs`: インストールして使う版の E2E テスト。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新と、GitHub Pages 用の版（下の階層に置く・同期を出さない）を確かめる
+## テスト
+DDD の層ごとに分けてある。どのテストも、振る舞いを 1 文で書いた名前（TDD の仕様）で並べ、機能ごとにまとめる（`tests/lib/spec.mjs`。Python は unittest）。データはすべて架空（`tests/fixtures/`）で、いつもの `data.json` には触れない。
+
+- `node tests/run.mjs`: すべてを層ごとに流して数をまとめる。`node tests/run.mjs domain application` のように層を選べる。`--fast` でブラウザを使う画面のテストを飛ばす
+- `tests/domain/`: 業務のルール（ほかの層を読まない）
+  - `shared.test.mjs`: 年月・日付、同期のまとめ方、円未満の切り捨て
+  - `ledger.test.mjs`: 家計（明細の重複・ラベルの推測・資産と振替・月の収支差・前月をコピー・予算と実績・固定費の残高・初期設定の段・はじめにやること・1 年分のバックアップ）
+  - `payroll.test.mjs`: 給与（社会保険・健康保険の種類と料率・源泉徴収（令和8年分・令和9年分の月額表、賞与の算出率の表）・定時決定・年末調整・手取りの反映）
+  - `tax.test.mjs`: 税金（給与所得控除・基礎控除・生命保険料控除・所得税・住民税・自治体の税率・ふるさと納税の上限・可処分所得・源泉徴収票の読み取り）
+- `tests/application/`: ユースケース（画面からの操作 `services.js`、保存の順番 `store.js`、同期の手順 `sync.js`、セルへの書き込みと式 `editing.js`、ID、控除の金額の取り込み）
+- `tests/infrastructure/`: 外の世界とのつなぎ
+  - 画面側: 銀行・カードの CSV、貼り付け、同期の置き場と暗号化、端末の保存（IndexedDB の偽物で）、サーバとの読み書き、年末の 1 年分が Python 版と同じか
+  - `*_test.py`: サーバ側（税率・控除の金額と給与の表の読み取りと取る時期（通信はしない）、年末のバックアップと空の家計簿、同期の置き場と `dist/` の組み立て、GitHub Pages の税率の比べ方、スプレッドシートの取り込み）
+- `tests/ui/`: 画面
+  - `components.test.mjs`: 部品が組み立てる HTML（金額の書式・エスケープ・入力セルと式・選択肢・社会保険の設定の行・はじめにやること）
+  - `e2e.test.mjs`: 使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作する。時計は今年の 6月15日に固定する（`tests/ui/clock.mjs`。今日の日付で結果が変わらないように）
+  - `device.test.mjs`: インストールして使う版。2 台に見立てた別々のブラウザ環境で、カメラでの QR 読み取り・同期・オフライン・バックアップ・更新と、GitHub Pages 用の版を確かめる
+  - どちらも Node 22 以上と Chrome が要る（`CHROME=...` で場所を変えられる）
+- `tests/nfr/`: 非機能要件（層の依存の向き・セキュリティ・性能の目安・信頼性と互換性・アクセシビリティ）
+- `tests/support/app_server.py`: 画面のテストと手元の確認に使う、同期の置き場をメモリに持つサーバ
 - `node tests/local.test.js`: 自分の `data.json` と実際の給与明細で照合する（git には入れない）
