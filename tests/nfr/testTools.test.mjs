@@ -42,10 +42,16 @@ describe("it の集め方", () => {
 
 describe("分かっている問題の確認（known）", () => {
   it("まだ失敗するなら OK、通ったら「直ったので it に戻す」と NG", () => {
-    const r = run("known", `known("まだ", () => eq(1, 2), "課題"); known("例外", () => null.x, "課題"); known("直った", () => eq(1, 1), "課題");`);
-    eq([r[0], r[1], /直ったようなので known を it に戻す（課題）/.test(r[3])], [2, 1, true]);
+    const r = run("known", `known("まだ", () => eq(1, 2), "課題"); known("例外", () => null.x, "課題", /^TypeError: .*reading 'x'/); known("直った", () => eq(1, 1), "課題");`);
+    eq([r[0], r[1], /直ったようなので known を it に戻す（課題）/.test(r[3]), /OK 2 \/ NG 1 \/ 既知の問題 3/.test(r[3])], [2, 1, true, true]);
   });
-  it("問題と関係の無い例外（書き間違いの ReferenceError など）は NG", () => eq(run("known2", `known("書き間違い", () => notDefined(), "課題");`).slice(0, 2), [0, 1]));
+  it("渡した throws に合わない例外（関数名の打ち間違いの TypeError・ReferenceError・別の壊れ方）は NG", () => {
+    const r = run("known2", `const C = { parseAmount: () => 1 };
+      known("打ち間違い", () => eq(C.parseAmout("9"), null), "課題");
+      known("書き間違い", () => notDefined(), "課題");
+      known("別の壊れ方", () => null.y, "課題", /^TypeError: .*reading 'x'/);`);
+    eq(r.slice(0, 2), [0, 3]);
+  });
 });
 
 describe("まとめて流す（run.mjs）", () => {

@@ -42,6 +42,7 @@ async function cleanup() {
   for (let i = 0; i < 5; i++) { try { rmSync(dataDir, { recursive: true, force: true }); break; } catch { await sleep(200); } }
 }
 process.on("uncaughtException", async e => { console.log("NG 途中で止まりました:", e.message); await cleanup(); process.exit(1); });
+process.on("SIGTERM", async () => { console.log("NG 打ち切られました（片付けてから終わります）"); await cleanup(); process.exit(1); }); // tests/run.mjs の時間切れ
 
 procs.push(spawn("python3", [join(ROOT, "server.py"), String(port), "--data", dataDir, "--no-fetch"], { stdio: "ignore" }));
 for (let i = 0; i < 50; i++) { try { await fetch(BASE + "/"); break; } catch { await sleep(100); } }

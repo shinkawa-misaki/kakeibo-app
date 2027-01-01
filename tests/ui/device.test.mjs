@@ -26,6 +26,7 @@ async function cleanup() {
   for (let i = 0; i < 5; i++) { try { rmSync(dir, { recursive: true, force: true }); break; } catch { await sleep(200); } }
 }
 process.on("uncaughtException", async e => { console.log("NG 途中で止まりました:", e.stack); await cleanup(); process.exit(1); });
+process.on("SIGTERM", async () => { console.log("NG 打ち切られました（片付けてから終わります）"); await cleanup(); process.exit(1); }); // tests/run.mjs の時間切れ
 
 execFileSync("python3", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import build_app; build_app.build(sys.argv[2], fetch=False)", ROOT, dist]);
 const port = await freePort(), cdpPort = await freePort(), BASE = `http://127.0.0.1:${port}/`;
