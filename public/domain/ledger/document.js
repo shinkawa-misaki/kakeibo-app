@@ -1,6 +1,8 @@
 // 家計簿の文書（data.json と同じ形）の全体にかかわるルール
 import { equal } from "../shared/equal.js";
 import { standardResidentSetting } from "../tax/municipalities.js";
+import { alignDefaultGroups } from "./cashflow.js";
+import { ALREADY_COUNTED } from "./transaction.js";
 
 const LISTS = [["labels"], ["transactions"], ["overview", "incomes"], ["overview", "expenses"], ["budget", "items"],
   ["fixed", "months"], ["fixed", "items"], ["salary", "rows"], ["tax", "resident"]];
@@ -18,6 +20,7 @@ export const isLedger = d => LISTS.every(p => Array.isArray(at(d, p)))
 export function repairLedger(d, year) {
   let changed = false;
   for (const r of [...d.overview.incomes, ...d.overview.expenses]) if (!r.values || typeof r.values !== "object") { r.values = {}; changed = true; }
+  if (Array.isArray(d.labels) && alignDefaultGroups(d, ALREADY_COUNTED)) changed = true; // 収支タブの分類はラベルから選ぶので、前の雛形の分類をラベルにそろえる
   if (!d.tax.resident.length) { d.tax.resident.push({ from: 2000, ...standardResidentSetting(2023) }, { from: 2024, ...standardResidentSetting(Math.max(year, 2024)) }); changed = true; }
   return changed;
 }
