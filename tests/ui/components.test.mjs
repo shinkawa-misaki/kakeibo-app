@@ -7,7 +7,7 @@ import { cell, acell, fixedCell, payCell, labelOptions, assetOptions, rcell } fr
 import { insuranceRows } from "../../public/ui/parts/insurance.js";
 import { firstStepsCard } from "../../public/ui/parts/firstSteps.js";
 import { rowAssetSelect } from "../../public/ui/parts/rowAsset.js";
-import { gripButton, dropIndex, edgeSpeed, isDragging } from "../../public/ui/parts/dragRows.js";
+import { gripButton, dropIndex, edgeSpeed } from "../../public/ui/parts/dragRows.js";
 import { ratesFor } from "../../public/domain/payroll/payrollTables.js";
 
 const { describe, it, eq, ok, done } = spec("ui/components");
@@ -126,7 +126,6 @@ describe("行の並べ替え（parts/dragRows.js）", () => {
   });
   it("名前の無い行は「名前なし」と読み上げる", () => ok(/「名前なし」/.test(gripButton("b", 0, ""))));
   it("つまみは、知らせに使う名前（エスケープ済み）を data-name に持つ", () => eq([/data-name="&lt;b&gt;"/.test(gripButton("b", 0, "<b>")), /data-name="名前なし"/.test(gripButton("b", 0, null))], [true, true]));
-  it("ドラッグしていなければ isDragging は false（同期で届いた変更を待たせない）", () => eq(isDragging(), false));
   // 行の真ん中の高さ 10・30・50・70 の 4 行
   const mids = [10, 30, 50, 70];
   it("落とした高さより上にある行の数が行き先（自分の行を抜いたあとの番号）", () => eq(

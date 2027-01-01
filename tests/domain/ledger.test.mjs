@@ -8,7 +8,7 @@ import * as su from "../../public/domain/ledger/setupCheck.js";
 import * as fs from "../../public/domain/ledger/firstSteps.js";
 import * as na from "../../public/domain/ledger/nationalAverage.js";
 import * as as from "../../public/domain/ledger/assets.js";
-import { needsSetup, isLedger, sameLedger, mergeLedgers, newLedger, repairLedger } from "../../public/domain/ledger/document.js";
+import { needsSetup, isLedger, sameLedger, newLedger, repairLedger } from "../../public/domain/ledger/document.js";
 import { extractYear, hasYear, yearToArchive } from "../../public/domain/ledger/yearArchive.js";
 
 const { describe, it, eq, done } = spec("domain/ledger");
@@ -390,13 +390,8 @@ describe("家計簿の文書（document）", () => {
   });
   it("初期設定: 空の家計簿だけで出す。使い始めていれば出さない", () => { const d = (setup, t = [], r = []) => needsSetup({ setup, transactions: t, salary: { rows: r } }); eq([d(true), d(undefined), d(true, [1]), d(true, [], [1])], [true, false, false, false]); });
   it("家計簿の形か", () => eq([isLedger(led()), isLedger({}), isLedger(null), isLedger([]), isLedger({ ...led(), transactions: {} })], [true, false, false, false, false]));
-  it("見ている年は同期しない", () => eq([sameLedger(y(2025), y(2026)), mergeLedgers(y(2024), y(2025), y(2026), false).overview.year], [true, 2025]));
+  it("見ている年だけが違えば、同じ家計簿（年を切り替えただけでバックアップを増やさない）", () => eq(sameLedger(y(2025), y(2026)), true));
   it("見ている年のほかが違えば、同じ家計簿ではない", () => eq(sameLedger(led(), led({ labels: ["食費"] })), false));
-  it("2 台で足した同じ月の給与は 1 行・賞与は両方残る", () => {
-    const pay = (id, ym, gross, kind = "給与") => ({ id, ym, kind, gross }), sal = (...rows) => led({ salary: { settings: {}, rows } }), old = pay("o", "2026-12", 1);
-    const m = mergeLedgers(sal(old), sal(old, pay("p", "2027-01", 2), pay("q", "2027-02", 3), pay("s", "2027-06", 4, "賞与")), sal(old, pay("r", "2027-01", 5), pay("t", "2027-06", 6, "賞与")), true).salary.rows;
-    eq(m.map(r => [r.id, r.gross]).sort(), [["o", 1], ["q", 3], ["r", 2], ["s", 4], ["t", 6]]);
-  });
   it("新しい家計簿は、渡した日の年と月から始める", () => {
     const blank = led({ overview: { year: 0, incomes: [], expenses: [] }, fixed: { months: [], items: [], refunds: {}, halfAdjust: {} } });
     const d = newLedger(blank, new Date(2027, 2, 15));

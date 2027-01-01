@@ -80,10 +80,10 @@ describe("保存と、最後に直した時刻", () => {
     await d.repo.save(withTx(2), { edited: false });
     eq((await d.repo.info()).editedAt, t);
   });
-  it("端末の時計が遅れていても、最後に直した時刻は前より後にする", async () => {
-    const d = device(); await d.repo.saveSynced(withTx(1), { code: "c", rev: 1 }, d.clock.t + 3600000);
-    await d.repo.save(withTx(2));
-    eq((await d.repo.info()).editedAt, d.clock.t + 3600000 + 1);
+  it("端末の時計が戻っても、最後に直した時刻は前より後にする", async () => {
+    const d = device(); await d.repo.save(withTx(1)); const first = d.clock.t;
+    d.later(-60); await d.repo.save(withTx(2));
+    eq((await d.repo.info()).editedAt, first + 1);
   });
   it("何も入っていなければ info は空", async () => { const { repo } = device(); eq(await repo.info(), {}); });
   it("書き出した時刻を残す", async () => { const d = device(); await d.repo.save(withTx(1)); await d.repo.markExported(); eq((await d.repo.info()).exportedAt, d.clock.t); });
@@ -129,27 +129,19 @@ describe("直前の版のバックアップ", () => {
 
 describe("丸ごと入れ替える（replace）", () => {
   it("家計簿の形でなければ入れ替えない", async () => { const { repo } = device(); let msg = ""; try { repo.replace({}); } catch (e) { msg = e.message; } eq(msg, "家計簿のデータではありません"); });
-  it("同期の状態と、つないだ先で最後に直された時刻も一緒に書く", async () => {
-    const { repo } = device(); await repo.replace(withTx(1), { code: "c", rev: 3 }, 12345);
-    eq([await repo.loadSync(), (await repo.info()).editedAt], [{ code: "c", rev: 3 }, 12345]);
-  });
-  it("同期の状態に null を渡すと消す", async () => {
-    const { repo } = device(); await repo.replace(withTx(1), { code: "c" }, 1); await repo.replace(withTx(2), null);
-    eq(await repo.loadSync(), undefined);
+  it("入れ替えると、最後に直した時刻を今にする", async () => {
+    const d = device(); await d.repo.replace(withTx(1));
+    eq([(await d.repo.info()).editedAt, (await d.repo.load()).transactions.length], [d.clock.t, 1]);
   });
 });
 
-describe("同期の状態", () => {
-  it("同期で届いた内容と状態を一緒に書き、時刻は届いた変更より古くしない", async () => {
-    const d = device(); await d.repo.save(withTx(1)); const mine = d.clock.t;
-    await d.repo.saveSynced(withTx(2), { code: "c", rev: 2 }, mine - 1000);
-    const a = (await d.repo.info()).editedAt;
-    await d.repo.saveSynced(withTx(3), { code: "c", rev: 3 }, mine + 1000);
-    eq([a, (await d.repo.info()).editedAt, (await d.repo.loadSync()).rev], [mine, mine + 1000, 3]);
-  });
-  it("同期をやめると、同期の状態を消す（家計簿は残る）", async () => {
-    const { repo } = device(); await repo.saveSynced(withTx(1), { code: "c" }); await repo.clearSync();
-    eq([await repo.loadSync(), (await repo.load()).transactions.length], [undefined, 1]);
+describe("前の版で同期していた端末", () => {
+  it("開いたときに、残っていた同期の鍵（sync）と年末の下書きの印（yearlyDraft）を消す（家計簿は残る）", async () => {
+    const d = device(); await d.repo.save(withTx(1));
+    const main = d.idb.dbs.get("kakeibo").get("main");
+    main.set("sync", { code: "kakeibo-sync:1:x", rev: 3 }); main.set("yearlyDraft", 2026);
+    const doc = await d.repo.load(), left = d.idb.dbs.get("kakeibo").get("main");
+    eq([left.has("sync"), left.has("yearlyDraft"), doc.transactions.length], [false, false, 1]);
   });
 });
 
@@ -166,16 +158,6 @@ describe("年末の 1 年分", () => {
     const d = device(new Date(2026, 11, 31, 10)); await d.repo.save(year2026());
     d.later(24 * 60); await d.repo.save(withTx(5, "2026-05-01"));
     eq((await d.repo.readBackup("yearly", 2026)).transactions.length, 2);
-  });
-  it("同期している端末は下書きにし、年が明けて最初に同期できたときに、そろった内容で書き直す", async () => {
-    const d = device(new Date(2026, 11, 31, 10));
-    await d.repo.saveSynced(year2026(), { code: "c" });
-    d.later(24 * 60); await d.repo.save(withTx(3, "2026-05-01"));
-    const before = (await d.repo.readBackup("yearly", 2026)).transactions.length;
-    await d.repo.confirmYear(withTx(4, "2026-05-01"));
-    const after = (await d.repo.readBackup("yearly", 2026)).transactions.length;
-    await d.repo.confirmYear(withTx(6, "2026-05-01"));
-    eq([before, after, (await d.repo.readBackup("yearly", 2026)).transactions.length], [2, 4, 4]);
   });
 });
 

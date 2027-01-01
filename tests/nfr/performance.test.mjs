@@ -10,7 +10,6 @@ const T = await P("domain/ledger/transaction.js");
 const { summarizeCashflow } = await P("domain/ledger/cashflow.js");
 const { budgetReport } = await P("domain/ledger/budget.js");
 const { computeAll } = await P("domain/payroll/payrollYear.js");
-const { mergeLedgers } = await P("domain/ledger/document.js");
 const C = await P("infrastructure/bankCsv.js");
 
 // かかった時間を測り、上限と並べて表示する
@@ -113,16 +112,6 @@ describe("CSV の読み取り", () => {
     const bytes = new TextEncoder().encode(text);
     const out = within("CSV 1万行", 500, () => { const rows = C.parseCSV(C.decode(bytes).text); return C.toTransactions(rows, C.guessMapping(rows)); });
     ok(out.length === 10000 && out[0].amount === TX[0].amount, "1 万件の明細になる");
-  });
-});
-
-describe("同期のまとめ", () => {
-  it("明細 2 万件の家計簿を 3 者でまとめる（mergeLedgers）のは 500ms 以内（実測 約 40ms）", () => {
-    const base = ledger(TX), local = structuredClone(base), remote = structuredClone(base);
-    local.transactions.push({ id: "L", date: "2026-01-01", amount: 1, deposit: 0, description: "こちらで足した" });
-    remote.transactions[5].memo = "向こうで直した"; remote.transactions.splice(100, 1);
-    const m = within("mergeLedgers 2万件", 500, () => mergeLedgers(base, local, remote, true));
-    ok(m.transactions.length === 20000 && m.transactions[5].memo === "向こうで直した" && m.transactions.at(-1).id === "L", "両方の変更が残る");
   });
 });
 
