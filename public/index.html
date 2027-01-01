@@ -218,8 +218,9 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   #suExT tr{display:grid;grid-template-columns:1fr 1fr 30px;border-bottom:1px solid var(--line)}
   #suExT td{border:0!important;text-align:left} #suExT td::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
   #suExT td input.c,#suExT td input.c.w,#suExT td select.c{width:100%} #suExT td:last-child{grid-column:3;grid-row:1}
+  #suExT td:first-child{display:flex;flex-wrap:wrap;align-items:center} #suExT td:first-child::before{flex-basis:100%} #suExT td:first-child input.c.w{width:auto;flex:1;min-width:0} /* 分類の欄はつまみと横に並べる */
 }
-@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT select.c{width:min(130px,10vw)}}
+@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT .grip+input.c.w{width:calc(min(120px,9vw) - 26px)} #suExT select.c{width:min(130px,10vw)}} /* 分類の欄はつまみの分だけ細くして、表の幅を変えない */
 .step-now{margin:0 0 14px;font-size:1.05rem}
 .steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .steps button.on{background:var(--accent-strong);color:#fff;font-weight:700}
