@@ -54,7 +54,7 @@ export function renderTx(){
       <input class="f" type="date" name="date" aria-label="日付" value="${esc(V.txMonth !== "all" && ym(today()) !== V.txMonth ? V.txMonth + "-01" : today())}" required>
       <input class="f" name="amount" placeholder="出金" title="式も使えます（例: 1200+800）" style="width:100px">
       <input class="f" name="deposit" placeholder="入金" title="式も使えます（例: 1200+800）" style="width:90px">
-      <input class="f" name="description" placeholder="内容（例: AMAZON CO JP）" style="flex:1;min-width:160px">
+      <input class="f" name="description" aria-label="内容" placeholder="内容（例: AMAZON CO JP）" style="flex:1;min-width:160px">
       ${hasAssets ? `<select class="f" name="asset" aria-label="資産">${assetOptions(assets, V.txAdd)}</select>
       <select class="f" name="transfer" aria-label="振替の相手">${assetOptions(assets, "", { none: "振替しない" })}</select>` : ""}
       <select class="f" name="label" aria-label="ラベル">${opts(S.guessLabel(""))}</select>
