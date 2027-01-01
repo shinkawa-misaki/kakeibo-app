@@ -3,10 +3,19 @@
 import { PREF_NAMES } from "../tax/municipalities.js";
 import { kyuyoShotoku } from "../tax/incomeTax.js";
 import { nz } from "../shared/rounding.js";
-import { INSURANCE, EMPLOYMENT } from "./insuranceRates.js";
+import { INSURANCE, EMPLOYMENT, HEALTH_UNIONS, SEAMEN_RATES } from "./insuranceRates.js";
 
 export const KYOKAI = "協会けんぽ";
-export const HEALTH_KINDS = ["", KYOKAI];                      // "" は健康保険組合など（料率は手入力）
+export const UNION = "健康保険組合";
+export const SEAMEN = "船員保険";
+export const OTHER = "共済組合・その他";
+export const NHI = "国民健康保険・国民年金";
+// 健康保険の種類。協会けんぽ・船員保険・組み込みの健保組合は料率が自動で入る。共済組合・その他と、組み込みに無い健保組合は手入力。
+// 国民健康保険・国民年金は、給与から保険料を引かない（自分で納める）
+export const HEALTH_KINDS = [KYOKAI, UNION, SEAMEN, OTHER, NHI];
+// 前の版の ""（健康保険組合・共済など、手入力）や、まだ選んでいない家計簿は「共済組合・その他」と同じに扱う
+export const healthKindOf = S => HEALTH_KINDS.includes(S?.healthKind) ? S.healthKind : OTHER;
+export const unionNames = () => Object.keys(HEALTH_UNIONS);
 export const CARE_KINDS = ["", "40〜64歳"];
 export const EMPLOY_KINDS = ["", "農林水産・清酒製造・建設"];  // "" は一般の事業
 
@@ -51,14 +60,18 @@ const half = v => Math.round(v / 2 * 1e6) / 1e6; // 折半。小数の誤差（9
 // 支給月 ym の料率（本人負担、%）。auto は自動で決まった項目
 export function ratesFor(S, ym) {
   const ins = insuranceFor(fiscal(ym, 4)), kid = insuranceFor(fiscal(ym, 5)), emp = latest({...EMPLOYMENT, ...F.employment}, fiscal(ym, 4));
-  const pref = S.healthKind === KYOKAI ? ins?.health[S.healthPref] : undefined, auto = {};
+  const kind = healthKindOf(S), auto = {}, nhi = kind === NHI;
   const pick = (k, v) => { if (v !== undefined) auto[k] = true; return v ?? nz(S[k]) ?? 0; };
+  // 健康保険料率（本人負担）。協会けんぽは都道府県の料率の半分。船員保険・組み込みの健保組合は、公表されている本人負担の率
+  const pref = kind === KYOKAI ? ins?.health[S.healthPref] : undefined;
+  const own = kind === SEAMEN ? latest(SEAMEN_RATES, fiscal(ym, 4)) : kind === UNION ? latest(HEALTH_UNIONS[S.healthUnion] || {}, fiscal(ym, 4)) : undefined;
+  const health = nhi ? 0 : pref !== undefined ? half(pref + (S.care ? ins.care : 0)) : own ? Math.round((own.health + (S.care ? own.care : 0)) * 1e6) / 1e6 : undefined;
   return {
-    healthRate: pick("healthRate", pref === undefined ? undefined : half(pref + (S.care ? ins.care : 0))),
-    separate: pref !== undefined, // 協会けんぽは、健康保険料と支援金を別々に計算する
-    pensionRate: pick("pensionRate", ins && half(ins.pension)),
-    pensionMin: ins?.pensionMin || 0,
-    childRate: pick("childRate", kid && half(kid.child)),
+    healthRate: pick("healthRate", health),
+    separate: pref !== undefined || nhi, // 協会けんぽは、健康保険料と支援金を別々に計算する
+    pensionRate: pick("pensionRate", nhi ? 0 : ins && half(ins.pension)),
+    pensionMin: nhi ? 0 : ins?.pensionMin || 0,
+    childRate: pick("childRate", nhi ? 0 : kid && half(kid.child)),
     employRate: pick("employRate", emp && (S.employKind ? emp.other : emp.general)),
     bonusTaxRate: S.bonusTaxRate, auto,
   };

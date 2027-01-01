@@ -19,3 +19,35 @@ export const EMPLOYMENT = {
   2025: { general: 0.55, other: 0.65 },
   2026: { general: 0.5, other: 0.6 },
 };
+
+// 健康保険組合の料率（本人負担、%）。年度ごと（3月分の保険料＝4月支給の給与から）。health は一般保険料率、care は介護保険料率
+// 組合ごとに公式サイトで公表している値を、出典つきで入れる。ここに無い組合は、給与タブで料率を手入力する
+//   折半と書いてある組合は、合計の半分。子ども・子育て支援金は、どの組合も国が示す一律の率（協会けんぽと同じ）なので、ここには入れない
+//   まだ年度の料率を入れていない月（2026年3月支給分まで）は、給与タブに手で入れた料率を使う
+export const HEALTH_UNIONS = {
+  // https://www.its-kenpo.or.jp/documents/hoken/shikaku/hokenryou/20260401kara_hokenryouichiran.pdf（一般 92.7‰ のうち本人 46.35‰、介護 18.0‰ のうち本人 9.0‰）
+  "関東ITソフトウェア健康保険組合": { 2026: { health: 4.635, care: 0.9 } },
+  // https://www.tjk.gr.jp/app/uploads/r08_fee.pdf（94.000‰ 折半、介護 17.000‰ 折半）
+  "東京都情報サービス産業健康保険組合": { 2026: { health: 4.7, care: 0.85 } },
+  // https://www.hitachi-kenpo.or.jp/member/outline/fee.html（8.7% のうち本人 3.7%、介護 1.66% のうち本人 0.83%）
+  "日立健康保険組合": { 2026: { health: 3.7, care: 0.83 } },
+  // https://phio.panasonic.co.jp/hoken/guide/hokenryo.html（9.8% のうち本人 3.91%、介護 1.7% のうち本人 0.85%）
+  "パナソニック健康保険組合": { 2026: { health: 3.91, care: 0.85 } },
+  // https://www.nttkenpo.jp/member/outline/fee.html（9.27% のうち本人 4.56%、介護 1.54% のうち本人 0.77%）
+  "NTT健康保険組合": { 2026: { health: 4.56, care: 0.77 } },
+  // https://kempo.recruit.co.jp/member/outline/fee.html（90.000‰ のうち本人 43.500‰、介護 20.000‰ のうち本人 10.000‰）
+  "リクルート健康保険組合": { 2026: { health: 4.35, care: 1.0 } },
+  // https://www.aeonkenpo.or.jp/info/4362.html（10.5% 折半、介護 1.7% 折半）
+  "イオン健康保険組合": { 2026: { health: 5.25, care: 0.85 } },
+  // https://www.kenpo.gr.jp/ntn/contents/guide/hokenryo.html（9.20% のうち本人 3.80%、介護 1.60% のうち本人 0.80%）
+  "NTN健康保険組合": { 2026: { health: 3.8, care: 0.8 } },
+  // https://www.phia.or.jp/jimu/file/2026_1.pdf（94‰ のうち本人 44.5‰、介護 16‰ のうち本人 8.0‰）
+  "出版健康保険組合": { 2026: { health: 4.45, care: 0.8 } },
+};
+// 船員保険の料率（本人負担、%）。health は疾病保険料率、care は介護保険料率。3月分の保険料（4月支給の給与）から
+// 出典: https://www.kyoukaikenpo.or.jp/senpo/about/outline/insurance_rate/001/index.html（疾病 10.00% のうち被保険者 4.95%。災害保健福祉は船舶所有者だけ）
+//       https://www.kyoukaikenpo.or.jp/senpo/about/outline/insurance_rate/003（介護 令和7年度 1.57%・令和8年度 1.76%。負担割合は書かれていないので折半とする）
+export const SEAMEN_RATES = {
+  2025: { health: 4.95, care: 0.785 },
+  2026: { health: 4.95, care: 0.88 },
+};
