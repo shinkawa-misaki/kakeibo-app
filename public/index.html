@@ -77,6 +77,8 @@ tr.sum td{font-weight:700;background:var(--soft);border-bottom:0}
 th.sticky{z-index:3;background:var(--soft)}
 tr.sum .sticky{background:var(--soft)} tr.sec .sticky{background:var(--panel)}
 input,select,textarea,button.b{font:inherit;color:inherit}
+/* スマホの入力欄は 16px 以上にする。iPhone は、それより小さい欄を押すと画面を拡大し、そのまま戻らないことがある（拡大中は左右に払ってもタブを移れない） */
+@media (max-width:600px),(max-height:500px){input,select,textarea{font-size:16px}}
 input.c{width:120px;border:1px solid var(--field);background:var(--panel);text-align:right;padding:3px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
 input.c.w{width:150px;text-align:left}
 input.c:hover{background:var(--soft)}

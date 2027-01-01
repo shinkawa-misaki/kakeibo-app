@@ -783,6 +783,14 @@ await sleep(200);
     await tab(1); await js(`scrollTo(0, 0); return 1;`);
     eq("スマホ: 左へ払うと右どなり、右へ払うと左どなりのタブへ移り、左の端では止まる", [await swipe(300, 100, 130), await swipe(300, 100, 130), await swipe(100, 300, 130), await swipe(100, 300, 130), await swipe(100, 300, 130)], ["tx", "budget", "tx", "overview", "overview"]);
     eq("スマホ: 払って移ったあと、画面は横にずれず、動きの印も残らない", await js(`return [scrollX, document.querySelector("#view").className]`), [0, ""]);
+    await tab(2); await js(`const f = document.querySelector("#txAdd"); for (const [k, v] of [["amount", "1200"], ["description", "書きかけの店"]]) { f[k].value = v; f[k].dispatchEvent(new Event("input", { bubbles: true })); } scrollTo(0, 0); return 1;`);
+    const draft = () => js(`const f = document.querySelector("#txAdd"); return [f.amount.value, f.description.value];`), n0 = (await serverDoc()).transactions.length;
+    eq("スマホ: 明細を書きかけのまま払って移っても、戻ると残っている", [await swipe(300, 100, 130), await swipe(100, 300, 130), await draft()], ["budget", "tx", ["1200", "書きかけの店"]]);
+    await js(`document.querySelector("#txAdd").requestSubmit(); return 1;`); await waitSaved(); await sleep(200);
+    eq("明細を追加したら、書きかけは消える", [(await serverDoc()).transactions.length - n0, await draft()], [1, ["", ""]]);
+    await tab(1); await tab(2); eq("追加したあとにタブを移っても、書きかけは戻らない", await draft(), ["", ""]);
+    const small = {}; for (let i = 1; i <= 5; i++) { await tab(i); small[i] = await js(`document.querySelectorAll("#view details").forEach(d => d.open = true); return [...document.querySelectorAll("#view input:not([type=checkbox]):not([type=file]),#view select,#view textarea")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length`); }
+    eq("スマホ: 入力欄はどれも 16px 以上（iPhone が画面を拡大しないように）", small, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); await tab(1); await js(`scrollTo(0, 0); return 1;`);
     eq("スマホ: 縦の動き・画面の端からの動きでは移らない", [await swipe(250, 170, 600, 300), await swipe(370, 150, 130)], ["overview", "overview"]);
     await tab(5); eq("スマホ: 右の端のタブでは止まる", await swipe(300, 100, 130), "tax");
     await tab(4); const at = await js(`const s = document.querySelector("#salt").closest(".scroll"); s.scrollIntoView({ block: "center" }); s.scrollLeft = 0; const r = s.getBoundingClientRect(); return [s.scrollWidth > s.clientWidth + 1, r.top + 20];`);
