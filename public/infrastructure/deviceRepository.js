@@ -59,7 +59,7 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
 
   return {
     async load() {
-      // 前の版で同期していた端末に残っている、同期の鍵（sync）と年末の下書きの印（yearlyDraft）を消す
+      // 念のため、前の版の同期の鍵（sync）と年末の下書きの印（yearlyDraft）が残っていれば消す（同期は無くなった）
       await tx("readwrite", s => { s("main").delete("sync"); s("main").delete("yearlyDraft"); });
       const doc = await get("main", "doc");
       if (doc) { await write(doc); return doc; } // 開いたときにも、前の年のバックアップを確かめる
