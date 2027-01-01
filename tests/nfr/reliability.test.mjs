@@ -115,7 +115,7 @@ describe("壊れた・途中の入力でも例外を投げず、決まった結�
   // 本物の問題（報告済み）: 金額の欄（values）の無い収支の行があると、summarizeCashflow が TypeError を投げる（newIncome・newExpense は values: {} を作るので、画面から足した行では起きない）
   known("収支の集計は、金額の欄（values）の無い行があっても例外を投げない", () => {
     eq(CF.summarizeCashflow({ year: 2026, incomes: [{ id: "a", name: "x" }], expenses: [] }).months[0].inc, 0);
-  }, "summarizeCashflow が values の無い行で TypeError");
+  }, "summarizeCashflow が values の無い行で TypeError", /^TypeError: Cannot read properties of undefined \(reading '2026-01-27'\)$/);
   it("明細の集計・推測・重複探しは、金額・内容・日付の欠けた明細でも例外を投げない", () => {
     const broken = [{}, { amount: "abc", label: "食費" }, { amount: null, label: "食費" }, { date: "2026-01-01" }, { description: null, label: "x" }];
     eq(T.labelTotals(broken), { 未分類: 0, 食費: 0, x: 0 });
@@ -141,7 +141,7 @@ describe("壊れた・途中の入力でも例外を投げず、決まった結�
   known("住民税の設定が 1 つも無い家計簿でも、給与の計算は例外を投げない", () => {
     const base = currentLedger();
     ok(computeAll({ salary: base.salary, ref: base.ref, tax: { years: {}, resident: [] } }).rows.s1);
-  }, "computeAll が住民税の設定の無い家計簿で TypeError");
+  }, "computeAll が住民税の設定の無い家計簿で TypeError", /^TypeError: Cannot read properties of undefined \(reading 'cityRate'\)$/);
 });
 
 describe("計算は入力の家計簿を書き換えない（純粋な関数）", () => {
