@@ -69,11 +69,6 @@ describe("前の版の家計簿（資産・健康保険の種類・setup が無�
     ok(R.rows.s1.health === Math.floor(R.rows.s1.std * 5 / 100) - R.rows.s1.child, "手で入れた 5% で健康保険料を計算");
     eq(fractions(R), []);
   });
-  it("前の版の家計簿と今の形の家計簿を、同期でまとめられる（例外を投げず、家計簿として開ける形になる）", () => {
-    const m = DOC.mergeLedgers(legacyLedger(), legacyLedger(), currentLedger(), true);
-    eq(DOC.isLedger(m), true);
-    eq(DOC.isLedger(DOC.mergeLedgers(currentLedger(), legacyLedger(), currentLedger(), false)), true);
-  });
   it("前の版の家計簿で、すべてのタブ・初期設定の各段・取り込みのダイアログを描いても、例外を投げない", async () => {
     const { html, errors } = await renderAll(legacyLedger());
     eq(errors, {});
@@ -163,7 +158,7 @@ describe("計算は入力の家計簿を書き換えない（純粋な関数）"
     ["planNetPayReflection", d => planNetPayReflection(d.overview, d.salary.rows, computeAll(d))],
     ["ratesFor・dependentsFor", d => [PT.ratesFor(d.salary.settings, "2026-05"), PT.dependentsFor(d.salary.settings, d.tax.years[2026], 2026, 4200000)]],
     ["firstSteps・SETUP_NEEDS", d => [firstSteps(d), Object.values(SETUP_NEEDS).map(f => f(d, "2026-03", 2026))]],
-    ["isLedger・sameLedger・mergeLedgers", d => [DOC.isLedger(d), DOC.sameLedger(d, d), DOC.mergeLedgers(d, d, d, true)]],
+    ["isLedger・sameLedger", d => [DOC.isLedger(d), DOC.sameLedger(d, d)]],
     ["extractYear", d => extractYear(d, 2026)],
   ];
   for (const [name, f] of cases) {
@@ -175,13 +170,6 @@ describe("計算は入力の家計簿を書き換えない（純粋な関数）"
       }
     });
   }
-  it("mergeLedgers は、3 つの家計簿（前に同期した内容・こちら・向こう）のどれも変えない", () => {
-    const b = currentLedger(), l = currentLedger(), r = currentLedger();
-    l.transactions.push({ id: "L", date: "2026-04-01", amount: 1 }); r.transactions[0].memo = "向こう"; r.labels.push("新しい");
-    const copies = structuredClone([b, l, r]);
-    DOC.mergeLedgers(b, l, r, true); DOC.mergeLedgers(b, l, r, false);
-    eq([b, l, r], copies);
-  });
 });
 
 describe("お金の計算に浮動小数の誤差が出ない（円未満は切り捨て）", () => {

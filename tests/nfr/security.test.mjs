@@ -1,5 +1,5 @@
 // 非機能: セキュリティ:  node tests/nfr/security.test.mjs
-//   外部のリソースを読まない・利用者の文字をエスケープして描く・eval を使わない・秘密を git に入れない・同期の暗号化
+//   外部のリソースを読まない・利用者の文字をエスケープして描く・eval を使わない・秘密を git に入れない
 import { execFileSync } from "node:child_process";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
@@ -7,10 +7,9 @@ import { spec, ROOT, PUBLIC } from "../lib/spec.mjs";
 import { publicFiles, readPublic, stripComments, renderAll } from "./support/render.mjs";
 import { currentLedger } from "./support/ledgers.mjs";
 
-const { describe, it, eq, ok, rejects, done } = spec("nfr/security");
+const { describe, it, eq, ok, done } = spec("nfr/security");
 // describe は async にできないので、使うモジュールはここで読む
 const { esc } = await import(join(PUBLIC, "ui/format.js"));
-const { openRoom, newCode, parseCode, RoomError } = await import(join(PUBLIC, "infrastructure/syncRoom.js"));
 
 const code = publicFiles(".js");                           // 自分で書いた JS（vendor を除く）
 const src = Object.fromEntries(code.map(f => [f, stripComments(readPublic(f))]));
@@ -54,8 +53,7 @@ describe("外部のリソースを読み込まない", () => {
       const lit = arg.match(/^["'`]([^"'`$]*)/);
       if (lit && arg[0] !== "`") { ok(!ABS_URL.test(lit[1]) && !/^[a-z]+:/i.test(lit[1]), `${f}: fetch(${arg})`); continue; }
       // 変数のときは、その変数の出どころを確かめる
-      if (f === "infrastructure/syncRoom.js") ok(arg.startsWith("`${base}") && /base = "api\/sync\/"/.test(src[f]), `${f}: fetch(${arg})`);
-      else if (f === "infrastructure/deductionRatesApi.js" && arg === "path") ok([...src[f].matchAll(/post\(\s*["']([^"']+)/g)].every(m => m[1].startsWith("/api/")), "post の行き先");
+      if (f === "infrastructure/deductionRatesApi.js" && arg === "path") ok([...src[f].matchAll(/post\(\s*["']([^"']+)/g)].every(m => m[1].startsWith("/api/")), "post の行き先");
       else ok(false, `出どころを確かめていない fetch: ${f}: fetch(${arg})`);
     }
   });
@@ -64,21 +62,17 @@ describe("外部のリソースを読み込まない", () => {
 describe("外から持ってきた部品（vendor）", () => {
   const vendor = publicFiles(".js", { vendor: true }).filter(f => f.startsWith("vendor/") && !f.includes("/cmaps/"));
   it("vendor の部品には、どれもライセンスが付いている（同じ場所の LICENSE か、先頭の著作権表示）", () => {
-    eq(vendor, ["vendor/jsQR.js", "vendor/pdfjs/pdf.js", "vendor/pdfjs/pdf.worker.js", "vendor/qrcode.js"]);
-    const lic = { "vendor/jsQR.js": "vendor/jsQR.LICENSE.txt", "vendor/pdfjs/pdf.js": "vendor/pdfjs/LICENSE.txt", "vendor/pdfjs/pdf.worker.js": "vendor/pdfjs/LICENSE.txt" };
+    eq(vendor, ["vendor/pdfjs/pdf.js", "vendor/pdfjs/pdf.worker.js"]);
+    const lic = { "vendor/pdfjs/pdf.js": "vendor/pdfjs/LICENSE.txt", "vendor/pdfjs/pdf.worker.js": "vendor/pdfjs/LICENSE.txt" };
     for (const f of vendor) {
       if (lic[f]) ok(/Apache License|MIT License|Permission is hereby granted/i.test(readPublic(lic[f])), `${lic[f]} にライセンスが無い`);
       else ok(/Licensed under the MIT license/i.test(readPublic(f).slice(0, 2000)), `${f} の先頭にライセンスが無い`);
     }
   });
-  it("QR コードの部品（qrcode.js・jsQR.js）は通信しない（fetch・XMLHttpRequest・WebSocket・import() が無い）", () => {
-    for (const f of ["vendor/qrcode.js", "vendor/jsQR.js"]) ok(!/\bfetch\(|XMLHttpRequest|WebSocket|\bimport\s*\(/.test(readPublic(f)), f);
-  });
-  it("vendor は同じ場所から読む（pdf.js・その worker・文字の表・jsQR の場所は、どれも相対パス）", () => {
+  it("vendor は同じ場所から読む（pdf.js・その worker・文字の表の場所は、どれも相対パス）", () => {
     ok(/const BASE = new URL\("\.\.\/vendor\/pdfjs\/", import\.meta\.url\)\.href/.test(src["infrastructure/pdfText.js"]), "pdf.js の置き場");
     ok(/workerSrc = BASE \+ "pdf\.worker\.js"/.test(src["infrastructure/pdfText.js"]), "worker の場所");
     ok(/cMapUrl = BASE \+ "cmaps\/"/.test(src["infrastructure/pdfText.js"]), "文字の表の場所");
-    ok(/s\.src = "vendor\/jsQR\.js"/.test(src["ui/dialogs/dataDialog.js"]), "jsQR の場所");
   });
   it("pdf.js は isEvalSupported: false で使う（中にある new Function を、読み込んだ PDF のために動かさない）", () => {
     ok(/isEvalSupported:\s*false/.test(src["infrastructure/pdfText.js"]));
@@ -175,75 +169,6 @@ describe("git に個人情報や秘密を入れない", () => {
       if (m) found.push(`${f}: ${m[0]}`);
     }
     eq(found, []);
-  });
-});
-
-describe("同期の暗号化（infrastructure/syncRoom.js）", () => {
-  // 置き場（サーバ）の代わり。届いたものを記録し、最後に置かれた暗号文を返す
-  const place = () => {
-    const s = { rev: 0, body: null, requests: [] };
-    s.fetch = async (url, init) => {
-      const body = init.body ? new Uint8Array(init.body) : null;
-      s.requests.push({ url, headers: init.headers, body });
-      if (init.method === "PUT") { s.rev++; s.body = body; return new Response(null, { status: 200, headers: { "x-kakeibo-rev": String(s.rev) } }); }
-      if (init.method === "GET") return s.body ? new Response(s.body, { status: 200, headers: { "x-kakeibo-rev": String(s.rev) } }) : new Response(null, { status: 204 });
-      return new Response(null, { status: 200 });
-    };
-    return s;
-  };
-  const SECRET = "山田花子の給与 3456789 円・口座 1234567";
-  const ledger = { labels: ["食費"], transactions: Array.from({ length: 50 }, (_, i) => ({ id: "t" + i, description: SECRET, amount: 3456789 })) };
-  const has = (bytes, text) => Buffer.from(bytes).includes(Buffer.from(text));
-
-  it("置き場に届く暗号文・URL・ヘッダーに、家計簿の文字も QR コードの鍵も出ない", async () => {
-    const s = place(), code = newCode();
-    await (await openRoom(code, { fetch: s.fetch })).push(0, ledger);
-    ok(s.body && s.body.length > 12, "暗号文が届いていない");
-    for (const t of [SECRET, "山田花子", "3456789", "食費", "description", JSON.stringify(ledger).slice(0, 30)]) ok(!has(s.body, t), `暗号文に「${t}」が見える`);
-    const key = code.slice("kakeibo-sync:1:".length);
-    for (const r of s.requests) ok(!r.url.includes(key) && !JSON.stringify(r.headers).includes(key) && !(r.body && has(r.body, key)), "鍵が置き場に届いている");
-  });
-  it("同じ鍵で開けば元の家計簿に戻る。同じ中身でも、送るたびに暗号文は変わる（使い回しの IV が無い）", async () => {
-    const s = place(), code = newCode();
-    const room = await openRoom(code, { fetch: s.fetch });
-    await room.push(0, ledger); const first = s.body;
-    await room.push(1, ledger); const second = s.body;
-    ok(!Buffer.from(first).equals(Buffer.from(second)), "同じ暗号文になった");
-    ok(!Buffer.from(first.subarray(0, 12)).equals(Buffer.from(second.subarray(0, 12))), "IV が同じ");
-    eq((await (await openRoom(code, { fetch: s.fetch })).pull(0)).value, ledger);
-  });
-  it("鍵が違えば開けない（届いたデータを読めない RoomError）", async () => {
-    const s = place();
-    await (await openRoom(newCode(), { fetch: s.fetch })).push(0, ledger);
-    const other = await openRoom(newCode(), { fetch: s.fetch });
-    await rejects(() => other.pull(0), "届いたデータを読めませんでした");
-    try { await other.pull(0); } catch (e) { ok(e instanceof RoomError && e.kind === "broken", `kind: ${e.kind}`); }
-  });
-  it("暗号文を 1 バイトでも書き換えると開けない（IV・本文・認証タグのどこでも）", async () => {
-    const s = place(), code = newCode();
-    const room = await openRoom(code, { fetch: s.fetch });
-    await room.push(0, ledger);
-    const good = s.body;
-    for (const at of [0, 11, 12, Math.floor(good.length / 2), good.length - 1]) {
-      s.body = good.slice(); s.body[at] ^= 1;
-      await rejects(() => room.pull(0), "届いたデータを読めませんでした");
-    }
-    s.body = good.slice(0, good.length - 1);
-    await rejects(() => room.pull(0), "届いたデータを読めませんでした");
-    s.body = good; eq((await room.pull(0)).value, ledger, "元に戻せば開ける");
-  });
-  it("置き場の番号と書き込みの合言葉は鍵から作るが、鍵ごとに違い、鍵そのものではない", async () => {
-    const a = place(), b = place(), ca = newCode(), cb = newCode();
-    await (await openRoom(ca, { fetch: a.fetch })).push(0, 1);
-    await (await openRoom(cb, { fetch: b.fetch })).push(0, 1);
-    const id = s => s.requests[0].url.match(/api\/sync\/([0-9a-f]+)\?/)[1], auth = s => s.requests[0].headers["x-kakeibo-auth"];
-    eq([id(a).length, auth(a).length], [32, 64], "番号は 128bit・合言葉は 256bit");
-    ok(id(a) !== id(b) && auth(a) !== auth(b), "鍵が違っても同じ番号・合言葉になった");
-    ok(id(a) !== auth(a).slice(0, 32), "番号と合言葉が同じ");
-  });
-  it("QR コードの読み取りは、決まった形（kakeibo-sync:1: と 43 文字）以外を受け付けない", () => {
-    const c = newCode();
-    eq([parseCode(c) === c, parseCode(` ${c}\n`) === c, parseCode(c + "x"), parseCode("https://example.com"), parseCode(""), parseCode(null)], [true, true, null, null, null, null]);
   });
 });
 

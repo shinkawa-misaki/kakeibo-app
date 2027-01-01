@@ -104,11 +104,6 @@ describe("保存の失敗", () => {
     r.fail = null; await st.flush();
     eq([st.dirty, r.saved], [false, [[{ v: 1 }, { edited: true }]]]);
   });
-  it("保存できたら onSaved を呼ぶ（失敗したときは呼ばない）", async () => {
-    const r = repo(); let n = 0; const st = createStore(r, { onSaved: () => n++ });
-    await st.load(); r.fail = "x"; st.commit(); await st.flush(); r.fail = null; await st.flush();
-    eq(n, 1);
-  });
 });
 
 describe("文書の入れ替え（replace）", () => {
