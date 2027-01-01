@@ -3,7 +3,7 @@ import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc, dLabel } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect } from "../parts/rowAsset.js";
-import { groupSelect, groupOptions } from "../parts/groupSelect.js";
+import { groupOptions } from "../parts/groupSelect.js";
 import { gripButton, bindDragRows } from "../parts/dragRows.js";
 import { firstStepsCard, bindFirstSteps } from "../parts/firstSteps.js";
 import { startTour } from "../parts/tour.js";
@@ -130,7 +130,7 @@ export function renderOverview(){
   };
 }
 
-// 1 行を直す画面。欄を変えるとすぐ家計簿に書く（表の欄と同じく data-path で、式も使える）
+// 1 行を直す画面。欄を変えるとすぐ家計簿に書く（表の欄と同じく data-path で、式も使える）。分類は選び直すと、その分類の最後へ移す
 function openRow(kind, r, days, slots, again = false) {
   const D = app.store.doc, S = app.services, O = D.overview, list = kind === "in" ? O.incomes : O.expenses, i = list.indexOf(r);
   if (i < 0) return;
@@ -140,7 +140,7 @@ function openRow(kind, r, days, slots, again = false) {
   f.innerHTML = `<h3 style="margin-top:0">${kind === "in" ? "収入" : "支出"}の項目</h3>
     <div class="ovedit">
       ${kind === "in" ? field("項目名", cell(`${at}|name`, r.name, "w", "収入の項目名"), true)
-        : field("分類（ラベルから選ぶ）", groupSelect(`${at}|group`, r.group)) + field("小分類", cell(`${at}|name`, r.name, "w", "小分類"))
+        : field("分類（ラベルから選ぶ）", `<select class="c" data-set-group aria-label="分類">${groupOptions(r.group)}</select>`) + field("小分類", cell(`${at}|name`, r.name, "w", "小分類"))
 }
       ${kind === "ex" ? field("予算（毎月）", cell(`${at}|budget`, r.budget, "", "予算")) : ""}
       ${field(kind === "in" ? "入る先" : "支払い元", hasAssets ? rowAssetSelect(kind, r, kind === "in" ? "入る先" : "支払い元")
@@ -151,15 +151,29 @@ function openRow(kind, r, days, slots, again = false) {
     <div class="row" style="margin-top:16px"><button class="b" type="button" id="ovDel">🗑 この行を削除</button><span class="sp"></span><button class="b p" value="ok">閉じる</button></div>`;
   f.querySelectorAll("[data-row-asset]").forEach(s => s.onchange = () => { if (s.value !== "*") S.setRowAsset(r, s.value); });
   $("#ovDel").onclick = () => { if (confirm(`「${r.name}」の行を削除しますか？`)) { dlg.close(); S.removeOverviewRow(kind, r); } };
-  // 欄を変えたら、書いた値（式は計算した値）で描き直す。main.js が書き込んだあとに動くよう、後から積む。入っていた欄にフォーカスを戻す
-  f.onchange = () => setTimeout(() => {
-    if (!dlg.open || !list.includes(r)) return;
-    const p = document.activeElement?.dataset?.path;
-    openRow(kind, r, days, slots, true);
-    if (p) f.querySelector(`[data-path="${CSS.escape(p)}"]`)?.focus();
+  // 分類を選び直すと行の位置が変わる（data-path の番号も変わる）ので、画面ごと描き直す
+  f.querySelector("[data-set-group]")?.addEventListener("change", e => {
+    S.setExpenseGroup(r, e.target.value);
+    setTimeout(() => { if (dlg.open && list.includes(r)) { openRow(kind, r, days, slots, true); f.querySelector("[data-set-group]")?.focus(); } });
   });
+  // 欄を変えたら、その欄だけを書いた値（式は計算した値と式の印）で描き直す。main.js が書き込んだあとに動くよう、後から積む
+  //   画面ごと作り直すと、押している途中の「閉じる」「削除」が差し替わって、押したことにならない
+  f.onchange = e => {
+    const t = e.target; if (!t.matches?.("input.c[data-path]")) return;
+    setTimeout(() => {
+      if (!dlg.open || !list.includes(r) || !t.isConnected) return;
+      const p = t.dataset.path, v = p.split("|").reduce((o, k) => o?.[k], app.store.doc), focused = document.activeElement === t;
+      const box = document.createElement("div"); box.innerHTML = cell(p, v, t.classList.contains("w") ? "w" : "", t.getAttribute("aria-label") || "");
+      t.replaceWith(box.firstElementChild);
+      if (focused) f.querySelector(`[data-path="${CSS.escape(p)}"]`)?.focus();
+    });
+  };
   if (again) return;
-  dlg.onclose = null;
+  // 閉じたら、この画面の受け口を外し（同じ枠を使うほかの画面の中身を書き換えないように）、開いた行にフォーカスを戻す（表の描き直しのあとに）
+  dlg.onclose = () => {
+    dlg.onclose = null; f.onchange = null;
+    setTimeout(() => document.querySelector(`#ovt .nmb[data-edit="${kind}"][data-id="${CSS.escape(r.id)}"]`)?.focus());
+  };
   dlg.showModal();
   // 足したばかりの行は名前から、ほかは 1 つ目の金額から入れられるようにする
   f.querySelector(`[data-path="${CSS.escape(`${at}|${/^新しい/.test(r.name) ? "name" : `values|${slots[0]}`}`)}"]`)?.select();
