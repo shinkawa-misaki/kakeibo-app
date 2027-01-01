@@ -354,6 +354,13 @@ await ovClose();
   // 分類の見出しの小計 ＝ その分類の小分類の合計
   const g = D.overview.expenses[1].group, sum = (D.overview.expenses.filter(r => r.group === g).reduce((a, r) => a + (Number(r.values[`${Y}-03-27`]) || 0), 0));
   eq("収支表: 分類の見出しに小計が出る", await js(`const b = [...document.querySelectorAll("#ovt tr.grp")].find(t => t.querySelector(".gname").textContent === ${JSON.stringify(g)}); return b.querySelector("td.amt").textContent`), sum.toLocaleString("ja-JP"));
+  // 分類の見出しのつまみで、分類ごと並べ替える（↓ キー）
+  eq("収支表: 分類が 2 つ以上ある（並べ替えのテストの前提）", groups.length >= 2, true);
+  const heads = () => js(`return [...document.querySelectorAll("#ovt tr.grp .gname")].map(e => e.textContent)`), h0 = await heads();
+  await js(`document.querySelector('.grip[data-grip="grp"][data-i="0"]').focus(); return 1;`);
+  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 }); await waitSaved();
+  const h1 = await heads(), E1 = (await serverDoc()).overview.expenses;
+  eq("収支表: 分類の見出しのつまみで、小分類ごと分類を並べ替えられる", [h1.slice(0, 2), E1.filter(r => (r.group || "分類なし") === h0[0]).length === D.overview.expenses.filter(r => (r.group || "分類なし") === h0[0]).length ], [[h0[1], h0[0]], true]);
   // 行を押すと直す画面が開き、分類・小分類・予算・支払い元・2 つの日の金額の欄がそろった大きさで並ぶ
   await js(`document.querySelector('#ovt tr[data-id="${D.overview.expenses[1].id}"] td.amt').click(); return 1;`); await sleep(100);
   const dlg = await js(`const d = document.querySelector("#dlg"), f = [...d.querySelectorAll(".ovedit input, .ovedit select")].map(e => e.getBoundingClientRect());
@@ -361,22 +368,41 @@ await ovClose();
              cols: new Set(f.map(r => Math.round(r.left))).size };`);
   eq("収支表: 行を押すと直す画面が開き、欄は同じ大きさで 2 列にそろう", [dlg.open, dlg.labels.slice(0, 4), dlg.labels.length, dlg.sameSize, dlg.cols], [true, ["分類（ラベルから選ぶ）", "小分類", "予算（毎月）", "支払い元"], 6, true, 2]);
   // 分類はラベルから選ぶ。別のラベルにすると、その行はそのラベルの見出しの下へ移る。＋ で分類に小分類を足せる
-  const to = await js(`const s = document.querySelector('#dlg [data-path="overview|expenses|1|group"]'); const opts = [...s.options].map(o => o.value);
-    return { isSelect: s.tagName, labels: opts.filter(v => v && !v.includes("（")), pick: opts.filter(v => v && v !== s.value && !${JSON.stringify(groups)}.includes(v)).at(-1) };`);
+  const to = await js(`const s = document.querySelector("#dlg .ovedit select[aria-label='分類']"); const opts = [...s.options].map(o => o.value);
+    return { isSelect: s.tagName, labels: [...s.options].filter(o => o.value && !o.text.includes("（ラベルに無い）")).map(o => o.value), pick: opts.filter(v => v && v !== s.value && !${JSON.stringify(groups)}.includes(v)).at(-1) };`);
   eq("収支表: 分類は、設定したラベル（振替を除く）から選ぶ", [to.isSelect, to.labels.every(l => D.labels.includes(l)), to.labels.includes("振替")], ["SELECT", true, false]);
-  await js(`const s = document.querySelector('#dlg [data-path="overview|expenses|1|group"]'); s.value = ${JSON.stringify(to.pick)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved(); await ovClose();
+  await js(`const s = document.querySelector("#dlg .ovedit select[aria-label='分類']"); s.value = ${JSON.stringify(to.pick)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved(); await ovClose();
   eq("収支表: 分類を変えると、その分類の見出しの下へ移る", await js(`const rows = [...document.querySelectorAll("#ovt tbody tr")], k = rows.findIndex(t => t.querySelector(".gname")?.textContent === ${JSON.stringify(to.pick)});
     return [k >= 0, rows[k + 1]?.dataset.id];`), [true, D.overview.expenses[1].id]);
   await js(`document.querySelector('#ovt [data-add-group="${to.pick}"]').click(); return 1;`); await waitSaved();
   const added = (await serverDoc()).overview.expenses;
   eq("収支表: ＋ で分類の最後に小分類が足され、名前を入れる画面が開く", [added.filter(r => r.group === to.pick).length, await js(`return [document.querySelector("#dlg").open, document.activeElement?.dataset.path?.endsWith("|name")]`)], [2, [true, true]]);
   await ovClose();
-  // 分類の見出しのつまみで、分類ごと並べ替える（↓ キー）
-  const heads = () => js(`return [...document.querySelectorAll("#ovt tr.grp .gname")].map(e => e.textContent)`), h0 = await heads();
-  await js(`document.querySelector('.grip[data-grip="grp"][data-i="0"]').focus(); return 1;`);
-  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 }); await waitSaved();
-  const h1 = await heads(), E1 = (await serverDoc()).overview.expenses;
-  eq("収支表: 分類の見出しのつまみで、小分類ごと分類を並べ替えられる", [h1.slice(0, 2), E1.filter(r => (r.group || "分類なし") === h0[0]).length === D.overview.expenses.filter(r => (r.group || "分類なし") === h0[0]).length + (h0[0] === to.pick ? 1 : 0)], [[h0[1], h0[0]], true]);
+  // 今ある分類へ移すと、その分類の最後に入る（家計簿の並びの位置のままだと、分類の並びが飛ぶ）
+  { const E0 = (await serverDoc()).overview.expenses, first = E0[0], dest = [...new Set(E0.map(r => r.group))].filter(g => g && g !== first.group).at(-1);
+    await js(`document.querySelector('#ovt tr[data-id="${first.id}"] .nmb').click(); return 1;`); await sleep(100);
+    const heads0 = await js(`return [...document.querySelectorAll("#ovt tr.grp .gname")].map(e => e.textContent)`);
+    await js(`const s = document.querySelector("#dlg .ovedit select[aria-label='分類']"); s.value = ${JSON.stringify(dest)}; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved();
+    const still = await js(`return [document.querySelector("#dlg").open, document.querySelector("#dlg [data-path$='|name']")?.value]`); await ovClose();
+    const got = await js(`const rows = [...document.querySelectorAll("#ovt tbody tr")], k = rows.findIndex(t => t.querySelector(".gname")?.textContent === ${JSON.stringify(dest)});
+      let j = k + 1; while (rows[j + 1]?.classList.contains("ex")) j++; return [rows[j]?.dataset.id, [...document.querySelectorAll("#ovt tr.grp .gname")].map(e => e.textContent)];`);
+    const expectHeads = E0.filter(r => r.group === first.group).length > 1 ? heads0 : heads0.filter(h => h !== first.group);
+    eq("収支表: 今ある分類へ移すと、その分類の最後に入り、分類の並びは変わらない。画面は開いたまま同じ行を直せる", [got[0], got[1], still], [first.id, expectHeads, [true, first.name]]); }
+  // 行の画面を閉じたあと、同じ画面の枠を使うほかの画面（ラベルの編集など）の中身を書き換えない
+  await js(`document.querySelector("#ovt tr.ex .nmb").click(); return 1;`); await sleep(100); await ovClose(); await sleep(50);
+  eq("収支表: 行の画面を閉じたあと、ほかの画面の入力で中身が書き換わらない", await js(`const d = document.querySelector("#dlg"), f = document.querySelector("#dlgForm");
+    f.innerHTML = '<h3>ほかの画面</h3><input id="zz">'; d.showModal(); const z = document.querySelector("#zz"); z.value = "x"; z.dispatchEvent(new Event("change", { bubbles: true }));
+    await new Promise(r => setTimeout(r, 150)); const h = f.querySelector("h3")?.textContent; d.close(); return h;`), "ほかの画面");
+  // 金額を入れて欄を離れても、画面のボタンは作り直さない（押している途中に差し替わると、押したことにならない）。閉じると開いた行にフォーカスが戻る
+  { const r1 = (await serverDoc()).overview.expenses[2];
+    await js(`const b = document.querySelector('#ovt tr[data-id="${r1.id}"] .nmb'); b.focus(); b.click(); return 1;`); await sleep(100);
+    await js(`window.__close = [...document.querySelectorAll("#dlgForm button")].find(b => b.textContent === "閉じる"); return 1;`);
+    const p = await js(`return document.querySelector("#dlg .ovedit input[data-path*='|values|']").dataset.path`);
+    await typeInto(`[data-path="${p}"]`, "1200+34", false); await js(`document.querySelector("#dlg .ovedit input[data-path$='|budget']").focus(); return 1;`); await waitSaved(); await sleep(100);
+    const kept = await js(`return [window.__close.isConnected, document.querySelector('#dlg [data-path="${p}"]').value]`);
+    await js(`window.__close.click(); return 1;`); await sleep(200);
+    eq("収支表: 金額を入れて欄を離れても、閉じるボタンはそのまま。入れた欄は計算した値を出し、閉じると開いた行にフォーカスが戻る",
+      [kept, await js(`const a = document.activeElement; return [a?.classList.contains("nmb"), a?.dataset.id]`)], [[true, "1,234"], [true, r1.id]]); }
   await ovClose(); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D) }); await load(); await bset("#pvMonth", 3); await sleep(150); }
 
 /* ---------- 5. 明細: ラベルの反映・自動ラベル・二重の明細 ---------- */
