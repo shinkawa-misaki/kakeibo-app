@@ -24,7 +24,6 @@ self.addEventListener("fetch", e => {
   const url = new URL(e.request.url), scope = new URL(self.registration.scope);
   if (e.request.method !== "GET" || url.origin !== scope.origin || !url.pathname.startsWith(scope.pathname)) return;
   const path = url.pathname.slice(scope.pathname.length);
-  if (path.startsWith("api/")) return;
   if (path === "rates.json") return e.respondWith(rates(e.request));
   const key = e.request.mode === "navigate" ? "./" : e.request;
   e.respondWith((async () => await (await caches.open(APP)).match(key, { ignoreSearch: true }) || fetch(e.request))());
