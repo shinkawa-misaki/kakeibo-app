@@ -40,6 +40,7 @@ $("#tabs").addEventListener("click", e => {
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
 $("#helpBtn").onclick = () => startTour();
 function render(){
+  app.services.repairLedger(); // 中身の足りない家計簿（手で直した data.json・取り込んだデータ・届いた同期）でも描けるように
   const tab = viewState.setup === null ? viewState.tab : "setup";
   $("#tabs").hidden = tab === "setup" && !!store.doc.setup; // 最初の初期設定の間は、上のタブを出さない（⚙️ の設定では出す）
   $("#helpBtn").hidden = $("#tabs").hidden || $("#setupBtn").hidden; // 使い方の案内はタブを指して説明するので、タブが無い間は出さない

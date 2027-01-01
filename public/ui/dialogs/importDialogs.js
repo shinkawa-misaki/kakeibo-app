@@ -3,6 +3,7 @@ import { app, viewState } from "../app.js";
 import { $, yen, esc } from "../format.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
 import * as X from "../../infrastructure/bankCsv.js";
+import { parsePastedText } from "../../infrastructure/pasteText.js";
 import { applyLabel } from "../../domain/ledger/transaction.js";
 import { canRoute, isOutgoing, isTransfer } from "../../domain/ledger/assets.js";
 import { labelOptions, assetOptions } from "../cells.js";
@@ -24,14 +25,14 @@ export function openPaste(){
   f.innerHTML = `<h3 style="margin-top:0">銀行の明細を貼り付け</h3>
     <p class="hint">銀行やカードの明細をスプレッドシートや Web 画面からコピーして貼り付けてください。1 行 1 件、タブ・カンマ区切り。<br>
     列は自動判定します: 日付（2026/11/23 など）・金額・内容。金額が 2 つあれば 1 つ目を出金、2 つ目を入金として扱います（残高らしき最後の数値は無視）。</p>
-    <textarea class="f" id="pasteText" rows="10" style="width:100%" placeholder="2026/11/23\t5599\t\tPAYPAY\t7552"></textarea>
+    <textarea class="f" id="pasteText" aria-label="貼り付ける明細（1 行 1 件）" rows="10" style="width:100%" placeholder="2026/11/23\t5599\t\tPAYPAY\t7552"></textarea>
     ${assetPicker()}
     <div id="pastePrev" class="hint" style="margin:8px 0"></div>
     <div class="row" style="justify-content:flex-end"><button class="b" value="cancel">キャンセル</button><button class="b p" id="pasteGo" value="ok">取り込む</button></div>`;
   const ta = $("#pasteText"), prev = $("#pastePrev");
   let parsed = [];
   ta.oninput = () => {
-    const d = S.dropAdjacentDuplicates(S.parsePasted(ta.value));
+    const d = S.dropAdjacentDuplicates(S.withGuessedLabels(parsePastedText(ta.value)));
     parsed = withAsset(d.kept);
     const dup = parsed.filter(S.isDuplicate).length;
     prev.innerHTML = parsed.length ? `${parsed.length + d.dropped.length} 件を認識（うち重複 ${dup + d.dropped.length} 件はスキップ）<br>` +
@@ -156,7 +157,7 @@ export function openLabels(){
   const f = $("#dlgForm");
   f.innerHTML = `<h3 style="margin-top:0">ラベルを編集</h3>
     <p class="hint">1 行に 1 つ。「振替」は収支タブに入れてある支払いで、変動費の集計から外れます。</p>
-    <textarea class="f" id="lblText" rows="10" style="width:100%">${esc(D.labels.join("\n"))}</textarea>
+    <textarea class="f" id="lblText" aria-label="ラベルの一覧（1 行に 1 つ）" rows="10" style="width:100%">${esc(D.labels.join("\n"))}</textarea>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" value="ok">保存</button></div>`;
   $("#dlg").onclose = () => {
     if ($("#dlg").returnValue !== "ok") return;
