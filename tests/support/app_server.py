@@ -1,6 +1,6 @@
 """インストールして使う版（dist）と同期の置き場を、手元で動かすサーバ（テスト・試用のため。預かった暗号文はメモリの中だけ）
 
-    python3 build_app.py && python3 tests/app_server.py 8790   # http://127.0.0.1:8790
+    python3 build_app.py && python3 tests/support/app_server.py 8790   # http://127.0.0.1:8790
 """
 import os
 import sys
