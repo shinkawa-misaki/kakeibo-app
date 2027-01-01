@@ -20,7 +20,8 @@ export const isLedger = d => LISTS.every(p => Array.isArray(at(d, p)))
 export function repairLedger(d, year) {
   let changed = false;
   for (const r of [...d.overview.incomes, ...d.overview.expenses]) if (!r.values || typeof r.values !== "object") { r.values = {}; changed = true; }
-  if (Array.isArray(d.labels) && alignDefaultGroups(d, ALREADY_COUNTED)) changed = true; // 収支タブの分類はラベルから選ぶので、前の雛形の分類をラベルにそろえる
+  // 収支タブの分類はラベルから選ぶので、前の雛形の分類をラベルにそろえる。1 回だけ（あとで前の分類に戻した行は、そのままにする）
+  if (Array.isArray(d.labels) && !d.migrations?.includes("groups")) { alignDefaultGroups(d, ALREADY_COUNTED); (d.migrations ||= []).push("groups"); changed = true; }
   if (!d.tax.resident.length) { d.tax.resident.push({ from: 2000, ...standardResidentSetting(2023) }, { from: 2024, ...standardResidentSetting(Math.max(year, 2024)) }); changed = true; }
   return changed;
 }
