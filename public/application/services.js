@@ -1,4 +1,5 @@
 // ユースケース: 画面からの操作を受けて、ドメインのルールで文書を変え、保存を依頼する
+import { moveItem } from "../domain/shared/order.js";
 import { setPath } from "./editing.js";
 import { repairLedger } from "../domain/ledger/document.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
@@ -37,6 +38,8 @@ export function createServices(store) {
     // 前の月の金額を ym の月の空いている欄へ写す。写せる欄の数（prevMonthCopies）と、写した欄の数（copyPrevMonth）
     prevMonthCopies(ym) { return prevMonthCopies(D().overview, ym).length; },
     copyPrevMonth(ym) { const n = copyPrevMonth(D().overview, ym); if (n) commit(); return n; },
+    // 収入（kind "in"）・支出（"ex"）の行を from 番目から to 番目へ動かす
+    moveOverviewRow(kind, from, to) { if (moveItem(kind === "in" ? D().overview.incomes : D().overview.expenses, from, to)) commit(); },
     removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses, i = list.indexOf(row); if (i < 0) return; list.splice(i, 1); commit(); },
 
     /* ---------- 明細 ---------- */
@@ -120,6 +123,7 @@ export function createServices(store) {
     resetBudgetDerived() { resetDerived(D().budget); commit(); },
     addBudgetItem() { D().budget.items.push(newBudgetItem(newId("bg"))); commit(); },
     removeBudgetItem(i) { D().budget.items.splice(i, 1); commit(); },
+    moveBudgetItem(from, to) { if (moveItem(D().budget.items, from, to)) commit(); },
 
     /* ---------- 給与 ---------- */
     // 次の月の給与の見込みを足し、その年を返す

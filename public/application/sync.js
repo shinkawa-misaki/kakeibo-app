@@ -19,7 +19,7 @@ export function createSync({ store, repository, openRoom, newCode, canApply = ()
       if (got) {
         const { at, doc } = unpack(got.value), { editedAt = 0 } = await repository.info();
         if (!alive()) return;
-        if (!canApply()) { report(null, "入力が終わったら同期します"); return later(RETRY); }
+        if (!canApply()) { report(null, "入力や操作が終わったら同期します"); return later(RETRY); }
         // 写しを渡す。base と同じ物を画面が書き換えると、この端末の変更に気づけなくなる
         const merged = mergeLedgers(mine.base, store.doc, structuredClone(doc), editedAt >= at);
         if (!sameLedger(merged, store.doc)) store.replace(merged);
