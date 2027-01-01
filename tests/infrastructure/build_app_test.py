@@ -21,6 +21,9 @@ class Build(unittest.TestCase):
                     return f.read()
             blank, sw = json.loads(read("blank.json")), read("sw.js")
             self.assertEqual((blank["transactions"], len(blank["overview"]["expenses"]), len(blank["ref"])), ([], 16, 4))
+            # 収支タブの分類はラベルから選ぶので、最初から入る支出の分類はすべてラベルにある（「振替」は分類にしない）
+            groups = {r["group"] for r in blank["overview"]["expenses"]}
+            self.assertTrue(groups <= set(blank["labels"]) - {"振替"}, groups - set(blank["labels"]))
             files = json.loads(re.search(r"FILES = (\[.*?\]);", sw)[1])
             for need in ("./", "ui/main.js", "blank.json", "vendor/pdfjs/pdf.js"):
                 self.assertIn(need, files)
