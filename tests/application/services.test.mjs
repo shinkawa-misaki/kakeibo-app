@@ -35,6 +35,12 @@ describe("入力セルの書き込み（edit）", () => {
 });
 
 describe("収支概要", () => {
+  it("収入・支出の行を並べ替える（収入と支出は別の一覧。動かなければ保存しない）", () => {
+    const inc = ["給与", "副業", "手当"].map((name, i) => ({ id: "in" + i, name, values: {} })), exp = ["食費", "家賃"].map((name, i) => ({ id: "ex" + i, group: "", name, values: {} }));
+    const { s, D, store } = setup({ overview: { year: 2026, incomes: inc, expenses: exp } });
+    s.moveOverviewRow("in", 2, 0); s.moveOverviewRow("ex", 0, 1); s.moveOverviewRow("in", 1, 1); s.moveOverviewRow("ex", 5, 0);
+    eq([D.overview.incomes.map(r => r.name), D.overview.expenses.map(r => r.name), store.commits, store.renders], [["手当", "給与", "副業"], ["家賃", "食費"], ["edit", "edit"], 2]);
+  });
   it("収入・支出の行を足すと、ID のついた空の行が増える", () => {
     const { s, D, store } = setup(); s.addIncome(); s.addExpense();
     const i = D.overview.incomes.at(-1), e = D.overview.expenses.at(-1);
@@ -200,6 +206,11 @@ describe("初期設定", () => {
 });
 
 describe("予算", () => {
+  it("予算の項目を並べ替える（動かなければ保存しない）", () => {
+    const { s, D, store } = setup({ budget: { pattern: "normal", items: [{ name: "食費" }, { name: "日用品" }, { name: "交際費" }] } });
+    s.moveBudgetItem(0, 2); s.moveBudgetItem(1, 1); s.moveBudgetItem(-1, 0);
+    eq([D.budget.items.map(i => i.name), store.commits], [["日用品", "交際費", "食費"], ["edit"]]);
+  });
   it("予算の項目を足す・消す・パターンを変える", () => {
     const { s, D } = setup(); s.addBudgetItem(); s.addBudgetItem(); s.removeBudgetItem(0); s.setBudgetPattern("saving");
     eq([D.budget.items.length, D.budget.items[0].name, D.budget.pattern], [1, "新しい項目", "saving"]);

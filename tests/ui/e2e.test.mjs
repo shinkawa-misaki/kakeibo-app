@@ -562,6 +562,98 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   eq("税金タブ: 税率を手で直すと自動更新の対象から外れる", [m.flatCity, m.auto], [3100, false]);
 }
 
+/* ---------- 行の並べ替え: つまみのドラッグと ↑↓ キー（収支の収入・支出、予算の項目） ---------- */
+{ const D0 = await serverDoc(), D1 = structuredClone(D0), v = {};
+  D1.overview.incomes = ["給与", "副業"].map((name, i) => ({ id: "din" + i, name, account: "", values: {} }));
+  D1.overview.expenses = ["食費", "日用品", "交際費"].map((name, i) => ({ id: "dex" + i, group: "生活", name, values: {} }));
+  D1.budget.items = ["食費", "日用品", "交際費"].map(name => ({ name, normal: 1000 }));
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load();
+  const center = sel => js(`const e = document.querySelector('${sel}'); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
+  // from のつまみを押し、to の行の下の端あたりまで少しずつ動かして離す
+  const drag = async (from, to, below = true) => {
+    const [x, y] = await center(from), [, ty] = await center(to), [, y0] = await center(from), dy = ty - y0 + (below ? 8 : -8);
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y: y0, button: "left", buttons: 1, clickCount: 1 });
+    for (let k = 1; k <= 6; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y0 + dy * k / 6, button: "left", buttons: 1 }); await sleep(20); }
+    v.marked = await js(`return [!!document.querySelector("tr.dragging"), !!document.querySelector("tr.drop-before, tr.drop-after")]`);
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: y0 + dy, button: "left", buttons: 0, clickCount: 1 }); await waitSaved();
+  };
+  await tab(1);
+  await drag('.grip[data-grip="ex"][data-i="0"]', '.grip[data-grip="ex"][data-i="2"]');
+  const afterEx = (await serverDoc()).overview.expenses.map(r => r.name);
+  eq("収支: 支出の行をつまみでドラッグすると並びが変わり、動かしている間は行に印が付く", [afterEx, v.marked, await js(`return document.querySelectorAll("tr.dragging, tr.drop-before, tr.drop-after").length`)], [["日用品", "交際費", "食費"], [true, true], 0]);
+  await drag('.grip[data-grip="ex"][data-i="0"]', '.grip[data-grip="in"][data-i="0"]', false);
+  eq("収支: 支出の行は収入の一覧へは入らない（支出の先頭に止まる）", [(await serverDoc()).overview.incomes.map(r => r.name), (await serverDoc()).overview.expenses.map(r => r.name)], [["給与", "副業"], ["日用品", "交際費", "食費"]]);
+  await js(`document.querySelector('.grip[data-grip="in"][data-i="0"]').focus(); return 1;`);
+  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 }); await waitSaved();
+  eq("収支: つまみにフォーカスして ↓ キーで 1 つ下へ動き、フォーカスは動かした行のつまみに残る", [(await serverDoc()).overview.incomes.map(r => r.name), await js(`const a = document.activeElement; return [a?.dataset.grip, a?.dataset.i]`)], [["副業", "給与"], ["in", "1"]]);
+  await tab(3);
+  await drag('.grip[data-grip="b"][data-i="2"]', '.grip[data-grip="b"][data-i="0"]', false);
+  eq("予算: 項目の行をつまみでドラッグして並べ替える", (await serverDoc()).budget.items.map(i => i.name), ["交際費", "食費", "日用品"]);
+  await js(`document.querySelector('.grip[data-grip="b"][data-i="0"]').focus(); return 1;`);
+  await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 }); await sleep(300);
+  eq("予算: 先頭の行で ↑ キーを押しても動かない", (await serverDoc()).budget.items.map(i => i.name), ["交際費", "食費", "日用品"]);
+  // 名前を書きかけのまま（Enter を押さずに）別の行を動かしても、書きかけの名前はその行に入る
+  await js(`const t = document.querySelector('[data-path="budget|items|0|name"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1;`);
+  await cdp("Input.insertText", { text: "（書きかけ）" }); // 人が打ったのと同じく、欄を離れると change が出る
+  await drag('.grip[data-grip="b"][data-i="2"]', '.grip[data-grip="b"][data-i="0"]', false);
+  eq("予算: 書きかけの欄があるままドラッグしても、書きかけの名前は元の行に入り、ほかの行の名前は消えない", (await serverDoc()).budget.items.map(i => i.name), ["日用品", "交際費（書きかけ）", "食費"]);
+  // 描き直す前に続けて届いたキー（連打・押しっぱなし）は 1 回分だけ動かす
+  await js(`const g = document.querySelector('.grip[data-grip="b"][data-i="0"]'); g.focus(); for (let k = 0; k < 2; k++) g.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowDown", bubbles: true, cancelable: true })); return 1;`); await waitSaved();
+  eq("予算: ↓ キーを続けて送っても、描き直すまでは 1 つだけ動く（元に戻らない）", (await serverDoc()).budget.items.map(i => i.name), ["交際費（書きかけ）", "日用品", "食費"]);
+  // ドラッグが取り消されたら（pointercancel）、印を消して動かさない
+  const canceled = await js(`const g = document.querySelector('.grip[data-grip="b"][data-i="0"]'), r = g.getBoundingClientRect(), o = { bubbles: true, cancelable: true, pointerId: 7, isPrimary: true, clientX: r.left + 4, clientY: r.top + 4 };
+    g.dispatchEvent(new PointerEvent("pointerdown", o)); g.dispatchEvent(new PointerEvent("pointermove", { ...o, clientY: r.top + 200 }));
+    const during = !!document.querySelector("tr.dragging"); g.dispatchEvent(new PointerEvent("pointercancel", o)); await new Promise(res => setTimeout(res, 700));
+    return [during, document.querySelectorAll("tr.dragging, tr.drop-before, tr.drop-after").length];`);
+  eq("予算: ドラッグが取り消されると、印が消えて並びは変わらない", [canceled, (await serverDoc()).budget.items.map(i => i.name)], [[true, 0], ["交際費（書きかけ）", "日用品", "食費"]]);
+  eq("並べ替えると、何件中何番目へ動かしたかを右上に出す（読み上げにも届く）", await js(`return document.querySelector("#status").textContent.includes("番目へ動かしました")`), true);
+  // 欄に書いている途中でも、つまみをクリック（動かさずに離す）するとつまみが選ばれ、そのまま ↑↓ で動かせる
+  { await js(`const t = document.querySelector('[data-path="budget|items|2|name"]'); t.focus(); t.setSelectionRange(t.value.length, t.value.length); return 1;`);
+    await cdp("Input.insertText", { text: "！" });
+    const [x, yy] = await center('.grip[data-grip="b"][data-i="1"]');
+    for (const type of ["mousePressed", "mouseReleased"]) await cdp("Input.dispatchMouseEvent", { type, x, y: yy, button: "left", buttons: type === "mousePressed" ? 1 : 0, clickCount: 1 });
+    await sleep(300); const focused = await js(`const a = document.activeElement; return [a?.dataset.grip, a?.dataset.i]`);
+    await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 }); await waitSaved();
+    eq("予算: 書いている途中につまみをクリックすると、書いた名前を確定してつまみが選ばれ、↑ キーで動く", [focused, (await serverDoc()).budget.items.map(i => i.name)], [["b", "1"], ["日用品", "交際費（書きかけ）", "食費！"]]);
+    await js(`document.querySelector('.grip[data-grip="b"][data-i="0"]').focus(); return 1;`);
+    await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 }); await sleep(200);
+    eq("予算: 先頭で ↑ キーを押すと、先頭だと知らせる", await js(`return document.querySelector("#status").textContent.includes("「日用品」は先頭です")`), true); }
+  // 長い一覧: ドラッグの途中で表が描き直されても、ページは送られ続けず、印も残らず、並びも変わらない
+  { const D2 = structuredClone(await serverDoc()); D2.budget.items = Array.from({ length: 30 }, (_, k) => ({ name: "項目" + k, normal: 1000 }));
+    await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D2) }); await load(); await tab(3);
+    const [x, y0] = await center('.grip[data-grip="b"][data-i="0"]'), H = await js(`return innerHeight`);
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y: y0, button: "left", buttons: 1, clickCount: 1 });
+    for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y0 + (H - 2 - y0) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
+    await sleep(300); const s0 = await js(`return scrollY`);
+    await js(`const t = document.querySelector('[data-path="budget|items|29|normal"]'); t.value = "2000"; t.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(300); // 別の欄の確定で描き直す
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: H - 2, button: "left", buttons: 0, clickCount: 1 }); await sleep(200);
+    const s1 = await js(`return scrollY`); await sleep(600); const s2 = await js(`return scrollY`); await waitSaved();
+    const d = await serverDoc();
+    // 上へ: 上に固定した見出しのすぐ下で止めると、ページが上へ送られる
+    { const [gx, gy] = await center('.grip[data-grip="b"][data-i="29"]'), top = await js(`return document.querySelector("header").getBoundingClientRect().bottom`);
+      await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: gx, y: gy, button: "left", buttons: 1, clickCount: 1 });
+      for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: gx, y: gy + (top + 6 - gy) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
+      const u0 = await js(`return scrollY`); await sleep(400); const u1 = await js(`return scrollY`);
+      await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: gx, y: top + 6, button: "left", buttons: 0, clickCount: 1 }); await waitSaved();
+      eq("予算: 上に固定した見出しのすぐ下で止めると、ページが上へ送られる", [u0 > 0, u1 < u0], [true, true]);
+      await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D2) }); await load(); await tab(3); }
+    eq("予算: 下の端で止めるとページが送られ、ドラッグ中に描き直されたら送るのをやめて、並びは変えない", [s0 > 0, s2 === s1, await js(`return document.querySelectorAll("tr.dragging, tr.drop-before, tr.drop-after").length`), d.budget.items[0].name, d.budget.items[29].normal], [true, true, 0, "項目0", 2000]); }
+  // 収支表の枠（縦 70vh）が画面の下にはみ出していても、画面の下の端で止めると送られる
+  { const D3 = structuredClone(await serverDoc()); D3.overview.expenses = Array.from({ length: 25 }, (_, k) => ({ id: "fx" + k, group: "生活", name: "支出" + k, values: {} }));
+    await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D3) }); await load(); await tab(1);
+    const info = await js(`const b0 = document.querySelector("#ovt").closest(".scroll"); scrollTo(0, scrollY + b0.getBoundingClientRect().top - innerHeight * 0.45); await new Promise(r => setTimeout(r, 100)); // 枠の上を画面の半ばに置き、下を画面の外へはみ出させる
+      const b = b0, g = document.querySelector('.grip[data-grip="ex"][data-i="0"]'), r = g.getBoundingClientRect();
+      return { boxBottom: b.getBoundingClientRect().bottom, H: innerHeight, x: r.left + r.width / 2, y: r.top + r.height / 2, visible: r.bottom <= innerHeight };`);
+    if (info.visible) {
+      const before = await js(`return [scrollY, document.querySelector("#ovt").closest(".scroll").scrollTop]`);
+      await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: info.x, y: info.y, button: "left", buttons: 1, clickCount: 1 });
+      for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: info.x, y: info.y + (info.H - 2 - info.y) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
+      await sleep(500); const after = await js(`return [scrollY, document.querySelector("#ovt").closest(".scroll").scrollTop]`);
+      await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: info.x, y: info.H - 2, button: "left", buttons: 0, clickCount: 1 }); await waitSaved();
+      eq("収支: 枠が画面の下にはみ出していても、画面の下の端で止めると枠かページが送られる", [info.boxBottom > info.H, after[0] + after[1] > before[0] + before[1]], [true, true]);
+    } else eq("収支: 支出の先頭のつまみが、開いたときの画面に見える（テストの前提）", info.visible, true); }
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
+
 /* ---------- 7a. スマホの幅: どのタブも画面からはみ出さず、タブは 1 行に収まる ---------- */
 await cdp("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
 await sleep(200);
@@ -582,6 +674,23 @@ await sleep(200);
   eq("スマホ: 住民税の自治体設定は見出しつきの 2 列", await js(`const r = document.querySelector("#rst tbody tr"), t = document.querySelector("#rst");
     return { cols: getComputedStyle(r).gridTemplateColumns.split(" ").length, label: getComputedStyle(r.cells[1], "::before").content, fits: t.scrollWidth <= t.parentElement.clientWidth + 1 };`),
     { cols: 2, label: '"市民税率 %"', fits: true });
+  // スマホ: 指でつまみを動かす。予算の項目が画面に収まらないほど多くても、下の端で指を止めるとページが送られ、画面の外の位置へ落とせる
+  { const D0 = await serverDoc(), D1 = structuredClone(D0);
+    D1.budget.items = Array.from({ length: 30 }, (_, k) => ({ name: "項目" + k, normal: 1000 }));
+    await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) });
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }); await load(); await tab(3);
+    const [x, y] = await js(`const g = document.querySelector('.grip[data-grip="b"][data-i="0"]'); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
+    const seen = await js(`return [...document.querySelectorAll("#bt .grip")].filter(g => g.getBoundingClientRect().bottom <= innerHeight).length`);
+    const pt = yy => [{ x, y: yy, id: 1 }];
+    await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(y) });
+    for (let k = 1; k <= 5; k++) { await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(y + (800 - y) * k / 5) }); await sleep(30); }
+    const scrolled0 = await js(`return scrollY`); await sleep(2500); const scrolled1 = await js(`return scrollY`);
+    await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(800) });
+    await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await waitSaved();
+    const at = (await serverDoc()).budget.items.findIndex(i => i.name === "項目0");
+    eq("スマホ: 指でつまみを動かせ、下の端で止めるとページが送られて、画面の外だった位置へ落とせる", [scrolled1 > scrolled0, at >= seen, (await serverDoc()).budget.items.length], [true, true, 30]);
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
+    await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 }
 await cdp("Emulation.clearDeviceMetricsOverride"); await sleep(200);
 

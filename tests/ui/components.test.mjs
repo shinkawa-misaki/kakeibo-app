@@ -7,6 +7,7 @@ import { cell, acell, fixedCell, payCell, labelOptions, assetOptions, rcell } fr
 import { insuranceRows } from "../../public/ui/parts/insurance.js";
 import { firstStepsCard } from "../../public/ui/parts/firstSteps.js";
 import { rowAssetSelect } from "../../public/ui/parts/rowAsset.js";
+import { gripButton, dropIndex, edgeSpeed, isDragging } from "../../public/ui/parts/dragRows.js";
 import { ratesFor } from "../../public/domain/payroll/payrollTables.js";
 
 const { describe, it, eq, ok, done } = spec("ui/components");
@@ -116,6 +117,24 @@ describe("貼り付けの取り込み（dialogs/importDialogs.js）", () => {
     els.get("#pasteText").oninput();
     ok(/1 件を認識/.test(els.get("#pastePrev").innerHTML) && /2026-11-23 出金5,599 .*PAYPAY → 食費/.test(els.get("#pastePrev").innerHTML), els.get("#pastePrev").innerHTML);
   });
+});
+
+describe("行の並べ替え（parts/dragRows.js）", () => {
+  it("つまみは一覧の名前と番号を持ち、名前をエスケープした読み上げの名前が付く", () => {
+    const h = gripButton("ex", 3, `<b>"食費"`);
+    eq([/data-grip="ex"/.test(h), /data-i="3"/.test(h), /aria-label="「&lt;b&gt;&quot;食費&quot;」の行を並べ替え（↑↓ キーで動かす）"/.test(h), /<b>/.test(h), /type="button"/.test(h)], [true, true, true, false, true]);
+  });
+  it("名前の無い行は「名前なし」と読み上げる", () => ok(/「名前なし」/.test(gripButton("b", 0, ""))));
+  it("つまみは、知らせに使う名前（エスケープ済み）を data-name に持つ", () => eq([/data-name="&lt;b&gt;"/.test(gripButton("b", 0, "<b>")), /data-name="名前なし"/.test(gripButton("b", 0, null))], [true, true]));
+  it("ドラッグしていなければ isDragging は false（同期で届いた変更を待たせない）", () => eq(isDragging(), false));
+  // 行の真ん中の高さ 10・30・50・70 の 4 行
+  const mids = [10, 30, 50, 70];
+  it("落とした高さより上にある行の数が行き先（自分の行を抜いたあとの番号）", () => eq(
+    [dropIndex(mids, 0, 60), dropIndex(mids, 0, 99), dropIndex(mids, 3, 20), dropIndex(mids, 3, 0), dropIndex(mids, 1, 25), dropIndex(mids, 1, 35)],
+    [2, 3, 1, 0, 1, 1]));
+  it("枠の上下の端 40px に近づくと、その向きへ送る（端に近いほど速く、最大 16）", () => eq(
+    [edgeSpeed(300, 100, 500), edgeSpeed(140, 100, 500), edgeSpeed(120, 100, 500), edgeSpeed(100, 100, 500), edgeSpeed(0, 100, 500), edgeSpeed(480, 100, 500), edgeSpeed(500, 100, 500), edgeSpeed(900, 100, 500)],
+    [0, 0, -8, -16, -16, 8, 16, 16]));
 });
 
 await done();

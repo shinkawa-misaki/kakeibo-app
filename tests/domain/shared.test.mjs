@@ -1,11 +1,12 @@
-// domain/shared（年月・3 者間マージ・端数処理）の仕様:  node tests/domain/shared.test.mjs
+// domain/shared（年月・3 者間マージ・端数処理・並べ替え）の仕様:  node tests/domain/shared.test.mjs
 // ほかの層（application・infrastructure・ui）は読まない
 import { spec } from "../lib/spec.mjs";
 import { ymOf, addMonths, dayOf, payDates } from "../../public/domain/shared/calendar.js";
 import { merge, equal } from "../../public/domain/shared/merge.js";
 import { floor, f100, f1000, nz, pick } from "../../public/domain/shared/rounding.js";
+import { moveItem } from "../../public/domain/shared/order.js";
 
-const { describe, it, eq, done } = spec("domain/shared");
+const { describe, it, eq, ok, done } = spec("domain/shared");
 
 describe("年月（calendar）", () => {
   describe("n か月後（addMonths）", () => {
@@ -80,6 +81,17 @@ describe("端数処理（rounding）", () => {
   it("100円未満・1000円未満の切り捨て", () => eq([f100(12399), f100(99), f1000(1999), f1000(2000)], [12300, 0, 1000, 2000]));
   it("空欄（null・undefined・\"\"・数字でない）は null、それ以外は数値", () => eq([nz(null), nz(undefined), nz(""), nz("abc"), nz("12"), nz(0), nz("0")], [null, null, null, null, 12, 0, 0]));
   it("空欄なら既定値（0 は空欄ではない）", () => eq([pick("", 5), pick(null, 5), pick(0, 5), pick("3", 5)], [5, 5, 0, 3]));
+});
+
+describe("並べ替え（moveItem）", () => {
+  const moved = (list, from, to) => { const a = [...list]; return [moveItem(a, from, to), a]; };
+  it("下へ動かすと、間の要素が 1 つずつ上がる", () => eq(moved(["a", "b", "c", "d"], 0, 2), [true, ["b", "c", "a", "d"]]));
+  it("上へ動かすと、間の要素が 1 つずつ下がる", () => eq(moved(["a", "b", "c", "d"], 3, 1), [true, ["a", "d", "b", "c"]]));
+  it("範囲の外の行き先は端に寄せる", () => eq([moved(["a", "b", "c"], 1, 9), moved(["a", "b", "c"], 1, -3)], [[true, ["a", "c", "b"]], [true, ["b", "a", "c"]]]));
+  it("動かない・元の番号が範囲の外・整数でない・一覧でないときは、何もせず false", () => eq(
+    [moved(["a", "b"], 1, 1), moved(["a", "b"], 2, 0), moved(["a", "b"], -1, 0), moved(["a", "b"], 0.5, 1), moved(["a", "b"], 0, "1"), moveItem(null, 0, 1), moved([], 0, 0)],
+    [[false, ["a", "b"]], [false, ["a", "b"]], [false, ["a", "b"]], [false, ["a", "b"]], [false, ["a", "b"]], false, [false, []]]));
+  it("要素そのもの（同じオブジェクト）を動かす", () => { const x = { id: 1 }, a = [x, { id: 2 }]; moveItem(a, 0, 1); ok(a[1] === x); });
 });
 
 await done();
