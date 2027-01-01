@@ -3,10 +3,6 @@
 //   つまみはボタンなので、フォーカスして ↑↓ キーでも 1 つずつ動かせる
 import { esc } from "../format.js";
 
-// 今ドラッグしている行があるか。main.js は、この間は同期で届いた変更を画面に入れない（描き直すとドラッグが切れる）
-let activeDrags = 0;
-export const isDragging = () => activeDrags > 0;
-
 // 行のつまみ。list は一覧の名前（同じ名前のつまみの行どうしで入れ替える）、i は一覧の中の番号
 export const gripButton = (list, i, name) =>
   `<button type="button" class="grip" data-grip="${esc(list)}" data-i="${i}" data-name="${esc(name || "名前なし")}" title="ドラッグして並べ替え（↑↓ キーでも動かせます）" aria-label="「${esc(name || "名前なし")}」の行を並べ替え（↑↓ キーで動かす）">⠿</button>`;
@@ -60,7 +56,7 @@ export function bindDragRows(table, onMove, announce = () => {}) {
   table.addEventListener("pointerdown", e => {
     const g = e.target.closest?.(".grip"); if (!g || e.button > 0 || !e.isPrimary || dragging || stale) return; // 2 本目の指は無視する
     e.preventDefault();
-    dragging = true; activeDrags++;
+    dragging = true;
     const list = g.dataset.grip, from = Number(g.dataset.i), rows = rowsOf(list), box = table.closest(".scroll");
     const mids = () => rows.map(tr => { const r = tr.getBoundingClientRect(); return r.top + r.height / 2; });
     let to = from, y = e.clientY, frame = 0;
@@ -87,7 +83,7 @@ export function bindDragRows(table, onMove, announce = () => {}) {
     // 離した・取り消された・描き直しなどでつまみを見失った（lostpointercapture）ときの後始末。離したときだけ動かす
     function finish(drop) {
       if (!dragging) return;
-      dragging = false; activeDrags--;
+      dragging = false;
       for (const [t, f] of [["pointermove", onMoveEvent], ["pointerup", onEnd], ["pointercancel", onEnd], ["lostpointercapture", onEnd]]) g.removeEventListener(t, f);
       win.cancelAnimationFrame(frame);
       clear();

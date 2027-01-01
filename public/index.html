@@ -232,9 +232,6 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .choice{border:2px solid var(--line);background:var(--panel);color:inherit;font:inherit;text-align:left;border-radius:14px;padding:10px 16px;cursor:pointer;flex:1 1 150px}
 .choice.on{border-color:var(--accent-strong);background:var(--accent-soft)}
 #dlgForm h4{margin:20px 0 6px}
-.qr{background:#fff;border-radius:14px;max-width:300px;margin:0 auto}
-.qr svg{display:block;width:100%;height:auto}
-.cam{width:100%;max-height:50vh;border-radius:14px;background:#000;object-fit:cover}
 #slipT td.t{white-space:normal;min-width:110px}
 @media(max-width:700px){ /* 設定の表は、説明を下の段に回して横に送らずに見せる */
   table.setting tr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
@@ -269,7 +266,7 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   </nav>
   <span id="status" role="status">読み込み中…</span>
   <button class="b" id="updateBtn" hidden>新しい版に更新</button>
-  <button class="b" id="dataBtn" title="データと同期" aria-label="データと同期" hidden>🔄</button>
+  <button class="b" id="dataBtn" title="データ" aria-label="データ" hidden>🔄</button>
   <button class="b" id="helpBtn" title="使い方" aria-label="使い方" hidden>❓</button>
   <button class="b" id="setupBtn" title="設定" aria-label="設定" hidden>⚙️</button>
 </div></header>
