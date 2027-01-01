@@ -106,9 +106,18 @@ export function moveExpenseGroup(expenses, from, to) {
 }
 // 分類の名前を変える（その分類の行をすべて変える）。変えた行の数を返す
 export function renameExpenseGroup(expenses, from, to) {
+  if (from === to.trim()) return 0;
   const rows = expenses.filter(r => groupOf(r) === from);
   rows.forEach(r => { r.group = to.trim(); });
-  return from === to.trim() ? 0 : rows.length;
+  return rows.length;
+}
+// 行の分類を変え、新しい分類の最後へ移す（家計簿の並びの位置のままだと、分類の並びが飛ぶ）。変えたら true
+export function setExpenseGroup(expenses, row, group) {
+  if (!expenses.includes(row) || groupOf(row) === group.trim()) return false;
+  const order = expenseGroups(expenses).flatMap(g => g.rows).filter(r => r !== row); // 分類ごとにまとまった並び（画面の並び）にそろえてから移す
+  addGroupedExpense(order, row, group);
+  expenses.splice(0, expenses.length, ...order);
+  return true;
 }
 // 前の雛形の分類（ラベルと名前が合っていなかった）を、ラベルの名前に置き換える表。キーは「分類|小分類」
 //   雛形のまま（分類も小分類も変えていない）行だけを置き換える
