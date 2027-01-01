@@ -31,11 +31,12 @@ const NOISE = new Set(["ID", "NFC", "NF", "AP", "QP", "PENDING", "HELP", "UBER.C
 
 // ラベルの推測に使う内容のキー: 表記ゆれに加えて、記号（. / * ( ) ● など）、毎回変わる 4 桁以上の数字、
 // 末尾の支払い方法（／ｉＤ、／ＮＦＣ など）を消す。カードの明細（AMAZON CO JP）と銀行の明細（ＡＭＡＺＯＮ．ＣＯ．ＪＰ）が同じキーになる
-const keyCache = new Map(); // 同じ内容を何度も比べるので、作ったキーを覚えておく
+// 同じ内容を何度も比べるので、作ったキーを覚えておく（明細がすべて違う内容でも足りるよう、上限は 5 万件）
+const keyCache = new Map(), KEY_CACHE_MAX = 50000;
 export const labelKey = s => {
   const src = String(s || "");
   let k = keyCache.get(src);
-  if (k === undefined) { k = makeLabelKey(src); if (keyCache.size > 5000) keyCache.clear(); keyCache.set(src, k); }
+  if (k === undefined) { k = makeLabelKey(src); if (keyCache.size >= KEY_CACHE_MAX) keyCache.clear(); keyCache.set(src, k); }
   return k;
 };
 const makeLabelKey = s => {
@@ -60,24 +61,51 @@ const similar = (a, b) => {
 //   出金・入金の向きが同じ明細を優先し、無ければ向きを問わない
 // 第 2 引数は内容の文字列か、{ description, amount, deposit } の明細
 // labels を渡すと、そのラベルを付けた明細だけを材料にする（一覧から消したラベルを推測で出さない）
+// 1 件だけの推測（内容の欄に打つたびなど）は、索引を作らずに 1 回なめる
 export function guessLabel(transactions, p, labels) {
+  if (!labelKey(typeof p === "string" ? p : p?.description)) return "";
+  const all = usable(transactions, labels).map(t => ({ t, key: labelKey(t.description) }));
+  return guessFrom({
+    byRef: ref => all.filter(m => cardRef(m.t.description) === ref),
+    byKey: key => all.filter(m => m.key === key),
+    byHead: head => all.filter(m => m.key.slice(0, 4) === head),
+  }, p);
+}
+// 同じ明細の一覧から何度も推測するとき（取り込む明細のすべて・自動の振り分け）は、索引を 1 回だけ作るこちらを使う
+//   索引は作ったときの明細の内容で引くので、明細やラベルを変えたら作り直す
+export function labelGuesser(transactions, labels) {
+  const byKey = new Map(), byHead = new Map(), byRef = new Map();
+  const add = (map, k, m) => { const l = map.get(k); if (l) l.push(m); else map.set(k, [m]); };
+  for (const t of usable(transactions, labels)) {
+    const m = { t, key: labelKey(t.description) }, ref = cardRef(t.description);
+    add(byKey, m.key, m); if (m.key.length >= 4) add(byHead, m.key.slice(0, 4), m); if (ref) add(byRef, ref, m);
+  }
+  // byHead: similar は先頭 4 文字が同じでないと似ていないので、先頭 4 文字が同じ明細だけを探せばよい
+  const material = { byRef: r => byRef.get(r) || [], byKey: k => byKey.get(k) || [], byHead: h => byHead.get(h) || [] };
+  return p => guessFrom(material, p);
+}
+// 推測の材料にする明細: ラベルがあり、振替でなく、labels を渡したならそのラベルのもの
+const usable = (transactions, labels) => transactions.filter(t => t.label && !isTransfer(t) && (!labels || labels.includes(t.label)));
+
+function guessFrom(material, p) {
   const q = typeof p === "string" ? { description: p } : p;
   const key = labelKey(q.description); if (!key) return "";
-  const labeled = transactions.filter(t => t.label && t !== p && !isTransfer(t) && (!labels || labels.includes(t.label)));
+  const others = list => list.filter(m => m.t !== p);
   const dir = typeof p === "string" ? null : direction(q);
   // 0. 同じカードの番号・同じ金額の明細（カードの明細と銀行の明細の両方にある買い物）
   const ref = cardRef(q.description);
   if (ref && typeof p !== "string") {
-    const same = labeled.find(t => cardRef(t.description) === ref && Number(t.amount || 0) === Number(q.amount || 0) && Number(t.deposit || 0) === Number(q.deposit || 0));
-    if (same) return same.label;
+    const same = others(material.byRef(ref)).find(({ t }) => Number(t.amount || 0) === Number(q.amount || 0) && Number(t.deposit || 0) === Number(q.deposit || 0));
+    if (same) return same.t.label;
   }
   const vote = list => {
     const c = {};
     for (const t of list) { const v = c[t.label] || (c[t.label] = { n: 0, last: "" }); v.n++; if (String(t.date) > v.last) v.last = String(t.date); }
     return Object.entries(c).sort((a, b) => b[1].n - a[1].n || (a[1].last < b[1].last ? 1 : -1))[0]?.[0] || "";
   };
-  for (const match of [t => labelKey(t.description) === key, t => similar(labelKey(t.description), key)]) {
-    const hit = labeled.filter(match); if (!hit.length) continue;
+  const exact = () => others(material.byKey(key)), alike = () => others(material.byHead(key.slice(0, 4))).filter(m => similar(m.key, key));
+  for (const find of [exact, alike]) {
+    const hit = find().map(m => m.t); if (!hit.length) continue;
     const same = dir ? hit.filter(t => direction(t) === dir) : hit;
     return vote(same.length ? same : hit);
   }
@@ -115,20 +143,24 @@ export function sameTransaction(t, p) {
 export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p) || isOtherLeg(t, p)); }
 
 // 取り込み済みの明細のうち、二重に入っている組（前に入れたほうを残す）。[{ keep, drop }] を返す
+//   同じ明細は日付も同じなので、日付ごとに前の明細を覚えておき、その中だけを比べる
 export function findDuplicates(transactions) {
-  const out = [], used = new Set();
-  transactions.forEach((p, j) => {
-    if (used.has(p)) return;
-    const keep = transactions.find((t, i) => i < j && !used.has(t) && t !== p && sameTransaction(t, p));
+  const out = [], used = new Set(), byDate = new Map();
+  for (const p of transactions) {
+    if (used.has(p)) continue;
+    const before = byDate.get(p.date) || [];
+    const keep = before.find(t => !used.has(t) && t !== p && sameTransaction(t, p));
     if (keep) { out.push({ keep, drop: p }); used.add(p); }
-  });
+    before.push(p); byDate.set(p.date, before);
+  }
   return out;
 }
 
 // ラベルの無い明細に、過去の明細からラベルを推測して付ける。付けた件数を返す
 //   推測はすべて今あるラベルだけから行う（推測で付けたラベルを、次の推測の材料にして連鎖させない）
 export function autoLabel(transactions, labels) {
-  const guesses = transactions.filter(t => !t.label && !isTransfer(t)).map(t => [t, guessLabel(transactions, t, labels)]).filter(([, g]) => g);
+  const guess = labelGuesser(transactions, labels);
+  const guesses = transactions.filter(t => !t.label && !isTransfer(t)).map(t => [t, guess(t)]).filter(([, g]) => g);
   for (const [t, g] of guesses) t.label = g;
   return guesses.length;
 }

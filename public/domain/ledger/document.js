@@ -1,6 +1,7 @@
 // 家計簿の文書（data.json と同じ形）の全体にかかわるルール
 import { equal, merge } from "../shared/merge.js";
 import { SALARY } from "../payroll/payslip.js";
+import { standardResidentSetting } from "../tax/municipalities.js";
 
 const LISTS = [["labels"], ["transactions"], ["overview", "incomes"], ["overview", "expenses"], ["budget", "items"],
   ["fixed", "months"], ["fixed", "items"], ["salary", "rows"], ["tax", "resident"]];
@@ -10,6 +11,17 @@ const at = (o, path) => path.reduce((v, k) => v?.[k], o);
 // 家計簿のデータとして開ける形か
 export const isLedger = d => LISTS.every(p => Array.isArray(at(d, p)))
   && OBJECTS.every(p => { const v = at(d, p); return v && typeof v === "object" && !Array.isArray(v); });
+
+// 開ける形でも、画面が前提にしている中身の足りない家計簿（手で直した data.json など）を補う。補ったら true
+//   収支の行の金額の欄（values）が無ければ空にする。
+//   住民税の自治体設定が 1 行も無ければ、標準の税率の行を足す。2023 年度までは均等割の内訳が違う（復興特別税）ので、その年度までの行と、
+//   2024 年度から今の年度の標準の行の 2 つ。自治体を選んでいない行なので、年 1 回の自動更新の対象ではない（税金タブで自治体を選ぶと入れ替わる）
+export function repairLedger(d, year) {
+  let changed = false;
+  for (const r of [...d.overview.incomes, ...d.overview.expenses]) if (!r.values || typeof r.values !== "object") { r.values = {}; changed = true; }
+  if (!d.tax.resident.length) { d.tax.resident.push({ from: 2000, ...standardResidentSetting(2023) }, { from: 2024, ...standardResidentSetting(Math.max(year, 2024)) }); changed = true; }
+  return changed;
+}
 
 // 雛形（blank.json）から、今日始める空の家計簿を作る
 export function newLedger(blank, now) {
