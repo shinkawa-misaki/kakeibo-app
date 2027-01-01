@@ -7,7 +7,10 @@ import { spec, ROOT, PUBLIC } from "../lib/spec.mjs";
 import { publicFiles, readPublic, stripComments, renderAll } from "./support/render.mjs";
 import { currentLedger } from "./support/ledgers.mjs";
 
-const { describe, it, eq, ok, rejects, done } = spec("nfr/security");
+const { describe, it, eq, ok, rejects, done, known } = spec("nfr/security");
+// describe は async にできないので、使うモジュールはここで読む
+const { esc } = await import(join(PUBLIC, "ui/format.js"));
+const { openRoom, newCode, parseCode, RoomError } = await import(join(PUBLIC, "infrastructure/syncRoom.js"));
 
 const code = publicFiles(".js");                           // 自分で書いた JS（vendor を除く）
 const src = Object.fromEntries(code.map(f => [f, stripComments(readPublic(f))]));
@@ -97,8 +100,7 @@ describe("eval などの、文字をコードとして動かす仕組みを使�
   });
 });
 
-describe("利用者の文字は、エスケープしてから画面の HTML に入れる", async () => {
-  const { esc } = await import(join(PUBLIC, "ui/format.js"));
+describe("利用者の文字は、エスケープしてから画面の HTML に入れる", () => {
   it("esc は & < > \" をエスケープする", () => {
     eq(esc(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;'&lt;/a&gt;");
     eq([esc(null), esc(undefined), esc(0), esc(12)], ["", "", "0", "12"]);
@@ -109,7 +111,7 @@ describe("利用者の文字は、エスケープしてから画面の HTML に�
     eq(found, []);
   });
   // 本物の問題（報告済み・今は攻撃できない）: esc は ' を &#39; にしない。' で囲んだ属性を書くと、そこから抜け出せる
-  // it("esc は ' もエスケープする", () => eq(esc("'"), "&#39;"));
+  known("esc は ' もエスケープする", () => eq(esc("'"), "&#39;"), "esc が ' を逃がさない");
 
   const X = `"'><img src=x onerror=alert(1)>`;
   it("入力セルと選択肢の部品（cell・acell・rcell・fixedCell・labelOptions・assetOptions）は、利用者の文字をタグとして出さない", async () => {
@@ -178,8 +180,7 @@ describe("git に個人情報や秘密を入れない", () => {
   });
 });
 
-describe("同期の暗号化（infrastructure/syncRoom.js）", async () => {
-  const { openRoom, newCode, parseCode, RoomError } = await import(join(PUBLIC, "infrastructure/syncRoom.js"));
+describe("同期の暗号化（infrastructure/syncRoom.js）", () => {
   // 置き場（サーバ）の代わり。届いたものを記録し、最後に置かれた暗号文を返す
   const place = () => {
     const s = { rev: 0, body: null, requests: [] };

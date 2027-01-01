@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { spec, PUBLIC, fixture } from "../lib/spec.mjs";
 
-const { describe, it, ok, done } = spec("nfr/performance");
+const { describe, it, ok, done, known } = spec("nfr/performance");
 const P = f => import(join(PUBLIC, f));
 const T = await P("domain/ledger/transaction.js");
 const { summarizeCashflow } = await P("domain/ledger/cashflow.js");
@@ -82,11 +82,13 @@ describe("ラベルの推測と自動振り分け", () => {
   // 本物の問題（報告済み）: 内容がほぼ毎回違う明細（カードの番号 V123456 や取引番号が付く）が 5000 とおりを超えると、
   //   labelKey の覚え（keyCache、5000 件で全部消す）が効かなくなり、推測のたびに 2 万件のキーを作り直す。
   //   作ったときの実測: guessLabel 100 回 約 1.6 秒（内容 200 とおりなら 約 0.1 秒）、未分類 2000 件の autoLabel 約 33 秒（同 約 2 秒）。直すと決めたら戻す
-  // it("内容が 2 万とおりある明細 2 万件でも、未分類 2000 件の自動振り分けは 20 秒以内", () => {
-  //   const txs = transactions(20000, i => `V${String(100000 + i)} ${SHOPS[i % 10]}`);
-  //   const n = within("autoLabel 2万件（内容 2万とおり）", 20000, () => T.autoLabel(txs, LABELS));
-  //   ok(n === 2000, `付けた件数 ${n}`);
-  // });
+  //   2 万件のまま流すと 30 秒を超えて重いので、5000 とおりを超える 6000 件で、内容が 200 とおりのときとの比で確かめる（作ったときの実測: 約 0.2 秒と約 4.5 秒、約 20 倍）
+  known("内容がほぼ毎回違う明細でも、自動振り分けの時間は、内容が 200 とおりのときの 5 倍以内（6000 件）", () => {
+    const time = describe => { const txs = transactions(6000, describe), t0 = performance.now(); T.autoLabel(txs, LABELS); return performance.now() - t0; };
+    const same = time(), many = time(i => `V${String(100000 + i)} ${SHOPS[i % 10]}`);
+    console.log(`  計測: autoLabel 6000件 内容 200とおり ${same.toFixed(0)}ms・内容 6000とおり ${many.toFixed(0)}ms（${(many / same).toFixed(1)} 倍）`);
+    ok(many <= same * 5, `${(many / same).toFixed(1)} 倍かかった`);
+  }, "labelKey の覚え keyCache が 5000 件で全部消える");
 });
 
 describe("給与の計算", () => {
