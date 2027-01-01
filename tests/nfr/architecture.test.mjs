@@ -1,6 +1,6 @@
 // 非機能: 保守性（DDD の層の依存の向き・循環・import 先）:  node tests/nfr/architecture.test.mjs
 //   public/ の ES モジュールの import 文を読んで調べる（ブラウザは使わない）
-//   依存の向きは README の「コードの構成」: 画面 → アプリケーション → ドメイン、インフラ → ドメイン（ドメインは何にも依存しない）
+//   依存の向きは README の「技術スタック」: 画面 → アプリケーション → ドメイン、インフラ → ドメイン（ドメインは何にも依存しない）
 import { existsSync } from "node:fs";
 import { join, posix } from "node:path";
 import { spec, PUBLIC } from "../lib/spec.mjs";
