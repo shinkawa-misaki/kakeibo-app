@@ -3,6 +3,7 @@ import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc, dLabel } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
+import { gripButton, bindDragRows } from "../parts/dragRows.js";
 import { firstStepsCard, bindFirstSteps } from "../parts/firstSteps.js";
 import { startTour } from "../parts/tour.js";
 import { summarizeCashflow, currentPeriod, currentPeriodMonth, periodOf, usualDay, dayFor } from "../../domain/ledger/cashflow.js";
@@ -27,9 +28,9 @@ export function renderOverview(){
   const heads = tag => days.map(([d, n]) => `<${tag} class="cur">${dLabel(d)}<br><small>${n}</small></${tag}>`).join("") + `<${tag}>合計</${tag}>`;
   const hasAssets = !!D.assets?.length; // 資産があれば、口座は資産から選ぶ
   const row = (r, kind, cls = "") => {
-    const list = kind === "in" ? "incomes" : "expenses", at = `overview|${list}|${idx(O[list], r)}`;
+    const list = kind === "in" ? "incomes" : "expenses", i = idx(O[list], r), at = `overview|${list}|${i}`;
     return `<tr class="${cls}">
-      <td class="t sticky">${kind === "in" ? cell(`${at}|name`, r.name, "w", "収入の項目名") : cell(`${at}|group`, r.group, "w", "支出の分類")}</td>
+      <td class="t sticky">${gripButton(kind, i, kind === "in" ? r.name : [r.group, r.name].filter(Boolean).join(" "))}${kind === "in" ? cell(`${at}|name`, r.name, "w", "収入の項目名") : cell(`${at}|group`, r.group, "w", "支出の分類")}</td>
       <td class="t sticky2">${kind === "in" ? (hasAssets ? rowAssetSelect("in", r, "入る先") : cell(`${at}|account`, r.account, "w", `${r.name || ""} の入る先`)) : cell(`${at}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td>
       <td class="sticky3">${kind === "ex" ? cell(`${at}|budget`, r.budget) : ""}</td>
       ${slots.map(d => `<td>${cell(`${at}|values|${d}`, r.values[d])}</td>`).join("")}
@@ -118,6 +119,7 @@ export function renderOverview(){
   };
   $("#addIn").onclick = () => S.addIncome();
   $("#addEx").onclick = () => S.addExpense();
+  bindDragRows($("#ovt"), (kind, from, to) => S.moveOverviewRow(kind, from, to), app.setStatus);
   $("#ovt").onclick = e => {
     const b = e.target.closest("[data-del]"); if (!b) return;
     const list = b.dataset.del === "in" ? O.incomes : O.expenses, r = list.find(x => x.id === b.dataset.id);

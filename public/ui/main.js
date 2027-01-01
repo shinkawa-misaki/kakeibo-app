@@ -18,6 +18,7 @@ import { renderBudget } from "./views/budget.js";
 import { renderSalary } from "./views/salary.js";
 import { renderTax } from "./views/tax.js";
 import { renderSetup } from "./views/setup.js";
+import { isDragging } from "./parts/dragRows.js";
 import { startTour } from "./parts/tour.js";
 import { needsSetup } from "../domain/ledger/document.js";
 
@@ -70,6 +71,7 @@ function refresh(){
   render();
   const n = p && document.querySelector(p); if (n && n !== document.activeElement) { n.focus(); if (sel) n.select?.(); }
 }
+// 描き直しは setTimeout で 1 回あとに回す。parts/dragRows.js は、そのあとに積んだ setTimeout で描き直した表のつまみを選ぶので、遅らせ方を変えるときはそちらも直す
 store.subscribe(() => setTimeout(refresh));
 // 書きかけの欄があるか（書き換えたあと、まだ確定していない欄。カーソルがあるだけの欄は数えない）
 const typed = new Set();
@@ -128,9 +130,9 @@ document.addEventListener("keydown", e => {
 });
 
 /* ---------- インストールして使う版 ---------- */
-// 同期で届いた変更を画面に入れてよいか（書きかけの欄がある間・選択肢やダイアログを開いている間は待つ）
+// 同期で届いた変更を画面に入れてよいか（書きかけの欄がある間・選択肢やダイアログを開いている間・行をドラッグしている間は待つ）
 const choosing = () => { try { return !!document.querySelector("select:open"); } catch { return false; } }; // :open を知らないブラウザでは待たない
-const canApply = () => !$("#dlg").open && !editing() && !choosing();
+const canApply = () => !$("#dlg").open && !editing() && !choosing() && !isDragging();
 async function startDevice(){
   Object.assign(app, { device: repository, sync: createSync({ store, repository, openRoom, newCode, canApply,
     onStatus: (t, ok) => { if (t) showSaveStatus(ok === false ? "⚠️ " + t : t); } }) });

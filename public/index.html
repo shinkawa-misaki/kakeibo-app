@@ -112,6 +112,12 @@ button.p:hover{color:#fff;background:var(--accent-strong);filter:brightness(1.08
 button.b:disabled,button.b.off{opacity:.45;cursor:default;filter:none}
 button.x{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 6px;border-radius:8px}
 button.x:hover{color:var(--neg);background:var(--soft)}
+/* 行の並べ替えのつまみ（ドラッグ・↑↓ キー）。指で動かすときに画面が送られないよう touch-action を止める */
+button.grip{border:0;background:none;color:var(--muted);cursor:grab;padding:0;margin-right:2px;min-width:24px;min-height:28px;border-radius:6px;font-size:15px;line-height:1;touch-action:none;vertical-align:middle} /* 指で押せる大きさ（24px 以上） */
+button.grip:hover,button.grip:focus-visible{color:var(--accent-strong);background:var(--soft)}
+tr.dragging td{opacity:.5}
+tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}
+tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
@@ -127,7 +133,8 @@ button.x:hover{color:var(--neg);background:var(--soft)}
   /* 収支表: 固定するのは項目名（支出は小分類）の列だけにして、月の列が見えるようにする */
   #ovt .sticky2,#ovt .sticky3,#ovt .exrow .sticky{left:auto;z-index:0} #ovt th.sticky2,#ovt th.sticky3{z-index:2}
   #ovt .exrow .sticky2{left:0;z-index:1}
-  input.c{width:84px} input.c.w{width:116px} input.c[type=month],input.c[type=date]{width:124px!important}
+  input.c{width:84px} input.c.w{width:116px} button.grip{width:24px;margin:0} .grip+input.c.w{width:92px} /* つまみ 24px ＋ 欄 92px ＝ ほかの欄と同じ 116px（スマホで固定する列の幅をそろえる） */
+  input.c[type=month],input.c[type=date]{width:124px!important}
   main{padding-left:10px;padding-right:10px}
   /* 住民税の自治体設定: 1 行の表を、見出しと値の 2 列に並べ替える */
   #rst thead{display:none}
