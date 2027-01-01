@@ -96,6 +96,7 @@ export function parseAmount(s) {
   var t = s.replace(/^[-−△▲+]/, "").replace(/^\((.*)\)$/, "$1").replace(/-$/, "");
   if (!/^\d+(\.\d+)?$/.test(t)) return null;
   var v = Number(t);
+  if (!isFinite(v)) return null; // 桁が多すぎて数にならない
   return neg ? -v : v;
 }
 // 入出金の区分の列の値 → "in" / "out" / null
