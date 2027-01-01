@@ -103,7 +103,11 @@ export function renderTx(){
   const values = () => Object.fromEntries(["date", "amount", "deposit", "description", "asset", "transfer", "label"].filter(k => form[k]).map(k => [k, form[k].value]));
   const blank = values();
   for (const [k, v] of Object.entries(V.txDraft)) { const e = form[k]; if (e && (e.tagName !== "SELECT" || [...e.options].some(o => o.value === v))) e.value = v; }
-  const keepDraft = () => { V.txDraft = Object.fromEntries(Object.entries(values()).filter(([k, v]) => v !== blank[k])); };
+  // 日付は、ほかの欄を書いていれば初めの値のままでも覚える（見る月を変えたときに、書きかけの日付がその月の 1 日に変わらないように）
+  const keepDraft = () => {
+    const now = values(), changed = Object.entries(now).filter(([k, v]) => v !== blank[k]);
+    V.txDraft = changed.length ? { ...Object.fromEntries(changed), date: now.date } : {};
+  };
   form.addEventListener("input", keepDraft); form.addEventListener("change", keepDraft);
   // 追加する前に、どこからどこへの明細になるかを見せる
   const showRoute = () => {

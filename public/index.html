@@ -126,7 +126,10 @@ tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
   nav button{padding:5px 2px;font-size:11px;line-height:1.3;display:flex;flex-direction:column;align-items:center}
   nav button .i{margin:0;font-size:16px}
   th,td{padding:5px 6px}
-  input.c{width:84px} input.c.w{width:116px} button.grip{width:24px;margin:0} .grip+input.c.w{width:92px} /* つまみ 24px ＋ 欄 92px ＝ ほかの欄と同じ 116px（スマホで固定する列の幅をそろえる） */
+  /* 16px の文字で、千万円台の額（予算は百万円台）まで切れない幅。予算と初期設定の資産は、左右の余白と名前の欄を詰めて、前と同じ所まで見えるようにする */
+  input.c{width:108px;padding-left:4px;padding-right:4px} input.c.r{width:72px}
+  #bt input.c:not(.w){width:88px} #bt th,#bt td{padding-left:4px;padding-right:4px} #suAs input.c:not(.w){width:96px} #suAs input.c.w{width:104px}
+  input.c.w{width:116px} button.grip{width:24px;margin:0} .grip+input.c.w{width:92px} /* つまみ 24px ＋ 欄 92px ＝ ほかの欄と同じ 116px（スマホで固定する列の幅をそろえる） */
   input.c[type=month],input.c[type=date]{width:124px!important}
   main{padding-left:10px;padding-right:10px}
   /* 住民税の自治体設定: 1 行の表を、見出しと値の 2 列に並べ替える */
