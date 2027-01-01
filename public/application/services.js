@@ -9,7 +9,6 @@ import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, labelG
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
-import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
 import { confirmAsActual, clearActual, copyToNextMonth, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
 import { planNetPayReflection } from "../domain/payroll/netPayReflection.js";
@@ -121,12 +120,6 @@ export function createServices(store) {
     resetBudgetDerived() { resetDerived(D().budget); commit(); },
     addBudgetItem() { D().budget.items.push(newBudgetItem(newId("bg"))); commit(); },
     removeBudgetItem(i) { D().budget.items.splice(i, 1); commit(); },
-
-    /* ---------- 固定・光熱費 ---------- */
-    addSharedItem() { D().fixed.items.push(newSharedItem(newId("fx"))); commit(); },
-    setShare(i, share) { D().fixed.items[i].share = share; commit(); },
-    appendSharedMonth(fallbackYm) { appendNextMonth(D().fixed, fallbackYm); commit(); },
-    removeSharedItem(i) { D().fixed.items.splice(i, 1); commit(); },
 
     /* ---------- 給与 ---------- */
     // 次の月の給与の見込みを足し、その年を返す
