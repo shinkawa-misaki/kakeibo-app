@@ -135,8 +135,8 @@ describe("丸ごと入れ替える（replace）", () => {
   });
 });
 
-describe("前の版で同期していた端末", () => {
-  it("開いたときに、残っていた同期の鍵（sync）と年末の下書きの印（yearlyDraft）を消す（家計簿は残る）", async () => {
+describe("前の版の同期の名残", () => {
+  it("開いたときに、同期の鍵（sync）と年末の下書きの印（yearlyDraft）が残っていれば消す（家計簿は残る）", async () => {
     const d = device(); await d.repo.save(withTx(1));
     const main = d.idb.dbs.get("kakeibo").get("main");
     main.set("sync", { code: "kakeibo-sync:1:x", rev: 3 }); main.set("yearlyDraft", 2026);
