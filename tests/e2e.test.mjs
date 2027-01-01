@@ -123,6 +123,23 @@ await load();
   eq("初期設定: ラベルが 1 つも無いと、次へ進めない", [nl[0], nl[1], (await need())[0]], [true, "ラベルを 1 つ以上足してください。", false]);
   for (const l of keep.slice(1, -1)) { await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(l)}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150); }
   await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
+  // 社会保険: 種類を選ぶまで進めない。協会けんぽは支部を選ぶと料率が自動で入る。共済組合・その他は手入力の料率
+  const kindSel = '#suIns [data-path="salary|settings|healthKind"]', ins = () => q(`[...document.querySelectorAll("#suIns tr")].map(r => r.cells[0].textContent)`);
+  await press("#suNext"); const i0 = [await step(), await need(), await q(`[...document.querySelector('${kindSel}').options].map(o => o.textContent)`), await ins()];
+  await choose(kindSel, "協会けんぽ"); const i1 = [await need(), await ins()];
+  await choose('#suIns [data-path="salary|settings|healthPref"]', "東京都"); const i2 = [await need(), await q(`document.querySelector('#suIns [data-path="salary|settings|healthRate"]').tagName`)];
+  await choose(kindSel, "国民健康保険・国民年金"); const i3 = [await need(), await ins(), await q(`document.querySelector('#suIns [data-path="salary|settings|pensionRate"]').textContent`)];
+  await choose(kindSel, "健康保険組合"); const u0 = [await need(), await q(`[...document.querySelector('#suIns [data-path="salary|settings|healthUnion"]').options].map(o => o.textContent).slice(0, 2)`)];
+  await choose('#suIns [data-path="salary|settings|healthUnion"]', "関東ITソフトウェア健康保険組合"); const u1 = [await need(), await q(`document.querySelector('#suIns [data-path="salary|settings|healthRate"]').textContent`), await ins()];
+  eq("初期設定: 健康保険組合は一覧から選ぶと料率が入る（一覧に無ければ手入力の料率のまま）", [u0, u1], [[[false, ""], ["一覧に無い組合（料率を手入力）", "関東ITソフトウェア健康保険組合"]], [[false, ""], "4.635", ["健康保険", "組合", "介護保険", "健康保険料率 %", "厚生年金保険料率 %", "雇用保険料率 %", "子ども・子育て支援金率 %"]]]);
+  await choose('#suIns [data-path="salary|settings|healthUnion"]', "");
+  await choose(kindSel, "共済組合・その他"); const i4 = [await need(), await q(`document.querySelector('#suIns [data-path="salary|settings|healthRate"]').value`)];
+  eq("初期設定: 社会保険は種類を選ぶまで進めず、協会けんぽは支部、国保は給与から引かず、共済は手入力の料率", [i0, i1, i2, i3, i4], [
+    ["社会保険", [true, "健康保険の種類を選んでください。"], ["選んでください", "協会けんぽ", "健康保険組合", "船員保険", "共済組合・その他", "国民健康保険・国民年金"], ["健康保険", "雇用保険料率 %"]],
+    [[true, "協会けんぽの支部（都道府県）を選んでください。"], ["健康保険", "支部", "介護保険", "健康保険料率 %", "厚生年金保険料率 %", "雇用保険料率 %", "子ども・子育て支援金率 %"]],
+    [[false, ""], "SPAN"],
+    [[false, ""], ["健康保険", "厚生年金保険料率 %", "雇用保険料率 %", "子ども・子育て支援金率 %"], "0"],
+    [[false, ""], "5"]]);
   await press("#suNext"); await choose("#rsPref", "東京都"); eq("初期設定: 都道府県を選ぶと、市区町村を選べる", [await step(), await q(`document.querySelector("#rsCity").options.length > 20`)], ["住民税", true]);
   const r1 = await need(); await choose("#rsCity", "新宿区"); await waitSaved();
   eq("初期設定: 住民税の自治体を市区町村まで選ぶまで、はじめられない", [r1, await need()], [[true, "住民税の自治体を、都道府県と市区町村まで選んでください。"], [false, ""]]);
@@ -139,9 +156,9 @@ await load();
   await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "Escape", code: "Escape", windowsVirtualKeyCode: 27 }); await sleep(100);
   eq("使い方の案内: ❓ でいつでも開け、Esc で閉じる", [h1?.[0].startsWith("1 / "), await tour()], [true, null]);
   await load(); const again = await step(); await tab(2); await press("#setupBtn"); const open = await step(), navOpen = await q(`[document.querySelector("#tabs").hidden, document.querySelector(".card h2").textContent.startsWith("⚙️ 設定"), document.querySelectorAll(".steps [data-step]").length, document.querySelector("#tabs button.on")?.dataset.t]`);
-  await press('[data-step="5"]'); const jump = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await press("#suSkip");
+  await press('[data-step="6"]'); const jump = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await press("#suSkip");
   eq("収支タブ: 選んだ資産が出る", await q(`[...document.querySelectorAll("#ovt [data-row-asset]")].filter(s => s.value === "as2").map(s => s.dataset.rowAsset)`), ["in", "ex"]);
-  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（明細タブからでも収支タブに移って色を付け、段を並べてどこへでも飛べる）。「閉じる」で収支タブへ戻る", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 6, "overview"], "住民税", "", true]);
+  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（明細タブからでも収支タブに移って色を付け、段を並べてどこへでも飛べる）。「閉じる」で収支タブへ戻る", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 7, "overview"], "住民税", "", true]);
   await waitSaved(); }
 
 // はじめにやること: 収支タブの上に出し、済んだものには ✅。「やってみる」でそのタブへ。「もう出さない」で消える
@@ -425,7 +442,9 @@ eq("給与の設定: 厚生年金は自動、健康保険組合などの料率�
 const setSel = (k, v) => js(`const s = document.querySelector('[data-path="salary|settings|${k}"]'); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await setSel("healthKind", "協会けんぽ"); await sleep(150); await setSel("healthPref", "東京都"); await sleep(150);
 eq("給与の設定: 協会けんぽと都道府県を選ぶと健康保険料率も自動", (await rateCell("healthRate"))[0], true);
-await setSel("healthKind", ""); await waitSaved();
+await setSel("healthKind", "国民健康保険・国民年金"); await sleep(150);
+eq("給与の設定: 国民健康保険・国民年金は、健康保険料率の欄を出さず、厚生年金・支援金は 0", [await js(`return !!document.querySelector('[data-path="salary|settings|healthRate"]')`), await rateCell("pensionRate"), await rateCell("childRate")], [false, [true, "0"], [true, "0"]]);
+await setSel("healthKind", "共済組合・その他"); await waitSaved();
 eq("給与の設定: 使っている表が分かる", await js(`return [document.querySelector("#payInfo").textContent.includes("組み込んだ表"), !!document.querySelector("#payNow")]`), [true, true]);
 
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */

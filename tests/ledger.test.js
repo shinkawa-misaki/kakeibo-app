@@ -306,9 +306,10 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
   const doc = () => ({ assets: [{ id: "as1", name: "財布", kind: "cash" }, { id: "as2", name: "みずほ", kind: "bank" }],
     overview: { incomes: [{ id: "in1", name: "給与", asset: "as2" }], expenses: [{ id: "ex1", group: "生活", name: "食費", asset: "as1" }, { id: "ex2", group: "", name: "" }] },
     labels: ["食費", "振替"], budget: { pattern: "normal", items: [{ name: "食費", normal: 40000 }] },
-    tax: { resident: [{ from: 2021 }, { from: 2024, pref: "東京都", city: "新宿区" }] } });
+    tax: { resident: [{ from: 2021 }, { from: 2024, pref: "東京都", city: "新宿区" }] },
+    salary: { settings: { healthKind: "協会けんぽ", healthPref: "東京都", pensionRate: 9.15, employRate: 0.5 } } });
   const gaps = d => Object.values(su.SETUP_NEEDS).map(f => f(d));
-  eq("そろっていれば、どの段も進める", gaps(doc()), ["", "", "", "", "", ""]);
+  eq("そろっていれば、どの段も進める", gaps(doc()), ["", "", "", "", "", "", ""]);
   const no = (f, k) => { const d = doc(); f(d); return su.SETUP_NEEDS[k](d); };
   eq("現金・銀行口座が無いと進めない", no(d => { d.assets[1].name = ""; }, "assets").includes("「銀行口座」"), true);
   eq("収入の項目が無いと進めない", no(d => { d.overview.incomes[0].name = " "; }, "overview"), "収入の項目を 1 つ以上入れてください。");
@@ -324,6 +325,12 @@ eq("文字の項目はそのまま", [ed.setPath(doc, "a|m", "メモ+", true), d
   const rs = f => { const d = doc(); f(d); return su.SETUP_NEEDS.resident(d, 2026); };
   eq("住民税は、その年の設定で市区町村まで選んでいないと進めない", [rs(() => {}), rs(d => { d.tax.resident[1].city = ""; }), rs(d => { d.tax.resident[1].from = 2027; })],
     ["", "住民税の自治体を、都道府県と市区町村まで選んでください。", "住民税の自治体を、都道府県と市区町村まで選んでください。"]);
+  const ins = f => no(f, "insurance");
+  eq("社会保険: 種類を選んでいないと進めない（前の版の \"\" も、選び直してもらう）", [ins(d => { delete d.salary.settings.healthKind; }), ins(d => { d.salary.settings.healthKind = ""; })], Array(2).fill("健康保険の種類を選んでください。"));
+  eq("社会保険: 協会けんぽは支部を選ぶ", ins(d => { d.salary.settings.healthPref = ""; }), "協会けんぽの支部（都道府県）を選んでください。");
+  eq("社会保険: 手入力の種類は料率を入れる（共済・一覧に無い健保組合）", [ins(d => { d.salary.settings.healthKind = "共済組合・その他"; }), ins(d => { d.salary.settings = { healthKind: "健康保険組合", healthUnion: "" }; }), ins(d => { d.salary.settings = { healthKind: "共済組合・その他", healthRate: 4.6 }; })],
+    ["健康保険料率を入れてください。", "健康保険料率を入れてください。", ""]);
+  eq("社会保険: 国民健康保険・国民年金は、料率が無くても進める", ins(d => { d.salary.settings = { healthKind: "国民健康保険・国民年金" }; }), "");
   eq("予算の額が 0 だけでは進めない", [no(d => { d.budget.items[0].normal = 0; }, "budget"), no(d => { d.budget.items = []; }, "budget")], Array(2).fill("予算の額を 1 つ以上入れてください。"));
 }
 
