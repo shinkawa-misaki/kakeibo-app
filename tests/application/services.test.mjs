@@ -46,6 +46,18 @@ describe("収支概要", () => {
     const i = D.overview.incomes.at(-1), e = D.overview.expenses.at(-1);
     eq([i.name, i.values, i.id.startsWith("in"), e.name, e.id.startsWith("ex"), store.commits.length], ["新しい収入", {}, true, "新しい支出", true, 2]);
   });
+  it("収支タブの支出: 分類に足すと分類の最後に入り、足した行を返す。分類をまたいで動かすと先の分類に入り、分類の名前はまとめて変わる", () => {
+    const exp = [["住居", "家賃"], ["生活", "食費"], ["住居", "管理費"]].map(([group, name], i) => ({ id: "e" + i, group, name, values: {} }));
+    const { s, D, store } = setup({ overview: { year: 2026, incomes: [], expenses: exp } });
+    const r = s.addExpense("住居"), inc = s.addIncome();
+    eq([D.overview.expenses.map(x => x.name), r === D.overview.expenses[2], r.group, inc === D.overview.incomes[0]], [["家賃", "食費", "管理費", "新しい支出"], false, "住居", true]);
+    eq(D.overview.expenses.indexOf(r), 3); // 住居の最後（管理費のあと）
+    s.moveGroupedExpense(0, 3); // 画面の並び: 家賃・管理費・新しい支出・食費 → 家賃を食費の位置へ
+    eq([D.overview.expenses.map(x => [x.group, x.name]), store.commits.length], [[["住居", "管理費"], ["住居", "新しい支出"], ["生活", "食費"], ["生活", "家賃"]], 3]);
+    s.moveGroupedExpense(1, 1); s.renameExpenseGroup("住居", "住居"); eq(store.commits.length, 3); // 変わらなければ保存しない
+    s.renameExpenseGroup("生活", "暮らし"); eq([D.overview.expenses.filter(x => x.group === "暮らし").length, store.commits.length], [2, 4]);
+    s.moveExpenseGroup(1, 0); s.moveExpenseGroup(0, 0); eq([D.overview.expenses.map(x => x.group), store.commits.length], [["暮らし", "暮らし", "住居", "住居"], 5]);
+  });
   it("行を消す（収入・支出のどちらの一覧からも）", () => {
     const { s, D } = setup(); s.removeOverviewRow("in", D.overview.incomes[0]); s.removeOverviewRow("ex", D.overview.expenses[0]);
     eq([D.overview.incomes.length, D.overview.expenses.length], [0, 0]);
