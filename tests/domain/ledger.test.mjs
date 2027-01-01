@@ -388,6 +388,13 @@ describe("家計簿の文書（document）", () => {
       { from: 2024, designated: false, cityRate: 6, prefRate: 4, flatCity: 3000, flatPref: 2000 }]]);
     eq(repairLedger(d, 2027), false);
   });
+  it("前の雛形のままの支出の分類をラベルの名前にそろえる。無いラベルは「振替」の前に足す。手で変えた行・2 回目は変えない", () => {
+    const e = (group, name) => ({ id: name, group, name, values: {} });
+    const d = led({ labels: ["食費", "光熱費", "振替"], overview: { year: 2026, incomes: [], expenses: [e("水道光熱", "電気"), e("住居", "家賃・住宅ローン"), e("水道光熱", "灯油"), e("その他", "その他"), e("生活", "食費")] } });
+    d.tax.resident = [{ from: 2024 }];
+    eq([repairLedger(d, 2026), d.overview.expenses.map(r => r.group), d.labels], [true, ["光熱費", "住居費", "水道光熱", "その他", "食費"], ["食費", "光熱費", "住居費", "振替"]]);
+    eq(repairLedger(d, 2026), false); // その他|その他 は名前が同じなので、毎回変えたことにはしない
+  });
   it("初期設定: 空の家計簿だけで出す。使い始めていれば出さない", () => { const d = (setup, t = [], r = []) => needsSetup({ setup, transactions: t, salary: { rows: r } }); eq([d(true), d(undefined), d(true, [1]), d(true, [], [1])], [true, false, false, false]); });
   it("家計簿の形か", () => eq([isLedger(led()), isLedger({}), isLedger(null), isLedger([]), isLedger({ ...led(), transactions: {} })], [true, false, false, false, false]));
   it("見ている年だけが違えば、同じ家計簿（年を切り替えただけでバックアップを増やさない）", () => eq(sameLedger(y(2025), y(2026)), true));
@@ -420,6 +427,34 @@ describe("1 年分のバックアップ（yearArchive）", () => {
   it("立て替えの残高は、その年の最初の月の残高から始める", () => eq(extractYear(doc(), 2026).fixed.startBalance, 100 + 20 / 2));
   it("給与・税金は、その年までの分をすべて残す", () => { const y = extractYear(doc(), 2026); eq([y.salary.rows.map(r => r.ym), Object.keys(y.tax.years)], [["2025-12", "2026-12"], ["2025", "2026"]]); });
   it("元の家計簿は変えない", () => { const d = doc(); extractYear(d, 2026); eq(d.transactions.length, 2); });
+});
+
+describe("収支概要: 支出を分類ごとにまとめる（収支タブの見せ方）", () => {
+  const rows = () => [["住居", "家賃"], ["生活", "食費"], ["住居", "管理費"], ["", "雑費"], [" 生活 ", "日用品"]].map(([group, name], i) => ({ id: "e" + i, group, name, values: {} }));
+  const view = list => cf.expenseGroups(list).map(g => [g.group, g.rows.map(r => r.name)]);
+  it("分類は最初に出てきた順、同じ分類の中は家計簿の並び。前後の空白は同じ分類、分類なしは \"\" にまとまる", () =>
+    eq(view(rows()), [["住居", ["家賃", "管理費"]], ["生活", ["食費", "日用品"]], ["", ["雑費"]]]));
+  it("画面の並びの番号で動かし、落とした先の行の分類に入る。家計簿の並びも、まとまった並びにそろう", () => {
+    // 画面の並び: 家賃・管理費・食費・日用品・雑費。家賃を 2 番目（食費の位置）へ → 食費の次に入る
+    const list = rows(); eq(cf.moveGroupedExpense(list, 0, 2), true);
+    eq([view(list), list.map(r => r.name), list.find(r => r.name === "家賃").group], [[["住居", ["管理費"]], ["生活", ["食費", "家賃", "日用品"]], ["", ["雑費"]]], ["管理費", "食費", "家賃", "日用品", "雑費"], "生活"]);
+  });
+  it("分類を見出しの並びの番号で動かすと、小分類もいっしょに動く。同じ位置・範囲の外では動かさない", () => {
+    const list = rows(); eq(cf.moveExpenseGroup(list, 2, 0), true);
+    eq([view(list), cf.moveExpenseGroup(list, 1, 1), cf.moveExpenseGroup(list, 0, 3)], [[["", ["雑費"]], ["住居", ["家賃", "管理費"]], ["生活", ["食費", "日用品"]]], false, false]);
+  });
+  it("同じ位置・範囲の外・整数でない番号では動かさない", () => {
+    const list = rows(), before = list.map(r => r.name);
+    eq([cf.moveGroupedExpense(list, 1, 1), cf.moveGroupedExpense(list, 0, 9), cf.moveGroupedExpense(list, -1, 0), cf.moveGroupedExpense(list, 0.5, 1), list.map(r => r.name)], [false, false, false, false, before]);
+  });
+  it("分類の名前を変えると、その分類の行がすべて変わる（前後の空白は落とす）。同じ名前なら 0", () => {
+    const list = rows();
+    eq([cf.renameExpenseGroup(list, "生活", " 暮らし "), list.map(r => r.group), cf.renameExpenseGroup(list, "住居", "住居")], [2, ["住居", "暮らし", "住居", "", "暮らし"], 0]);
+  });
+  it("分類に足す行は、その分類の最後に入る。まだ無い分類なら一覧の最後", () => {
+    const list = rows(); cf.addGroupedExpense(list, { id: "n1", name: "修繕", values: {} }, "住居"); cf.addGroupedExpense(list, { id: "n2", name: "本", values: {} }, "趣味");
+    eq([list.map(r => r.name), list[3].group, list.at(-1).group], [["家賃", "食費", "管理費", "修繕", "雑費", "日用品", "本"], "住居", "趣味"]);
+  });
 });
 
 await done();
