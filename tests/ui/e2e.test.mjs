@@ -217,10 +217,15 @@ await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringi
 await load();
 const tabs = await js(`
   const out = [];
-  for (let i = 1; i <= 6; i++) { document.querySelector("nav button:nth-child(" + i + ")").click(); await new Promise(r => setTimeout(r, 120));
+  for (let i = 1; i <= 5; i++) { document.querySelector("nav button:nth-child(" + i + ")").click(); await new Promise(r => setTimeout(r, 120));
     const t = document.querySelector("#view").innerText; out.push(t.length > 50 && !/undefined|NaN/.test(t)); }
   return out;`);
-eq("6 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, true, true, true, true, true]);
+eq("5 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, true, true, true, true]);
+eq("固定費のタブは無い", await js(`return [...document.querySelectorAll("#tabs button")].map(b => b.dataset.t)`), ["overview", "tx", "budget", "salary", "tax"]);
+{ await js(`localStorage.setItem("kakeibo.tab", "fixed"); return 1;`); await load();
+  eq("前に固定費のタブを開いていても、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovt")]`), ["overview", true]);
+  await js(`localStorage.setItem("kakeibo.tab", "setup"); return 1;`); await load();
+  eq("覚えていたタブが setup でも、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovt")]`), ["overview", true]); }
 
 /* ---------- 2. 収支: 年月の選択 ---------- */
 await tab(1);
@@ -420,7 +425,7 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   await js(`const s = document.querySelector("#txFilter"); s.value = ""; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150); }
 
 /* ---------- 給与: 自動で計算する欄は直せない・✎ で実績を直す・✓ と ↺ ---------- */
-await tab(5);
+await tab(4);
 const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value, e.title.startsWith("実績")];`);
 eq("給与: 控除は自動計算で文字、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
 { const net = () => js(`return +[...document.querySelectorAll(".kpi .v")][1].textContent.replaceAll(",", "")`), before = await net();
@@ -452,7 +457,7 @@ await setSel("healthKind", "共済組合・その他"); await waitSaved();
 eq("給与の設定: 使っている表が分かる", await js(`return [document.querySelector("#payInfo").textContent.includes("組み込んだ表"), !!document.querySelector("#payNow")]`), [true, true]);
 
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
-await tab(6);
+await tab(5);
 eq("税金タブ: 給与タブから出る額は文字、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.tagName === "SPAN", (e.textContent || e.value) !== ""]; };
   return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [true, true], [false, false]]);
 const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
@@ -502,17 +507,17 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
   eq("源泉徴収票: 選んだ項目がその年に入り、その年を表示する", [t.salary, t.social, t.withheld, t.quake, t.single, t.depGeneral, "lifeKaigo" in t, await js(`return document.querySelector("#tyYear").value`)], [3500000, 512345, 69900, 5000, "寡婦", "2", false, "2024"]);
   // 給与タブに 1 年分の明細があり、ほかの項目も同じなら、入れるものが無い
   { const rows = D1.salary.rows, pdf = readFileSync(join(ROOT, "tests/fixtures/slip.pdf")).toString("base64");
-    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(6);
+    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(5);
     await js(`document.querySelector("#slipBtn").click(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob("${pdf}"), c => c.charCodeAt(0))], "slip.pdf")); const i = document.querySelector("#slipFile"); i.files = dt.files; i.dispatchEvent(new Event("change")); return 1;`);
     await until(`!document.querySelector("#slipPass").hidden`); await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`); await until(`document.querySelector("#slipT")`);
     const p = await pressGo(); eq("源泉徴収票: 給与タブの額を使っていて入れる項目が無いときは、その理由を出す", [p[0], p[1], p[2].startsWith("入れる項目がありません。給与収入（支払金額）・社会保険料は、給与タブの2024年")], [true, true, true]); if (!p[2].startsWith("入れる")) console.log(p, await js(`return document.querySelector("#slipT").innerText`));
     if (process.env.SHOT) { const { data } = await cdp("Page.captureScreenshot", {}); (await import("node:fs")).writeFileSync(process.env.SHOT, Buffer.from(data, "base64")); }
     await js(`document.querySelector("#dlg").close("cancel"); return 1;`); D1.salary.rows = rows; }
-  delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(6); }
+  delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(5); }
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
 { const D1 = await serverDoc(); D1.tax.years[String(Y + 1)] = { furusato: 10000 }; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); }
-await load(); await tab(6);
+await load(); await tab(5);
 await js(`document.querySelector("#tyNext").click(); return 1;`);
 eq("税金タブ: 次の年に送ると、表の入力欄とカードがその年になる", await js(`return { path: document.querySelector("#taxt [data-path]").dataset.path, kpi: document.querySelector(".kpi .l").textContent.slice(0, 5), now: !!document.querySelector("#tyNow"), next: document.querySelector("#tyNext").disabled };`),
   { path: `tax|years|${Y + 1}|salary`, kpi: `${Y + 1}年`, now: true, next: true });
@@ -561,19 +566,19 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
 await cdp("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
 await sleep(200);
 { const phone = {};
-  for (let i = 1; i <= 6; i++) {
+  for (let i = 1; i <= 5; i++) {
     await tab(i);
     phone[i] = await js(`return { page: document.documentElement.scrollWidth <= innerWidth + 1,
       cards: [...document.querySelectorAll("#view .card, #view .kpi")].every(c => c.getBoundingClientRect().right <= innerWidth + 1) };`);
   }
-  eq("スマホ: どのタブもページとカードが画面の幅に収まる", phone, Object.fromEntries([1, 2, 3, 4, 5, 6].map(i => [i, { page: true, cards: true }])));
-  eq("スマホ: タブ 6 つが 1 行で画面の中", await js(`const b = [...document.querySelectorAll("nav button")].map(x => x.getBoundingClientRect());
+  eq("スマホ: どのタブもページとカードが画面の幅に収まる", phone, Object.fromEntries([1, 2, 3, 4, 5].map(i => [i, { page: true, cards: true }])));
+  eq("スマホ: タブ 5 つが 1 行で画面の中", await js(`const b = [...document.querySelectorAll("nav button")].map(x => x.getBoundingClientRect());
     return { rows: new Set(b.map(r => Math.round(r.top))).size, inside: b.every(r => r.right <= innerWidth) };`), { rows: 1, inside: true });
   await tab(1); await js(`const s = document.querySelector("#pvMonth"); s.value = "6"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
   eq("スマホ: 選んだ月の 2 列が、固定した項目名の列の右に見える", await js(`const v = document.querySelector("#ovt").closest(".scroll").getBoundingClientRect(), r = e => e.getBoundingClientRect();
     const cur = [...document.querySelectorAll("#ovt thead th.cur")].map(r), name = r(document.querySelector("#ovt tr.exrow:not(.colhead) .sticky2"));
     return [cur.length, cur[0].left >= name.right - 2, cur[1].right <= v.right + 1, Math.abs(name.left - v.left) < 2];`), [2, true, true, true]);
-  await tab(6); await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`);
+  await tab(5); await js(`document.querySelector('[data-fold="tax-resident"]').open = true; return 1;`);
   eq("スマホ: 住民税の自治体設定は見出しつきの 2 列", await js(`const r = document.querySelector("#rst tbody tr"), t = document.querySelector("#rst");
     return { cols: getComputedStyle(r).gridTemplateColumns.split(" ").length, label: getComputedStyle(r.cells[1], "::before").content, fits: t.scrollWidth <= t.parentElement.clientWidth + 1 };`),
     { cols: 2, label: '"市民税率 %"', fits: true });
@@ -581,16 +586,16 @@ await sleep(200);
 await cdp("Emulation.clearDeviceMetricsOverride"); await sleep(200);
 
 /* ---------- 7b. 表の枠と見出し ---------- */
-// 明細・予算・固定費・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
+// 明細・予算・給与の一覧は角丸の外枠と縦線つき。どのタブも表の見出しは中央揃え
 const frameInfo = {};
-for (const [i, id] of [[2, "txt"], [3, "bt"], [4, "fxt"], [5, "salt"]]) {
+for (const [i, id] of [[2, "txt"], [3, "bt"], [4, "salt"]]) {
   await tab(i);
   frameInfo[id] = await js(`const t = document.querySelector("#${id}"), th = t.querySelector("thead th"), td = t.querySelector("tbody tr td + td");
     return { frames: t.classList.contains("frames"), outer: getComputedStyle(th).borderLeftWidth, inner: getComputedStyle(td).borderLeftWidth, radius: getComputedStyle(th).borderTopLeftRadius };`);
 }
-eq("明細・予算・固定費・給与の表に外枠と縦線", frameInfo, Object.fromEntries(["txt", "bt", "fxt", "salt"].map(id => [id, { frames: true, outer: "2px", inner: "1px", radius: "12px" }])));
+eq("明細・予算・給与の表に外枠と縦線", frameInfo, Object.fromEntries(["txt", "bt", "salt"].map(id => [id, { frames: true, outer: "2px", inner: "1px", radius: "12px" }])));
 const aligns = new Set();
-for (let i = 1; i <= 6; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
+for (let i = 1; i <= 5; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
 eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
 
 /* ---------- 7c. 前に別の年を見ていても、開いたときは今の期間 ---------- */
@@ -616,9 +621,9 @@ eq("別のデータではシートから取り込めない", (await fetch(BASE +
   eq("明細の日付を空にしても保存せず、元の日付に戻す", [(await serverDoc()).transactions[i].date, await js(`return document.querySelector('[data-path="${path}"]').value`)], [before, before]); }
 
 { const D0 = await serverDoc(), bad = '"><img id=xss src=x>', D1 = structuredClone(D0);
-  if (D1.overview.incomes[0]) D1.overview.incomes[0].id = bad; D1.fixed.months = [...D1.fixed.months, "2099-1" + bad];
+  if (D1.overview.incomes[0]) D1.overview.incomes[0].id = bad; D1.labels = [...D1.labels, bad];
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); const seen = [];
-  for (const t of [1, 4]) { await tab(t); seen.push(await js(`return !!document.querySelector("#xss")`)); }
+  for (const t of [1, 2]) { await tab(t); seen.push(await js(`return !!document.querySelector("#xss")`)); }
   eq("読み込んだデータの値は、HTML として出さない", seen, [false, false]);
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
 

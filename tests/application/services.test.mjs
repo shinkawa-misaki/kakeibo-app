@@ -216,14 +216,6 @@ describe("予算", () => {
   it("節約・超節約の額を自動計算に戻す", () => { const { s, D } = setup({ budget: { pattern: "normal", items: [{ name: "a", normal: 100, saving: 50, super: 30 }] } }); s.resetBudgetDerived(); eq(D.budget.items[0], { name: "a", normal: 100 }); });
 });
 
-describe("固定・光熱費", () => {
-  it("項目を足す・負担の仕方を変える・消す", () => {
-    const { s, D } = setup(); s.addSharedItem(); s.addSharedItem(); s.setShare(1, "full"); s.removeSharedItem(0);
-    eq(D.fixed.items.map(i => [i.name, i.share]), [["新しい項目", "full"]]);
-  });
-  it("次の月の列を足す", () => { const { s, D } = setup(); s.appendSharedMonth("2026-01"); eq(D.fixed.months, ["2026-01", "2026-02"]); });
-});
-
 describe("給与", () => {
   it("次の月の給与の見込みを足し、その年を返す", () => {
     const { s, D } = setup({ salary: { settings: {}, rows: [{ id: "a", ym: "2026-12", kind: "給与", gross: 300000 }] } });

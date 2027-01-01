@@ -6,7 +6,6 @@ import * as cf from "../../public/domain/ledger/cashflow.js";
 import * as bu from "../../public/domain/ledger/budget.js";
 import * as su from "../../public/domain/ledger/setupCheck.js";
 import * as fs from "../../public/domain/ledger/firstSteps.js";
-import * as sc from "../../public/domain/ledger/sharedCost.js";
 import * as na from "../../public/domain/ledger/nationalAverage.js";
 import * as as from "../../public/domain/ledger/assets.js";
 import { needsSetup, isLedger, sameLedger, mergeLedgers, newLedger, repairLedger } from "../../public/domain/ledger/document.js";
@@ -322,24 +321,6 @@ describe("予算（budget・nationalAverage）", () => {
     });
     it("「振替」のラベルは紐づかないラベルに出さない", () => eq(bu.budgetReport({ pattern: "normal", items: [] }, [{ date: "2026-11-01", amount: 5, label: "振替" }], "2026-11").unmapped, []));
   });
-});
-
-/* ---------- 固定・光熱費 ---------- */
-describe("固定・光熱費（sharedCost）", () => {
-  const F = () => ({ startBalance: 1000, months: ["2026-01", "2026-02", "2026-03"], halfAdjust: { "2026-02": 100 }, refunds: { "2026-03": 500 },
-    items: [{ name: "電気", share: "half", values: { "2026-01": 4000, "2026-02": 4000, "2026-03": 4000 } },
-      { name: "ネット", share: "full", values: { "2026-01": 3000, "2026-02": 3000, "2026-03": 3000 } }] });
-  const appended = () => { const f = F(); sc.appendNextMonth(f, "2026-11"); return f; };
-  it("最初の月は期首残高", () => eq(sc.balanceSchedule(F())[0].bal, 1000));
-  it("請求額 = 折半÷2 + 全額 + 調整", () => eq(sc.balanceSchedule(F())[1].half, 4000 / 2 + 3000 + 100));
-  it("残高 = 前月 + 請求 − 返金", () => { const bs = sc.balanceSchedule(F()); eq([bs[1].bal, bs[2].bal], [1000 + 5100, 1000 + 5100 + 5000 - 500]); });
-  it("次の月を足す", () => eq(appended().months.at(-1), "2026-04"));
-  it("2 か月同じ額の項目は写す", () => { const f = appended(); eq([f.items[0].values["2026-04"], f.items[1].values["2026-04"]], [4000, 3000]); });
-  it("月が無ければ今月の翌月から", () => { const F2 = { months: [], items: [], halfAdjust: {} }; sc.appendNextMonth(F2, "2026-11"); eq(F2.months, ["2026-12"]); });
-  it("調整額は前の月の額を写す", () => { const f = F(); f.months.pop(); sc.appendNextMonth(f, "2026-11"); eq([f.months.at(-1), f.halfAdjust["2026-03"]], ["2026-03", 100]); });
-  it("前の 2 か月で額が違う項目は写さない", () => { const f = F(); f.items[0].values["2026-03"] = 4100; sc.appendNextMonth(f, "2026-11"); eq([f.items[0].values["2026-04"], f.items[1].values["2026-04"]], [undefined, 3000]); });
-  it("金額の無い月・項目は 0 と数え、期首残高が無ければ 0 から", () => eq(sc.balanceSchedule({ months: ["2026-01", "2026-02"], items: [{ values: {} }], halfAdjust: {}, refunds: {} }).map(r => [r.half, r.bal]), [[0, 0], [0, 0]]));
-  it("新しい項目は折半", () => eq(sc.newSharedItem("s1"), { id: "s1", name: "新しい項目", share: "half", values: {} }));
 });
 
 /* ---------- 初期設定で、次の段へ進む前にそろえること ---------- */

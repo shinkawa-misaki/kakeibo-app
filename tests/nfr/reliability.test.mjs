@@ -10,7 +10,6 @@ const P = f => import(join(PUBLIC, f));
 const T = await P("domain/ledger/transaction.js");
 const CF = await P("domain/ledger/cashflow.js");
 const { budgetReport } = await P("domain/ledger/budget.js");
-const { balanceSchedule } = await P("domain/ledger/sharedCost.js");
 const { SETUP_NEEDS } = await P("domain/ledger/setupCheck.js");
 const { firstSteps } = await P("domain/ledger/firstSteps.js");
 const DOC = await P("domain/ledger/document.js");
@@ -57,10 +56,9 @@ describe("前の版の家計簿（資産・健康保険の種類・setup が無�
     eq([A.missingKinds(L.assets), A.canRoute(L.assets), A.rowAsset(L.overview.incomes[0], L.assets || [])], [["cash", "bank"], false, ""]);
     eq(T.labelTotals(L.transactions), { 食費: 1500, 計上済: 80000, 未分類: 700 });
   });
-  it("収支の集計・固定費の残高（期首残高なし）・はじめにやること・初期設定の不足の知らせを計算できる", () => {
+  it("収支の集計・はじめにやること・初期設定の不足の知らせを計算できる", () => {
     const L = legacyLedger();
     eq(CF.summarizeCashflow(L.overview).months[10], { m: 11, inc: 280000 + 93333, exp: 80000 + 26667, diff: 280000 + 93333 - 80000 - 26667 });
-    eq(balanceSchedule(L.fixed), [{ m: "2025-11", total: 5000, shared: 5000, half: 2500, refund: 0, bal: 0 }]);
     eq(firstSteps(L).count, 4);
     for (const [k, f] of Object.entries(SETUP_NEEDS)) ok(typeof f(L, "2025-11", 2025) === "string", `初期設定の ${k}`);
     eq(SETUP_NEEDS.insurance(L, "2025-11"), "健康保険の種類を選んでください。");
@@ -161,7 +159,6 @@ describe("計算は入力の家計簿を書き換えない（純粋な関数）"
     ["labelTotals・transactionMonths", d => [T.labelTotals(d.transactions), T.transactionMonths(d.transactions)]],
     ["guessLabel・isDuplicate・findDuplicates・dropAdjacentDuplicates", d => [T.guessLabel(d.transactions, d.transactions.at(-1), d.labels), T.isDuplicate(d.transactions, d.transactions[0]), T.findDuplicates(d.transactions), T.dropAdjacentDuplicates(d.transactions)]],
     ["assetBalance・missingKinds", d => [A.assetBalance((d.assets || [{ id: "as1" }])[0], d.transactions, "2026-12-31"), A.missingKinds(d.assets)]],
-    ["balanceSchedule", d => balanceSchedule(d.fixed)],
     ["computeAll", d => computeAll(d)],
     ["planNetPayReflection", d => planNetPayReflection(d.overview, d.salary.rows, computeAll(d))],
     ["ratesFor・dependentsFor", d => [PT.ratesFor(d.salary.settings, "2026-05"), PT.dependentsFor(d.salary.settings, d.tax.years[2026], 2026, 4200000)]],
