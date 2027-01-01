@@ -1,5 +1,5 @@
 // 家計簿のデータ（1 つの文書）を持ち、変更のたびに少し待ってからリポジトリへ保存する
-export function createStore(repository, { onStatus = () => {}, onSaved = () => {} } = {}) {
+export function createStore(repository, { onStatus = () => {} } = {}) {
   let doc = null, saveTimer = null, dirty = false, edited = false, sending = 0, saving = Promise.resolve();
   const listeners = [];
   const notify = () => listeners.forEach(f => f());
@@ -10,7 +10,6 @@ export function createStore(repository, { onStatus = () => {}, onSaved = () => {
     try {
       await repository.save(doc, { edited: mine });
       onStatus("保存済み " + new Date().toLocaleTimeString("ja-JP", {hour: "2-digit", minute: "2-digit"}));
-      onSaved();
     } catch (e) { dirty = true; edited ||= mine; onStatus("保存に失敗: " + e.message); }
     finally { sending--; }
   }
@@ -32,7 +31,7 @@ export function createStore(repository, { onStatus = () => {}, onSaved = () => {
     get dirty() { return dirty; },
     async load() { doc = await repository.load(); onStatus("保存済み"); },
     // 変更を確定する（500ms 後に保存）。rerender なら購読者（画面）に知らせる
-    // auto は、人が家計簿を直したのではない変更（見る年の切り替え・起動時の自動の調整）。同期で「最後に直した端末」に数えない
+    // auto は、人が家計簿を直したのではない変更（見る年の切り替え・起動時の自動の調整）。「最後に直した時刻」を進めない
     commit(rerender = true, { auto = false } = {}) {
       dirty = true; edited ||= !auto;
       onStatus("未保存…");
@@ -40,7 +39,7 @@ export function createStore(repository, { onStatus = () => {}, onSaved = () => {
       saveTimer = setTimeout(save, 500);
       if (rerender) notify();
     },
-    // 同期や読み込みで、文書を丸ごと入れ替える（保存は呼び出し側がする）
+    // ファイルの読み込みなどで、文書を丸ごと入れ替える（保存は呼び出し側がする）
     replace(next) { doc = next; notify(); },
     subscribe(f) { listeners.push(f); },
     // 未保存の変更があれば、待たずに保存する。closing はページが閉じられそうなとき
