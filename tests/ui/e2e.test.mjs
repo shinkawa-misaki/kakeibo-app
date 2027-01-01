@@ -1,7 +1,8 @@
 // 画面の E2E テスト: 使い捨てのデータでサーバを立て、ヘッドレスの Chrome で実際に操作して確かめる
 //
-//   node tests/e2e.test.mjs            （Node 22 以上。追加のパッケージは要らない）
-//   CHROME=/path/to/chrome node tests/e2e.test.mjs   （Chrome の場所を変えるとき）
+//   node tests/ui/e2e.test.mjs            （Node 22 以上。追加のパッケージは要らない）
+//   CHROME=/path/to/chrome node tests/ui/e2e.test.mjs   （Chrome の場所を変えるとき）
+//   時計は tests/ui/clock.mjs で今年の 6月15日に固定する（今日の日付で結果が変わらないように）
 //
 // いつもの data.json には触れない（server.py --data で一時フォルダを使う）。明細などは架空のデータ。
 import { spawn } from "node:child_process";
@@ -11,9 +12,11 @@ import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
 import { request } from "node:http";
-import { payDates } from "../public/domain/shared/calendar.js";
+import { payDates } from "../../public/domain/shared/calendar.js";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+import { fixClock, fixPageClock } from "./clock.mjs";
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
+const clock = fixClock();
 const CHROME = process.env.CHROME || [
   "/Applications/Google Chrome.app/Contents/MacOS/Google Chrome",
   "/Applications/Chromium.app/Contents/MacOS/Chromium",
@@ -69,7 +72,7 @@ async function js(expr) {
   if (r.exceptionDetails) throw new Error(r.exceptionDetails.exception?.description || r.exceptionDetails.text);
   return r.result.value;
 }
-await cdp("Runtime.enable"); await cdp("Page.enable");
+await cdp("Runtime.enable"); await cdp("Page.enable"); await fixPageClock(cdp, clock);
 await cdp("Emulation.setFocusEmulationEnabled", { enabled: true }); // 開き直したあとも、欄に入った・出たの知らせが届くように
 // 本物のキー入力: 欄にフォーカスして文字を打ち、Enter を押す
 async function typeInto(selector, text, enter = true) {
@@ -478,9 +481,9 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
            sideBySide: innerWidth > 1100 ? new Set(cols.map(c => Math.round(c.getBoundingClientRect().top))).size === 1 : "narrow",
            overflow: [...document.querySelectorAll("#taxt table")].some(t => t.scrollWidth > t.parentElement.clientWidth + 1) };`),
   { first: "period", second: "tax-resident", year: String(Y), frames: 5, ends: 5, cols: 2, perColumn: [2, 2, 1], sideBySide: true, overflow: false });
-// 源泉徴収票の PDF を取り込む（tests/slip.pdf は架空の値。パスワード 0401）
+// 源泉徴収票の PDF を取り込む（tests/fixtures/slip.pdf は架空の値。パスワード 0401）
 { await js(`document.querySelector("#slipBtn").click(); await new Promise(r => setTimeout(r, 100));
-    const b = Uint8Array.from(atob("${readFileSync(join(ROOT, "tests/slip.pdf")).toString("base64")}"), c => c.charCodeAt(0));
+    const b = Uint8Array.from(atob("${readFileSync(join(ROOT, "tests/fixtures/slip.pdf")).toString("base64")}"), c => c.charCodeAt(0));
     const dt = new DataTransfer(); dt.items.add(new File([b], "slip.pdf", { type: "application/pdf" }));
     const inp = document.querySelector("#slipFile"); inp.files = dt.files; inp.dispatchEvent(new Event("change")); return 1;`);
   const until = async e => { for (let i = 0; i < 100; i++) { if (await js(`return !!(${e})`)) return true; await sleep(100); } return false; };
@@ -497,7 +500,7 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
   const D1 = await serverDoc(), t = D1.tax.years["2024"];
   eq("源泉徴収票: 選んだ項目がその年に入り、その年を表示する", [t.salary, t.social, t.withheld, t.quake, t.single, t.depGeneral, "lifeKaigo" in t, await js(`return document.querySelector("#tyYear").value`)], [3500000, 512345, 69900, 5000, "寡婦", "2", false, "2024"]);
   // 給与タブに 1 年分の明細があり、ほかの項目も同じなら、入れるものが無い
-  { const rows = D1.salary.rows, pdf = readFileSync(join(ROOT, "tests/slip.pdf")).toString("base64");
+  { const rows = D1.salary.rows, pdf = readFileSync(join(ROOT, "tests/fixtures/slip.pdf")).toString("base64");
     D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "z" + i, ym: `2024-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(6);
     await js(`document.querySelector("#slipBtn").click(); const dt = new DataTransfer(); dt.items.add(new File([Uint8Array.from(atob("${pdf}"), c => c.charCodeAt(0))], "slip.pdf")); const i = document.querySelector("#slipFile"); i.files = dt.files; i.dispatchEvent(new Event("change")); return 1;`);
     await until(`!document.querySelector("#slipPass").hidden`); await js(`document.querySelector("#slipPw").value = "0401"; document.querySelector("#slipOpen").click(); return 1;`); await until(`document.querySelector("#slipT")`);
