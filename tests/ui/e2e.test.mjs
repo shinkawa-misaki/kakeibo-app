@@ -789,6 +789,19 @@ await sleep(200);
     await js(`document.querySelector("#txAdd").requestSubmit(); return 1;`); await waitSaved(); await sleep(200);
     eq("明細を追加したら、書きかけは消える", [(await serverDoc()).transactions.length - n0, await draft()], [1, ["", ""]]);
     await tab(1); await tab(2); eq("追加したあとにタブを移っても、書きかけは戻らない", await draft(), ["", ""]);
+    // 見る月を変えても書きかけの日付は変わらない・桁の多い額も欄に収まる
+    { const S0 = await serverDoc(), S1 = structuredClone(S0), put = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); };
+      S1.transactions.push({ ...S0.transactions[0], id: "may", date: `${Y}-05-10` }); S1.assets = [{ id: "big", name: "貯金", kind: "銀行口座", asOf: `${Y}-05-31`, balance: 12345678 }]; S1.budget.items[0].normal = 1234567; await put(S1);
+      const wide = sel => js(`const e = [...document.querySelectorAll('${sel}')].filter(e => ["12,345,678", "1,234,567"].includes(e.value)); return [e.length, e.every(x => x.scrollWidth <= x.clientWidth)];`);
+      await tab(3); const bud = await wide("#bt input.c"); await tab(2); eq("スマホ: 千万円台の残高・百万円台の予算が、欄の中で切れない", [await wide("#ast input.c"), bud], [[1, true], [1, true]]);
+      const inside = sel => js(`const e = document.querySelector('${sel}'), b = e.closest(".scroll").getBoundingClientRect(); return e.getBoundingClientRect().right <= b.right + 1;`);
+      await tab(3); const second = await inside("#bt tbody tr td:nth-child(3) input.c"); await tab(1); await js(`document.querySelector("#setupBtn").click(); return 1;`); await sleep(150);
+      eq("スマホ: 予算の 2 つめのパターンと、設定の資産の削除ボタンが、横に送らずに見える", [second, await inside("#suAs button.x")], [true, true]); await tab(1); await tab(2);
+      const month = async v => { await js(`const m = document.querySelector("#txMonth"); m.value = "${v}"; m.dispatchEvent(new Event("change")); return 1;`); await sleep(100); return js(`return [document.querySelector("#txMonth").value, document.querySelector("#txAdd").date.value]`); };
+      const [, day] = await month("all"); await js(`const f = document.querySelector("#txAdd"); f.amount.value = "1200"; f.amount.dispatchEvent(new Event("input", { bubbles: true })); return 1;`);
+      eq("明細の書きかけ: 見る月を変えても、日付は変わらない", [await month(`${Y}-05`), (await draft())[0]], [[`${Y}-05`, day], "1200"]);
+      await js(`const f = document.querySelector("#txAdd"); f.amount.value = ""; f.date.value = "${Y}-05-01"; f.amount.dispatchEvent(new Event("input", { bubbles: true })); return 1;`);
+      eq("明細の書きかけ: 何も書いていなければ、日付は見る月に合わせる", [(await month("all"))[1], (await month(`${Y}-05`))[1]], [day, `${Y}-05-01`]); await put(S0); }
     const small = {}; for (let i = 1; i <= 5; i++) { await tab(i); small[i] = await js(`document.querySelectorAll("#view details").forEach(d => d.open = true); return [...document.querySelectorAll("#view input:not([type=checkbox]):not([type=file]),#view select,#view textarea")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length`); }
     eq("スマホ: 入力欄はどれも 16px 以上（iPhone が画面を拡大しないように）", small, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); await tab(1); await js(`scrollTo(0, 0); return 1;`);
     eq("スマホ: 縦の動き・画面の端からの動きでは移らない", [await swipe(250, 170, 600, 300), await swipe(370, 150, 130)], ["overview", "overview"]);
