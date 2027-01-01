@@ -4,8 +4,6 @@ import { createDeviceRepository } from "../infrastructure/deviceRepository.js";
 
 // build_app.py が組み立てた版か（server.py で動かすときは false）
 export const onDevice = !!document.querySelector('meta[name="kakeibo-storage"][content="device"]');
-// 同期のサーバが無い置き場（GitHub Pages）で組み立てた版。同期は出さず、ファイルの書き出しと読み込みだけにする
-export const noSync = !!document.querySelector('meta[name="kakeibo-sync"][content="off"]');
 export const installed = () => navigator.standalone === true
   || ["standalone", "minimal-ui", "window-controls-overlay", "fullscreen"].some(m => matchMedia(`(display-mode: ${m})`).matches);
 
