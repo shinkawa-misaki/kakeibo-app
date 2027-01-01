@@ -8,6 +8,7 @@ import { insuranceRows } from "../../public/ui/parts/insurance.js";
 import { firstStepsCard } from "../../public/ui/parts/firstSteps.js";
 import { rowAssetSelect } from "../../public/ui/parts/rowAsset.js";
 import { gripButton, dropIndex, edgeSpeed } from "../../public/ui/parts/dragRows.js";
+import { swipeStep, canScroll } from "../../public/ui/parts/swipeTabs.js";
 import { ratesFor } from "../../public/domain/payroll/payrollTables.js";
 
 const { describe, it, eq, ok, done } = spec("ui/components");
@@ -26,6 +27,13 @@ describe("表示の書式（format.js）", () => {
   it("HTML の特別な文字をエスケープする", () => eq(esc(`<img src="x" onerror=alert(1)>&`), "&lt;img src=&quot;x&quot; onerror=alert(1)&gt;&amp;"));
   it("null・undefined は空の文字、数は文字にしてエスケープする", () => eq([esc(null), esc(undefined), esc(0)], ["", "", "0"]));
   it("月・日付の見出しは先頭の 0 を付けない", () => eq([mLabel("2026-03"), ymLabel("2026-11"), dLabel("2026-03-05"), dLabel("2027-01-10")], ["3月", "11月", "3/5", "1/10"]));
+});
+
+describe("左右に払ってタブを移る（swipeTabs.js）", () => {
+  it("左へ払うと右どなり、右へ払うと左どなり", () => eq([swipeStep({ dx: -120, dy: 10, ms: 200 }), swipeStep({ dx: 120, dy: -10, ms: 200 })], [1, -1]));
+  it("短い動き・斜めの動き・ゆっくりした動きでは移らない", () => eq([swipeStep({ dx: -59, dy: 0, ms: 200 }), swipeStep({ dx: -100, dy: 60, ms: 200 }), swipeStep({ dx: -200, dy: 0, ms: 900 })], [0, 0, 0]));
+  it("横に送れる表は、その向きにまだ送れるときだけ先に送る", () => { const el = x => ({ scrollWidth: 500, clientWidth: 300, scrollLeft: x });
+    eq([canScroll(el(0), 1), canScroll(el(0), -1), canScroll(el(200), 1), canScroll(el(200), -1), canScroll({ scrollWidth: 300, clientWidth: 300, scrollLeft: 0 }, 1)], [true, false, false, true, false]); });
 });
 
 describe("入力セル（cells.js）", () => {

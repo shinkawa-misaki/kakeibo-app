@@ -77,6 +77,8 @@ tr.sum td{font-weight:700;background:var(--soft);border-bottom:0}
 th.sticky{z-index:3;background:var(--soft)}
 tr.sum .sticky{background:var(--soft)} tr.sec .sticky{background:var(--panel)}
 input,select,textarea,button.b{font:inherit;color:inherit}
+/* スマホの入力欄は 16px 以上にする。iPhone は、それより小さい欄を押すと画面を拡大し、そのまま戻らないことがある（拡大中は左右に払ってもタブを移れない） */
+@media (max-width:600px),(max-height:500px){input,select,textarea{font-size:16px}}
 input.c{width:120px;border:1px solid var(--field);background:var(--panel);text-align:right;padding:3px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
 input.c.w{width:150px;text-align:left}
 input.c:hover{background:var(--soft)}
@@ -266,6 +268,11 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 #tour .tour-tip h3{margin:0 0 6px;font-size:16px} #tour .tour-tip p{margin:0 0 12px} #tour .tour-tip p.hint{margin:0 0 2px}
 #tour .row{display:flex;gap:8px;align-items:center} #tour .sp{flex:1}
 @media (prefers-reduced-motion: reduce){#tour .tour-hole{transition:none}}
+/* 横に払ったときに、ブラウザが前のページへ戻らないようにする。左右に払ってタブを移ったとき、移った向きから画面を滑り込ませる（動いている間だけ、はみ出した分で画面が横に送れないようにする） */
+html,body{overscroll-behavior-x:none}
+#view.slide{transition:transform .2s ease-out,opacity .2s ease-out} #view.from-right{transform:translateX(40px);opacity:.3} #view.from-left{transform:translateX(-40px);opacity:.3}
+html:has(#view.from-right,#view.from-left,#view.slide){overflow-x:clip}
+@media (prefers-reduced-motion: reduce){#view.slide{transition:none}}
 /* 初期設定の資産: 一番上の現金・銀行口座の種類は固定（選択欄にしない） */
 #suAs .kind{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:12px}
 /* はじめにやること（収支タブの上） */

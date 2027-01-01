@@ -773,8 +773,34 @@ await sleep(200);
     await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await waitSaved();
     const at = (await serverDoc()).budget.items.findIndex(i => i.name === "項目0");
     eq("スマホ: 指でつまみを動かせ、下の端で止めるとページが送られて、画面の外だった位置へ落とせる", [scrolled1 > scrolled0, at >= seen, (await serverDoc()).budget.items.length], [true, true, 30]);
-    await cdp("Emulation.setTouchEmulationEnabled", { enabled: false });
     await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
+  // スマホ: 画面を左右に払うと、となりのタブへ移る
+  { const now = () => js(`return document.querySelector("#tabs .on").dataset.t`);
+    const swipe = async (x0, x1, y0, y1 = y0) => { const pt = (x, y) => [{ x, y, id: 1 }];
+      await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(x0, y0) });
+      for (let k = 1; k <= 5; k++) { await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(x0 + (x1 - x0) * k / 5, y0 + (y1 - y0) * k / 5) }); await sleep(16); }
+      await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(350); return now(); };
+    await tab(1); await js(`scrollTo(0, 0); return 1;`);
+    eq("スマホ: 左へ払うと右どなり、右へ払うと左どなりのタブへ移り、左の端では止まる", [await swipe(300, 100, 130), await swipe(300, 100, 130), await swipe(100, 300, 130), await swipe(100, 300, 130), await swipe(100, 300, 130)], ["tx", "budget", "tx", "overview", "overview"]);
+    eq("スマホ: 払って移ったあと、画面は横にずれず、動きの印も残らない", await js(`return [scrollX, document.querySelector("#view").className]`), [0, ""]);
+    await tab(2); await js(`const f = document.querySelector("#txAdd"); for (const [k, v] of [["amount", "1200"], ["description", "書きかけの店"]]) { f[k].value = v; f[k].dispatchEvent(new Event("input", { bubbles: true })); } scrollTo(0, 0); return 1;`);
+    const draft = () => js(`const f = document.querySelector("#txAdd"); return [f.amount.value, f.description.value];`), n0 = (await serverDoc()).transactions.length;
+    eq("スマホ: 明細を書きかけのまま払って移っても、戻ると残っている", [await swipe(300, 100, 130), await swipe(100, 300, 130), await draft()], ["budget", "tx", ["1200", "書きかけの店"]]);
+    await js(`document.querySelector("#txAdd").requestSubmit(); return 1;`); await waitSaved(); await sleep(200);
+    eq("明細を追加したら、書きかけは消える", [(await serverDoc()).transactions.length - n0, await draft()], [1, ["", ""]]);
+    await tab(1); await tab(2); eq("追加したあとにタブを移っても、書きかけは戻らない", await draft(), ["", ""]);
+    const small = {}; for (let i = 1; i <= 5; i++) { await tab(i); small[i] = await js(`document.querySelectorAll("#view details").forEach(d => d.open = true); return [...document.querySelectorAll("#view input:not([type=checkbox]):not([type=file]),#view select,#view textarea")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length`); }
+    eq("スマホ: 入力欄はどれも 16px 以上（iPhone が画面を拡大しないように）", small, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); await tab(1); await js(`scrollTo(0, 0); return 1;`);
+    eq("スマホ: 縦の動き・画面の端からの動きでは移らない", [await swipe(250, 170, 600, 300), await swipe(370, 150, 130)], ["overview", "overview"]);
+    await tab(5); eq("スマホ: 右の端のタブでは止まる", await swipe(300, 100, 130), "tax");
+    await tab(4); const at = await js(`const s = document.querySelector("#salt").closest(".scroll"); s.scrollIntoView({ block: "center" }); s.scrollLeft = 0; const r = s.getBoundingClientRect(); return [s.scrollWidth > s.clientWidth + 1, r.top + 20];`);
+    const stay = await swipe(300, 100, at[1]), moved = await js(`return document.querySelector("#salt").closest(".scroll").scrollLeft > 0`);
+    await js(`const s = document.querySelector("#salt").closest(".scroll"); s.scrollLeft = s.scrollWidth; return 1;`); await sleep(100);
+    eq("スマホ: 横に送れる表の上では表を送り、端まで送ってあればタブへ移る", [at[0], stay, moved, await swipe(300, 100, at[1])], [true, "salary", true, "tax"]);
+    await tab(1); await js(`document.querySelector("#setupBtn").click(); return 1;`); await sleep(200); await swipe(300, 100, 130);
+    eq("スマホ: 設定を開いている間は移らない", await now(), "overview"); await tab(1);
+    await js(`document.querySelector("#helpBtn").click(); return 1;`); await sleep(100); await swipe(300, 100, 400); eq("スマホ: 使い方の案内の間は移らない", await now(), "overview"); await js(`document.querySelector("#tourSkip").click(); return 1;`);
+    await cdp("Emulation.setTouchEmulationEnabled", { enabled: false }); }
 }
 await cdp("Emulation.clearDeviceMetricsOverride"); await sleep(200);
 

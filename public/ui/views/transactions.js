@@ -99,6 +99,12 @@ export function renderTx(){
   bindAssetDelete();
   $("#txFilter").onchange = e => { V.txFilter = e.target.value; app.render(); };
   const form = $("#txAdd");
+  // 追加する前の書きかけは、ほかのタブへ移っても（左右に払ってうっかり移ったときも）残す。初めの値から変えた欄だけを覚える
+  const values = () => Object.fromEntries(["date", "amount", "deposit", "description", "asset", "transfer", "label"].filter(k => form[k]).map(k => [k, form[k].value]));
+  const blank = values();
+  for (const [k, v] of Object.entries(V.txDraft)) { const e = form[k]; if (e && (e.tagName !== "SELECT" || [...e.options].some(o => o.value === v))) e.value = v; }
+  const keepDraft = () => { V.txDraft = Object.fromEntries(Object.entries(values()).filter(([k, v]) => v !== blank[k])); };
+  form.addEventListener("input", keepDraft); form.addEventListener("change", keepDraft);
   // 追加する前に、どこからどこへの明細になるかを見せる
   const showRoute = () => {
     const p = $("#txRoute"); if (!p) return;
@@ -120,7 +126,7 @@ export function renderTx(){
     if (!amount && !deposit) { form.amount.focus(); return; }
     const asset = f.get("asset") || "", transfer = f.get("transfer") || "";
     if (transfer && (!asset || asset === transfer)) { app.setStatus("振替は、違う 2 つの資産を選んでください"); form.asset.focus(); return; }
-    V.txAdd = asset;
+    V.txAdd = asset; V.txDraft = {};
     const fx = Object.fromEntries(["amount", "deposit"].map(k => [k, formulaOf(f.get(k))]).filter(([, v]) => v)); // 式で入れたら、式も残す
     S.addTransaction({date: f.get("date"), amount, deposit, formulas: Object.keys(fx).length ? fx : undefined, description: f.get("description").trim() || (transfer ? "振替" : ""), label: transfer ? "" : f.get("label"), asset, transfer});
     V.txMonth = ym(f.get("date"));
