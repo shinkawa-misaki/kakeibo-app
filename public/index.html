@@ -116,11 +116,11 @@ button.x:hover{color:var(--neg);background:var(--soft)}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){.chart{gap:3px}.chart .vl{display:none}.chart .lb{font-size:10px}.kpi .v{font-size:20px}.card{padding:14px}}
-/* スマホ: タブは 6 つを 1 行に等分し、アイコンの下に名前。表の入力欄と余白を詰め、固定費などの項目名の列を細くする */
+/* スマホ: タブは 5 つを 1 行に等分し、アイコンの下に名前。表の入力欄と余白を詰め、項目名の列を細くする */
 @media (max-width:600px){
   .bar{gap:8px 14px;padding:10px 12px}
   #status{margin-left:auto}
-  nav{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;overflow:visible}
+  nav{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}
   nav button{padding:5px 2px;font-size:11px;line-height:1.3;display:flex;flex-direction:column;align-items:center}
   nav button .i{margin:0;font-size:16px}
   th,td{padding:5px 6px}
@@ -190,7 +190,7 @@ dialog.wide{max-width:960px}
 .frames tr.colhead td{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);border-bottom:2px solid var(--frame)}
 .frames tr.colhead td.cur{background:var(--accent-soft);color:var(--accent-strong)}
 .frames tbody tr.colhead:hover td{background:var(--soft)}
-/* 見出し（thead）と中身だけの表（明細・予算・固定費・給与）: 見出しの上と最後の行の下で角丸の外枠を閉じる */
+/* 見出し（thead）と中身だけの表（明細・予算・給与）: 見出しの上と最後の行の下で角丸の外枠を閉じる */
 .frames.boxed thead tr>:first-child{border-top-left-radius:12px} .frames.boxed thead tr>:last-child{border-top-right-radius:12px}
 .frames.boxed tbody tr:last-child>td{border-bottom:2px solid var(--frame)}
 .frames.boxed tbody tr:last-child>:first-child{border-bottom-left-radius:12px} .frames.boxed tbody tr:last-child>:last-child{border-bottom-right-radius:12px}
@@ -253,7 +253,6 @@ tr.dup td{opacity:.45;text-decoration:line-through}
     <button data-t="overview" class="on"><span class="i">🏠</span>収支</button>
     <button data-t="tx"><span class="i">🧾</span>明細</button>
     <button data-t="budget"><span class="i">🐷</span>予算</button>
-    <button data-t="fixed"><span class="i">💡</span>固定費</button>
     <button data-t="salary"><span class="i">💴</span>給与</button>
     <button data-t="tax"><span class="i">🏛️</span>税金</button>
   </nav>
