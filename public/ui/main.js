@@ -17,6 +17,7 @@ import { renderSalary } from "./views/salary.js";
 import { renderTax } from "./views/tax.js";
 import { renderSetup } from "./views/setup.js";
 import { startTour } from "./parts/tour.js";
+import { swipeTabs } from "./parts/swipeTabs.js";
 import { needsSetup } from "../domain/ledger/document.js";
 
 const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, salary: renderSalary, tax: renderTax, setup: renderSetup};
@@ -34,6 +35,7 @@ $("#tabs").addEventListener("click", e => {
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
+swipeTabs(); // スマホでは、画面を左右に払ってもとなりのタブへ移る
 // ⚙️ の設定は、収支タブの中で開く（収支タブに色が付き、「閉じる」で収支タブへ戻る）
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
 $("#helpBtn").onclick = () => startTour();
