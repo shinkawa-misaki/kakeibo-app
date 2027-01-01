@@ -82,7 +82,7 @@ describe("同期する（now）", () => {
     await a.sync.start(); await b.sync.join("c");
     a.edit("x", 9, 50); await a.sync.now();
     b.busy = true; await b.sync.now();
-    try { eq([b.doc.ref.x, b.status.at(-1)], [0, ["入力が終わったら同期します", null]]); }
+    try { eq([b.doc.ref.x, b.status.at(-1)], [0, ["入力や操作が終わったら同期します", null]]); }
     finally { await a.sync.stop(false); await b.sync.stop(false); }
   });
   it("置き場とやりとりできなければ「同期できません」と知らせる", async () => {
