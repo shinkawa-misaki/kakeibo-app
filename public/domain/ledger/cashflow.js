@@ -77,6 +77,64 @@ export function copyPrevMonth(O, ym) {
 export const newIncome = (id, name = "新しい収入") => ({id, name, account: "", values: {}});
 export const newExpense = id => ({id, group: "", name: "新しい支出", budget: null, values: {}});
 
+/* ---------- 支出の分類ごとのまとまり（収支タブは、支出を分類ごとにまとめて見せる） ---------- */
+const groupOf = r => (r.group || "").trim();
+// 支出を分類ごとにまとめる。分類は最初に出てきた順、同じ分類の中は家計簿の並びの順。分類の無い行は "" にまとめる
+export function expenseGroups(expenses) {
+  const m = new Map();
+  for (const r of expenses) { const g = groupOf(r); if (!m.has(g)) m.set(g, []); m.get(g).push(r); }
+  return [...m].map(([group, rows]) => ({ group, rows }));
+}
+// 分類ごとにまとめた並び（画面の並び）で、from 番目の行を to 番目へ動かす。動かした行は、落とした先にあった行の分類に入る
+// 家計簿の並びも、分類ごとにまとまった並びにそろえる。動かしたら true
+export function moveGroupedExpense(expenses, from, to) {
+  const order = expenseGroups(expenses).flatMap(g => g.rows), n = order.length;
+  if (![from, to].every(i => Number.isInteger(i) && i >= 0 && i < n) || from === to) return false;
+  const row = order[from], group = groupOf(order[to]);
+  order.splice(to, 0, order.splice(from, 1)[0]);
+  row.group = group;
+  expenses.splice(0, expenses.length, ...order);
+  return true;
+}
+// 分類を、分類の並び（画面の見出しの順）で from 番目から to 番目へ動かす。小分類はその分類といっしょに動く。動かしたら true
+export function moveExpenseGroup(expenses, from, to) {
+  const groups = expenseGroups(expenses), n = groups.length;
+  if (![from, to].every(i => Number.isInteger(i) && i >= 0 && i < n) || from === to) return false;
+  groups.splice(to, 0, groups.splice(from, 1)[0]);
+  expenses.splice(0, expenses.length, ...groups.flatMap(g => g.rows));
+  return true;
+}
+// 分類の名前を変える（その分類の行をすべて変える）。変えた行の数を返す
+export function renameExpenseGroup(expenses, from, to) {
+  const rows = expenses.filter(r => groupOf(r) === from);
+  rows.forEach(r => { r.group = to.trim(); });
+  return from === to.trim() ? 0 : rows.length;
+}
+// 前の雛形の分類（ラベルと名前が合っていなかった）を、ラベルの名前に置き換える表。キーは「分類|小分類」
+//   雛形のまま（分類も小分類も変えていない）行だけを置き換える
+export const OLD_DEFAULT_GROUPS = {
+  "住居|家賃・住宅ローン": "住居費", "水道光熱|電気": "光熱費", "水道光熱|ガス": "光熱費", "水道光熱|水道": "光熱費",
+  "通信|スマホ": "通信費", "通信|インターネット": "通信費", "保険|保険料": "その他",
+  "生活|食費": "食費", "生活|日用品": "日用品", "生活|交通費": "交通費", "生活|医療費": "医療費",
+  "娯楽|サブスク": "課金", "娯楽|趣味・交際": "娯楽費", "貯蓄|貯金・投資": "その他", "その他|クレジットカード": "その他", "その他|その他": "その他",
+};
+// 雛形のままの行の分類をラベルの名前にする。置き換え先のラベルが無ければ、ラベルの一覧（「振替」の前）に足す。変えたら true
+export function alignDefaultGroups(doc, lastLabel = "振替") {
+  let changed = false;
+  for (const r of doc.overview.expenses) {
+    const to = OLD_DEFAULT_GROUPS[`${groupOf(r)}|${r.name}`]; if (!to || to === groupOf(r)) continue;
+    r.group = to; changed = true;
+    if (!doc.labels.includes(to)) { const k = doc.labels.indexOf(lastLabel); doc.labels.splice(k < 0 ? doc.labels.length : k, 0, to); }
+  }
+  return changed;
+}
+// 行をその分類の最後に足す（分類がまだ無ければ一覧の最後）
+export function addGroupedExpense(expenses, row, group) {
+  row.group = group.trim();
+  const last = expenses.findLastIndex(r => groupOf(r) === row.group);
+  expenses.splice(last < 0 ? expenses.length : last + 1, 0, row);
+}
+
 // 名前で収入の行を探す。無ければ作る
 export function incomeRowNamed(O, name, newId) {
   return O.incomes.find(r => r.name === name) || (O.incomes.push(newIncome(newId(), name)), O.incomes.at(-1));
