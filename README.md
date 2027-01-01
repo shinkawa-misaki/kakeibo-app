@@ -32,7 +32,7 @@
 | 画面 | HTML・CSS・JavaScript（ES モジュール）。フレームワークもビルドの道具も使わない |
 | 保存 | IndexedDB（端末の中） |
 | インストール | PWA（Web App Manifest・Service Worker。通信できなくても開ける） |
-| 外部の部品 | [pdf.js](https://mozilla.github.io/pdf.js/)（PDF を読む）、jsQR・qrcode.js（QR コード） |
+| 外部の部品 | [pdf.js](https://mozilla.github.io/pdf.js/)（PDF を読む） |
 | 組み立て | Python 3（標準ライブラリだけ）の `build_app.py` |
 | 公開 | GitHub Pages・GitHub Actions |
 | テスト | Node.js（22 以上）・ヘッドレスの Chrome・Python の unittest |
