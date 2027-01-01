@@ -5,7 +5,7 @@ import { spec, PUBLIC } from "../lib/spec.mjs";
 import { currentLedger, legacyLedger } from "./support/ledgers.mjs";
 import { renderAll } from "./support/render.mjs";
 
-const { describe, it, eq, ok, done, known } = spec("nfr/reliability");
+const { describe, it, eq, ok, done } = spec("nfr/reliability");
 const P = f => import(join(PUBLIC, f));
 const T = await P("domain/ledger/transaction.js");
 const CF = await P("domain/ledger/cashflow.js");
@@ -83,6 +83,15 @@ describe("前の版の家計簿（資産・健康保険の種類・setup が無�
   });
 });
 
+describe("中身の足りない家計簿でも、描く前に補えば、すべての画面が描ける", () => {
+  it("住民税の設定が 1 つも無い・収支の行に金額の欄が無い家計簿", async () => {
+    const d = currentLedger(); d.tax.resident = []; d.overview.incomes.forEach(r => delete r.values); d.overview.expenses.forEach(r => delete r.values);
+    ok(DOC.repairLedger(d, 2027), "補った");
+    const { errors } = await renderAll(d);
+    eq(errors, {});
+  });
+});
+
 describe("壊れた・途中の入力でも例外を投げず、決まった結果を返す", () => {
   const csv = text => { const rows = C.parseCSV(text); return C.toTransactions(rows, C.guessMapping(rows)); };
   it("空の CSV・見出しだけの CSV・空の貼り付け・空のファイルは、明細 0 件", () => {
@@ -102,20 +111,17 @@ describe("壊れた・途中の入力でも例外を投げず、決まった結�
   it("入力欄の式は、読めない・割り切れない（0 で割る）・大きすぎる式に null を返す", () => {
     eq(["", "abc", "1/0", "((1)", "1+", "9".repeat(400), "9".repeat(200) + "*" + "9".repeat(200)].map(evalArithmetic), [null, null, null, null, null, null, null]);
   });
-  // 本物の問題（報告済み）: parseAmount は 309 桁以上の数字に Infinity を返す（evalArithmetic は null）。CSV の取り込みで金額が Infinity の明細になり、
-  //   保存（JSON）すると null になる。直すと決めたら戻す
-  known("金額の読み取りは、大きすぎる数（Infinity になる桁）に null を返す", () => {
+  it("金額の読み取りは、大きすぎる数（Infinity になる桁）に null を返す", () => {
     eq([C.parseAmount("9".repeat(309)), C.parseAmount("9".repeat(400))], [null, null]);
-  }, "bankCsv の parseAmount が Infinity を返す");
+  });
   it("収支の集計は、数字でない金額・空の金額を 0 として数える", () => {
     const O = { year: 2026, incomes: [{ id: "a", values: { "2026-01-27": "abc", "2026-02-10": null, "2026-02-27": "" } }], expenses: [{ id: "b", values: { "2026-01-27": "1200" } }] };
     const r = CF.summarizeCashflow(O);
     eq([r.months[0], r.months[1].inc, r.budgetExp], [{ m: 1, inc: 0, exp: 1200, diff: -1200 }, 0, 0]);
   });
-  // 本物の問題（報告済み）: 金額の欄（values）の無い収支の行があると、summarizeCashflow が TypeError を投げる（newIncome・newExpense は values: {} を作るので、画面から足した行では起きない）
-  known("収支の集計は、金額の欄（values）の無い行があっても例外を投げない", () => {
+  it("収支の集計は、金額の欄（values）の無い行があっても例外を投げない", () => {
     eq(CF.summarizeCashflow({ year: 2026, incomes: [{ id: "a", name: "x" }], expenses: [] }).months[0].inc, 0);
-  }, "summarizeCashflow が values の無い行で TypeError", /^TypeError: Cannot read properties of undefined \(reading '2026-01-27'\)$/);
+  });
   it("明細の集計・推測・重複探しは、金額・内容・日付の欠けた明細でも例外を投げない", () => {
     const broken = [{}, { amount: "abc", label: "食費" }, { amount: null, label: "食費" }, { date: "2026-01-01" }, { description: null, label: "x" }];
     eq(T.labelTotals(broken), { 未分類: 0, 食費: 0, x: 0 });
@@ -137,11 +143,14 @@ describe("壊れた・途中の入力でも例外を投げず、決まった結�
     ok(Object.values(r.rows.c).every(v => typeof v !== "number" || Number.isFinite(v)), "有限");
     eq(fractions(r.rows), []);
   });
-  // 本物の問題（報告済み）: 住民税の設定（tax.resident）が空の家計簿だと、computeAll が TypeError を投げる（residentSetting が undefined を返し、taxYear が cityRate を読む）
-  known("住民税の設定が 1 つも無い家計簿でも、給与の計算は例外を投げない", () => {
+  it("住民税の設定が 1 つも無い家計簿でも、給与の計算は例外を投げず、標準の税率で計算する", () => {
     const base = currentLedger();
-    ok(computeAll({ salary: base.salary, ref: base.ref, tax: { years: {}, resident: [] } }).rows.s1);
-  }, "computeAll が住民税の設定の無い家計簿で TypeError", /^TypeError: Cannot read properties of undefined \(reading 'cityRate'\)$/);
+    const R = computeAll({ salary: base.salary, ref: base.ref, tax: { years: {}, resident: [] } });
+    const std = computeAll({ salary: base.salary, ref: base.ref, tax: { years: {}, resident: [{ from: 2000, designated: false, cityRate: 6, prefRate: 4, flatCity: 3000, flatPref: 2000 }] } });
+    ok(R.rows.s1, "給与の行を計算した");
+    const y = Object.keys(std.tax).at(-1);
+    eq([R.tax[y].preCity, R.tax[y].prePref, R.tax[y].flatCity], [std.tax[y].preCity, std.tax[y].prePref, std.tax[y].flatCity]);
+  });
 });
 
 describe("計算は入力の家計簿を書き換えない（純粋な関数）", () => {

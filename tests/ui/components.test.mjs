@@ -101,4 +101,21 @@ describe("はじめにやること（parts/firstSteps.js）", () => {
   it("すべて済んだら出さない", () => eq(firstStepsCard({ transactions: [{ label: "食費" }], salary: { rows: [{}] }, overview: { incomes: [{ values: { "2026-01-27": 1 } }], expenses: [] } }), ""));
 });
 
+describe("貼り付けの取り込み（dialogs/importDialogs.js）", () => {
+  // 探した要素を覚えておく小さな document（oninput を呼んで、プレビューに書いた文字を読むため）。このファイルだけのプロセスで動く
+  const els = new Map();
+  globalThis.document = { querySelector: s => { if (s === "#impAsset") return null; if (!els.has(s)) els.set(s, { value: "", innerHTML: "", showModal() {} }); return els.get(s); } };
+  it("貼り付けた文字を読み、過去の明細から推測したラベルをプレビューに出す", async () => {
+    const { createServices } = await import("../../public/application/services.js");
+    const { openPaste } = await import("../../public/ui/dialogs/importDialogs.js");
+    const doc = { labels: ["食費"], assets: [], transactions: [{ date: "2026-10-01", amount: 100, deposit: 0, description: "PAYPAY", label: "食費" }] };
+    const store = { doc, commit() {} };
+    Object.assign(app, { store, services: createServices(store) });
+    openPaste();
+    els.get("#pasteText").value = "2026/11/23\t5599\t\tPAYPAY\t7552";
+    els.get("#pasteText").oninput();
+    ok(/1 件を認識/.test(els.get("#pastePrev").innerHTML) && /2026-11-23 出金5,599 .*PAYPAY → 食費/.test(els.get("#pastePrev").innerHTML), els.get("#pastePrev").innerHTML);
+  });
+});
+
 await done();

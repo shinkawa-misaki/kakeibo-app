@@ -14,7 +14,7 @@ const ledger = (o = {}) => ({
   salary: { settings: {}, rows: [] }, tax: { years: {}, resident: [{ from: 2024 }] }, ref: {}, ...o });
 // 偽の store: commit の回数と、auto かどうかを数える
 const setup = (o = {}) => {
-  const store = { doc: ledger(o), commits: [], commit(rerender, opt) { this.commits.push(opt?.auto ? "auto" : "edit"); } };
+  const store = { doc: ledger(o), commits: [], renders: 0, commit(rerender, opt) { this.commits.push(opt?.auto ? "auto" : "edit"); if (rerender) this.renders++; } };
   return { store, s: createServices(store), D: store.doc };
 };
 const tx = (date, amount, description, o = {}) => ({ date, amount, deposit: 0, description, balance: null, label: "", memo: "", ...o });
@@ -43,6 +43,16 @@ describe("収支概要", () => {
   it("行を消す（収入・支出のどちらの一覧からも）", () => {
     const { s, D } = setup(); s.removeOverviewRow("in", D.overview.incomes[0]); s.removeOverviewRow("ex", D.overview.expenses[0]);
     eq([D.overview.incomes.length, D.overview.expenses.length], [0, 0]);
+  });
+  it("中身の足りない家計簿を補う（repairLedger）: 補ったときだけ自動の変更として保存する（これから描くので、描き直しは頼まない）。足りていれば何もしない。家計簿がまだ無くても投げない", () => {
+    const { s, D, store } = setup(); D.tax.resident = []; delete D.overview.incomes[0].values;
+    const r = [s.repairLedger(), s.repairLedger()];
+    const none = createServices({ doc: null, commit() { throw new Error("保存した"); } }).repairLedger();
+    eq([r, store.commits, store.renders, D.tax.resident.length, D.overview.incomes[0].values, none], [[true, false], ["auto"], 0, 2, {}, false]);
+  });
+  it("一覧に無い行を消そうとしても、ほかの行は消さず、保存もしない", () => {
+    const { s, D, store } = setup(); s.removeOverviewRow("in", { id: "none" });
+    eq([D.overview.incomes.length, store.commits.length], [1, 0]);
   });
   it("見る年の切り替えは自動の変更（最後に直した端末に数えない）", () => { const { s, D, store } = setup(); s.setOverviewYear(2027); eq([D.overview.year, store.commits], [2027, ["auto"]]); });
   it("給料日を変えると、その月から先の日が変わる", () => { const { s, D } = setup(); s.setDay("payday", "2026-03", 25); eq(D.overview.paydays, { "2026-03": 25 }); });
@@ -80,9 +90,8 @@ describe("明細", () => {
     const { s } = setup({ transactions: [tx("2026-10-01", 100, "SUPER", { label: "食費" })] });
     eq(s.withGuessedLabels([tx("2026-11-01", 200, "super"), tx("2026-11-02", 300, "super", { label: "日用品" })]).map(p => p.label), ["食費", "日用品"]);
   });
-  it("貼り付けた明細を読み、ラベルの推測を付ける", () => {
-    const { s } = setup({ transactions: [tx("2026-10-01", 100, "PAYPAY", { label: "食費" })] });
-    eq(s.parsePasted("2026/11/23\t5599\t\tPAYPAY\t7552").map(p => [p.date, p.amount, p.label]), [["2026-11-23", 5599, "食費"]]);
+  it("貼り付けの読み取り（infrastructure）は持たない。読んだ明細に推測を付けるのは withGuessedLabels", () => {
+    const { s } = setup(); eq("parsePasted" in s, false);
   });
   it("続けて同じ明細を除く", () => { const { s } = setup(); eq(s.dropAdjacentDuplicates([tx("2026-11-01", 1, "A"), tx("2026-11-01", 1, "A")]).dropped.length, 1); });
   it("ラベルを付けると、同じ内容でラベルの無い明細にも付け、付けた件数を返す", () => {
@@ -149,6 +158,11 @@ describe("資産と振替", () => {
     const leg = s.findOtherLeg(0, "as1"); ok(leg === D.transactions[1], "相手側が見つからない");
     s.setTransfer(0, "as1", leg); const after = [D.transactions.length, D.transactions[0].transfer];
     s.setTransfer(0, ""); eq([after, "transfer" in D.transactions[0]], [[1, "as1"], false]);
+  });
+  it("振替にするとき、もう無い明細を相手側として渡されても、ほかの明細は消さない", () => {
+    const { s, D } = setup({ transactions: [tx("2026-11-04", 30000, "ATM"), tx("2026-11-05", 100, "B")] });
+    s.setTransfer(0, "as1", { id: "gone" });
+    eq([D.transactions.length, D.transactions[0].transfer], [2, "as1"]);
   });
 });
 

@@ -281,6 +281,10 @@ describe("自治体を選んで住民税の設定を入れる（municipalities�
     it("知らない都道府県は null", () => eq(M.municipalityPreset("", "", 2027), null));
     it("市区町村の名前の前後の空白は無視する", () => eq([M.municipalityPreset("大阪府", " 大阪市 ", 2027).designated, M.municipalityPreset("大阪府", " 大阪市 ", 2027).city], [true, "大阪市"]));
     it("国の森林環境税は 1,000円", () => eq(M.FOREST_TAX, 1000));
+    it("自治体をまだ選んでいないときの標準（standardResidentSetting）は、上乗せの無い一般の市町村と同じ", () => {
+      const { pref, city, ...tokyo } = M.municipalityPreset("東京都", "", 2027);
+      eq([M.standardResidentSetting(2027), M.standardResidentSetting(2023).flatCity, M.standardResidentSetting(2023).flatPref], [tokyo, 3500, 1500]);
+    });
   });
   describe("市区町村の一覧", () => {
     it("市区町村は 47 都道府県で 1,747（東京23区を含む）", () => eq(J([Object.keys(ML).length, Object.values(ML).reduce((n, v) => n + v.length, 0), ML["東京都"].indexOf("千代田区") >= 0]), J([47, 1747, true])));

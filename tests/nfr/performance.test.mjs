@@ -4,7 +4,7 @@
 import { join } from "node:path";
 import { spec, PUBLIC, fixture } from "../lib/spec.mjs";
 
-const { describe, it, ok, done, known } = spec("nfr/performance");
+const { describe, it, ok, done } = spec("nfr/performance");
 const P = f => import(join(PUBLIC, f));
 const T = await P("domain/ledger/transaction.js");
 const { summarizeCashflow } = await P("domain/ledger/cashflow.js");
@@ -57,9 +57,9 @@ describe("収支と予算の集計", () => {
 });
 
 describe("明細の重複探し", () => {
-  it("明細 2 万件の中から二重の組を探す（findDuplicates）のは 20 秒以内（実測 約 3.5 秒）", () => {
+  it("明細 2 万件の中から二重の組を探す（findDuplicates）のは 2 秒以内（日付ごとに比べる。実測 約 0.3 秒、直す前は 約 3.5 秒）", () => {
     const txs = [...TX, { ...TX[123], id: "dup" }];
-    const pairs = within("findDuplicates 2万件", 20000, () => T.findDuplicates(txs));
+    const pairs = within("findDuplicates 2万件", 2000, () => T.findDuplicates(txs));
     ok(pairs.some(p => p.drop.id === "dup"), "足した二重の明細を見つける");
   });
   it("取り込む 1000 件のそれぞれが、明細 2 万件にもうあるか（isDuplicate）を調べるのは 2 秒以内（実測 約 0.2 秒）", () => {
@@ -70,8 +70,13 @@ describe("明細の重複探し", () => {
 });
 
 describe("ラベルの推測と自動振り分け", () => {
-  it("明細 2 万件から、ラベルの推測（guessLabel）を 100 回しても 1.5 秒以内（実測 約 0.1 秒）", () => {
+  it("明細 2 万件から、ラベルの推測（guessLabel）を 1 件ずつ 100 回しても 1.5 秒以内（実測 約 0.1 秒）", () => {
     const g = within("guessLabel ×100（2万件）", 1500, () => Array.from({ length: 100 }, (_, i) => T.guessLabel(TX, TX[i * 10], LABELS)));
+    ok(g.every(Boolean), "どれも推測できる");
+  });
+  it("取り込む 1000 件に、明細 2 万件からラベルの推測を付ける（labelGuesser で材料を 1 回だけ作る）のは 1 秒以内", () => {
+    const incoming = TX.slice(0, 1000).map(t => ({ ...t, label: "" }));
+    const g = within("labelGuesser 1000件（2万件）", 1000, () => { const guess = T.labelGuesser(TX, LABELS); return incoming.map(guess); });
     ok(g.every(Boolean), "どれも推測できる");
   });
   it("明細 2 万件のうち未分類 2000 件に、ラベルを自動で付ける（autoLabel）のは 20 秒以内（実測 約 2 秒）", () => {
@@ -79,16 +84,20 @@ describe("ラベルの推測と自動振り分け", () => {
     const n = within("autoLabel 2万件（未分類 2000件）", 20000, () => T.autoLabel(txs, LABELS));
     ok(n === 2000, `付けた件数 ${n}`);
   });
-  // 本物の問題（報告済み）: 内容がほぼ毎回違う明細（カードの番号 V123456 や取引番号が付く）が 5000 とおりを超えると、
-  //   labelKey の覚え（keyCache、5000 件で全部消す）が効かなくなり、推測のたびに 2 万件のキーを作り直す。
-  //   作ったときの実測: guessLabel 100 回 約 1.6 秒（内容 200 とおりなら 約 0.1 秒）、未分類 2000 件の autoLabel 約 33 秒（同 約 2 秒）。直すと決めたら戻す
-  //   2 万件のまま流すと 30 秒を超えて重いので、5000 とおりを超える 6000 件で、内容が 200 とおりのときとの比で確かめる（作ったときの実測: 約 0.2 秒と約 4.5 秒、約 20 倍）
-  known("内容がほぼ毎回違う明細でも、自動振り分けの時間は、内容が 200 とおりのときの 5 倍以内（6000 件）", () => {
-    const time = describe => { const txs = transactions(6000, describe), t0 = performance.now(); T.autoLabel(txs, LABELS); return performance.now() - t0; };
-    const same = time(), many = time(i => `V${String(100000 + i)} ${SHOPS[i % 10]}`);
-    console.log(`  計測: autoLabel 6000件 内容 200とおり ${same.toFixed(0)}ms・内容 6000とおり ${many.toFixed(0)}ms（${(many / same).toFixed(1)} 倍）`);
-    ok(many <= same * 5, `${(many / same).toFixed(1)} 倍かかった`);
-  }, "labelKey の覚え keyCache が 5000 件で全部消える");
+  // 内容がほぼ毎回違う明細（カードの番号 V123456 や取引番号が付く）。直す前は、キーの覚えが 5000 件で消えて約 33 秒かかっていた
+  it("内容が 2 万とおりある明細 2 万件でも、未分類 2000 件の自動振り分けは 5 秒以内（実測 約 0.2 秒）", () => {
+    const txs = transactions(20000, i => `V${String(100000 + i)} ${SHOPS[i % 10]}`);
+    const n = within("autoLabel 2万件（内容 2万とおり）", 5000, () => T.autoLabel(txs, LABELS));
+    ok(n === 2000, `付けた件数 ${n}`);
+  });
+  // 遅いマシンでも揺れないよう、内容が 200 とおりのときとの比で確かめる（実測 約 4 倍。直す前は 約 20 倍）
+  it("内容が 2 万とおりある明細 2 万件からの、ラベルの推測 100 回は、内容が 200 とおりのときの 8 倍以内", () => {
+    const time = txs => { const t0 = performance.now(), g = Array.from({ length: 100 }, (_, i) => T.guessLabel(txs, txs[i * 10 + 1], LABELS)); return [performance.now() - t0, g]; };
+    const [same] = time(TX), [many, g] = time(transactions(20000, i => `V${String(100000 + i)} ${SHOPS[i % 10]}`));
+    console.log(`  計測: guessLabel ×100（2万件）内容 200とおり ${same.toFixed(0)}ms・内容 2万とおり ${many.toFixed(0)}ms（${(many / same).toFixed(1)} 倍）`);
+    ok(many <= same * 8, `${(many / same).toFixed(1)} 倍かかった`);
+    ok(g.every(Boolean), "どれも推測できる");
+  });
 });
 
 describe("給与の計算", () => {

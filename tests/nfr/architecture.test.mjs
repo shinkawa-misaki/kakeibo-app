@@ -47,21 +47,10 @@ describe("層の依存の向き", () => {
     });
   }
   // README は「画面 → アプリケーション → ドメイン、インフラ → ドメイン」。アプリケーションからインフラへの矢印は無い
-  // いま 1 か所だけ破っている（報告済み。直したら KNOWN から消す）
-  const KNOWN = ["application/services.js → infrastructure/pasteText.js"];
-  it("application は infrastructure を import しない（報告済みの 1 か所を除く）", () => {
-    const v = violations("application", ["infrastructure"], KNOWN);
+  it("application は infrastructure を import しない", () => {
+    const v = violations("application", ["infrastructure"]);
     ok(!v.length, `規則を破っている import:\n     ${v.join("\n     ")}`);
   });
-  it("報告済みの例外は、今も実際にある import だけを並べている（直ったら例外を消す）", () => {
-    for (const k of KNOWN) { const [f, to] = k.split(" → "); ok(graph[f]?.some(e => e.to === to), `もう無い例外: ${k}`); }
-  });
-  // 本物の問題（報告済み）: application/services.js が infrastructure/pasteText.js（貼り付けの読み取り）を直接 import している
-  // 直すと決めたら、上の 2 つの it を消して、これを戻す
-  // it("application は infrastructure を import しない（例外なし）", () => {
-  //   const v = violations("application", ["infrastructure"]);
-  //   ok(!v.length, `規則を破っている import:\n     ${v.join("\n     ")}`);
-  // });
 });
 
 describe("ドメインは外の世界に触らない", () => {
