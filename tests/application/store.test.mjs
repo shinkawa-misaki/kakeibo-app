@@ -5,19 +5,35 @@ import { createStore } from "../../public/application/store.js";
 
 const { describe, it, eq, ok, done } = spec("application/store");
 const tick = () => new Promise(r => setTimeout(r));
-const sleep = ms => new Promise(r => setTimeout(r, ms));
+// 保存までの 500ms は偽の時計で進める（本物の時間を待たないので、速く、負荷で揺れない）
+//   待ち時間のある setTimeout だけを偽の時計に預け、0ms（tick）は本物に任せる。このファイルだけのプロセスで動くので、戻さない
+const realSetTimeout = setTimeout, realClearTimeout = clearTimeout, timers = [];
+let now = 0;
+globalThis.setTimeout = (fn, ms, ...a) => { if (!ms) return realSetTimeout(fn, 0, ...a); const t = { at: now + ms, fn, a }; timers.push(t); return t; };
+globalThis.clearTimeout = t => { const i = timers.indexOf(t); if (i >= 0) timers.splice(i, 1); else realClearTimeout(t); };
+// ms だけ時計を進め、その間に来る時刻の処理を順に動かす
+const sleep = async ms => {
+  const end = now + ms;
+  for (;;) { timers.sort((x, y) => x.at - y.at); const t = timers[0]; if (!t || t.at > end) break; timers.shift(); now = t.at; t.fn(...t.a); await tick(); }
+  now = end; await tick();
+};
 // 保存を数える偽のリポジトリ。fail を立てると保存に失敗する
 const repo = (first = { v: 0 }) => { const r = { saved: [], fail: null, load: async () => structuredClone(first), save: async (d, o) => { if (r.fail) throw new Error(r.fail); r.saved.push([structuredClone(d), o]); } }; return r; };
 
 describe("保存の順番", () => {
-  // 2 つの it は続けて 1 つの流れを確かめる（保存を止めておき、重ねる）
-  const log = [], hold = [];
-  const st = createStore({ load: async () => ({ v: 0 }), save: (d, o) => { log.push([d.v, o.edited]); return new Promise(r => hold.push(r)); } });
-  it("閉じるときは、前の保存を待たずに送る", async () => {
+  // 保存を止めておき、1 回目の保存の途中で、閉じるときの保存を重ねる（どちらの it も、ここから始める）
+  const overlap = async () => {
+    const log = [], hold = [];
+    const st = createStore({ load: async () => ({ v: 0 }), save: (d, o) => { log.push([d.v, o.edited]); return new Promise(r => hold.push(r)); } });
     await st.load(); st.doc.v = 1; st.commit(); st.flush(); await tick(); st.doc.v = 2; st.commit(true, { auto: true }); st.flush({ closing: true });
+    return { log, hold, st };
+  };
+  it("閉じるときは、前の保存を待たずに送る", async () => {
+    const { log } = await overlap();
     eq(log, [[1, true], [2, false]]);
   });
   it("重なったら、最後は新しい内容で終わる", async () => {
+    const { log, hold, st } = await overlap();
     hold.splice(0).forEach(r => r()); await tick(); hold.splice(0).forEach(r => r()); await tick();
     eq([log.at(-1), st.dirty], [[2, false], false]);
   });
@@ -37,8 +53,8 @@ describe("変更の確定（commit）", () => {
     const r = repo(), status = [], st = createStore(r, { onStatus: s => status.push(s) });
     await st.load(); st.doc.v = 1; st.commit();
     eq([st.dirty, r.saved.length, status.at(-1)], [true, 0, "未保存…"]);
-    await sleep(300); eq(r.saved.length, 0, "300ms ではまだ保存しない");
-    await sleep(350);
+    await sleep(499); eq(r.saved.length, 0, "499ms ではまだ保存しない");
+    await sleep(1);
     eq([r.saved, st.dirty], [[[{ v: 1 }, { edited: true }]], false]);
     ok(/^保存済み \d{2}:\d{2}$/.test(status.at(-1)), status.at(-1));
   });
