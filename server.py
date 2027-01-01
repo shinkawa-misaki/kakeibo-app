@@ -124,6 +124,7 @@ def blank_document(own_tables=True):
         "version": 1,
         "setup": True,  # 最初に開いたとき、初期設定の画面を出す（終えると消える）
         "labels": list(DEFAULT_LABELS),
+        "migrations": ["groups"],  # 分類はもうラベルの名前なので、置き換え（domain/ledger/document.js の repairLedger）は要らない
         "overview": default_overview(datetime.date.today().year),
         "transactions": [],
         "assets": [{"id": "as1", "name": "現金", "kind": "cash", "asOf": ""}, {"id": "as2", "name": "銀行口座", "kind": "bank", "asOf": ""}],
