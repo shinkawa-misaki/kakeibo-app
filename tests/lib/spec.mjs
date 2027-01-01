@@ -31,7 +31,7 @@ const show = v => JSON.stringify(norm(v));
 
 export function spec(suite) {
   const queue = [], path = [];
-  let ok = 0, ng = 0, running = false, late = [];
+  let ok = 0, ng = 0, running = false, late = [], knownCount = 0;
   const fail = (msg) => { throw Object.assign(new Error(msg), { expectation: true }); };
   const api = {
     // describe の中身はその場で動かして it を集める。async にすると、await より後の it が流れずに消えるので受け付けない
@@ -42,9 +42,12 @@ export function spec(suite) {
     },
     it(name, fn) { const full = [...path, name].join(" › "); if (running) late.push(full); else queue.push({ name: full, fn }); },
     // 分かっている問題（報告済み・まだ直していない）の確認。今は失敗するのが正しく、通ったら「直ったので it に戻す」と NG にする
-    known(name, fn, issue) { api.it(`【既知の問題】${name}`, async () => {
-      // 期待と違う（expectation）か、問題どおりの例外（TypeError・RangeError）なら、まだ直っていない。それ以外の例外（書き間違いなど）は NG
-      let passed = false; try { await fn(); passed = true; } catch (e) { if (!e.expectation && e.name !== "TypeError" && e.name !== "RangeError") throw e; }
+    //   「まだ直っていない」とみなすのは、期待と違う（eq・ok が外れた）ときだけ。例外を投げるのが問題なら、throws にその例外を
+    //   「名前: 文」に合う正規表現で渡す（/TypeError: .*reading 'cityRate'/ など）。それ以外の例外（テストの書き間違い・別の壊れ方）は NG
+    known(name, fn, issue, throws = null) { knownCount++; api.it(`【既知の問題】${name}`, async () => {
+      let passed = false;
+      try { await fn(); passed = true; }
+      catch (e) { if (!e.expectation && !(throws && throws.test(`${e.name}: ${e.message}`))) throw e; }
       if (passed) fail(`直ったようなので known を it に戻す（${issue}）`);
     }); },
     // 値が同じか（オブジェクト・配列は中身で比べる）
@@ -60,7 +63,7 @@ export function spec(suite) {
         catch (e) { ng++; console.log(`NG [${suite}] ${t.name}: ${e.expectation ? e.message : e.stack}`); }
       }
       for (const n of late) { ng++; console.log(`NG [${suite}] ${n}: done() のあとに足された it（流れていない）`); }
-      console.log(`OK ${ok} / NG ${ng}  (${suite})`);
+      console.log(`OK ${ok} / NG ${ng}${knownCount ? ` / 既知の問題 ${knownCount}` : ""}  (${suite})`);
       if (ng) process.exitCode = 1;
       return { ok, ng };
     },
