@@ -2,6 +2,7 @@
 import { app, viewState } from "../app.js";
 import { $, yen, esc, today, mLabel } from "../format.js";
 import { cell, acell } from "../cells.js";
+import { gripButton, bindDragRows } from "../parts/dragRows.js";
 import { ymOf as ym, addMonths } from "../../domain/shared/calendar.js";
 import { transactionMonths } from "../../domain/ledger/transaction.js";
 import { averageOf, RATES, HOUSEHOLDS, AVERAGE_YEAR, AVERAGE_URL } from "../../domain/ledger/nationalAverage.js";
@@ -46,7 +47,7 @@ export function renderBudget(){
     <div class="scroll"><table id="bt" class="frames boxed">
       <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th></th></tr></thead>
       <tbody>${B.items.map((it, i) => `<tr>
-        <td class="t">${cell(`budget|items|${i}|name`, it.name, "w", "予算の項目名")}</td>
+        <td class="t">${gripButton("b", i, it.name)}${cell(`budget|items|${i}|name`, it.name, "w", "予算の項目名")}</td>
         <td>${cell(`budget|items|${i}|normal`, it.normal)}</td><td>${acell(`budget|items|${i}|saving`, it.saving, derivedPlan(it, "saving"))}</td><td>${acell(`budget|items|${i}|super`, it.super, derivedPlan(it, "super"))}</td>
         <td><button class="x" data-del="${i}" title="削除" aria-label="${esc(it.name)} を削除">✕</button></td></tr>`).join("")}
       <tr class="sum"><td class="t">合計</td><td>${yen(sumP("normal"))}</td><td>${yen(sumP("saving"))}</td><td>${yen(sumP("super"))}</td><td></td></tr>
@@ -69,5 +70,6 @@ export function renderBudget(){
   $("#bHouse") && ($("#bHouse").onchange = e => S.setBudgetHousehold(e.target.value));
   $("#bDerive") && ($("#bDerive").onclick = () => { if (confirm("手で入れた節約・超節約の額を消して、通常から計算しますか？")) S.resetBudgetDerived(); });
   $("#addB").onclick = () => S.addBudgetItem();
+  bindDragRows($("#bt"), (_, from, to) => S.moveBudgetItem(from, to), app.setStatus);
   $("#bt").onclick = e => { const d = e.target.closest("[data-del]"); if (d && confirm(`「${B.items[d.dataset.del].name}」を削除しますか？`)) S.removeBudgetItem(d.dataset.del); };
 }
