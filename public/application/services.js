@@ -5,7 +5,7 @@ import { repairLedger } from "../domain/ledger/document.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
-import { newIncome, newExpense, moveGroupedExpense, moveExpenseGroup, renameExpenseGroup, addGroupedExpense, incomeRowNamed, setDay, setAllDays, prevMonthCopies, copyPrevMonth } from "../domain/ledger/cashflow.js";
+import { newIncome, newExpense, moveGroupedExpense, moveExpenseGroup, setExpenseGroup, renameExpenseGroup, addGroupedExpense, incomeRowNamed, setDay, setAllDays, prevMonthCopies, copyPrevMonth } from "../domain/ledger/cashflow.js";
 import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, labelGuesser, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
@@ -42,6 +42,7 @@ export function createServices(store) {
     // 収入（kind "in"）・支出（"ex"）の行を from 番目から to 番目へ動かす
     // 収支タブの支出: 分類ごとにまとめた並びの番号で動かし、落とした先の分類に入れる
     moveGroupedExpense(from, to) { if (moveGroupedExpense(D().overview.expenses, from, to)) commit(); },
+    setExpenseGroup(r, group) { if (setExpenseGroup(D().overview.expenses, r, group)) commit(); },
     moveExpenseGroup(from, to) { if (moveExpenseGroup(D().overview.expenses, from, to)) commit(); },
     renameExpenseGroup(from, to) { if (renameExpenseGroup(D().overview.expenses, from, to)) commit(); },
     moveOverviewRow(kind, from, to) { if (moveItem(kind === "in" ? D().overview.incomes : D().overview.expenses, from, to)) commit(); },
