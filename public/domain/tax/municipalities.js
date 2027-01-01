@@ -28,11 +28,15 @@ export function municipalityPreset(pref, city, fiscal = 9999) {
   const name = (city || "").trim();
   const d = DESIGNATED_CITIES.find(x => x.pref === pref && x.name === name);
   const o = d ? null : OTHER_CITIES.find(x => x.pref === pref && x.name === name);
-  const c = d || o || {};
-  const designated = !!d, fukko = fiscal <= 2023, s = F && fiscal >= F.from ? F : STANDARD;
+  return { pref, city: name, ...residentValues(fiscal, !!d, d || o || {}, p) };
+}
+
+// 税率・均等割: その年度の標準（取った値か組み込みの値）に、市町村（c）・都道府県（p）の上乗せを足す
+function residentValues(fiscal, designated, c = {}, p = {}) {
+  const fukko = fiscal <= 2023, s = F && fiscal >= F.from ? F : STANDARD;
   const stdCity = designated ? "desCity" : "city";
   return {
-    pref, city: name, designated,
+    designated,
     cityRate: round3(s[stdCity] + (c.cityRate == null ? 0 : c.cityRate - STANDARD[stdCity])),
     prefRate: round3((designated ? s.desPref : s.pref) + (p.rateAdd || 0)),
     flatCity: s.flatCity + (c.flatCity == null ? 0 : c.flatCity - STANDARD.flatCity) + (fukko ? 500 : 0),
@@ -40,6 +44,9 @@ export function municipalityPreset(pref, city, fiscal = 9999) {
   };
 }
 const round3 = x => Math.round(x * 1000) / 1000;
+
+// 自治体をまだ選んでいないときに使う、一般の市町村の標準の税率・均等割
+export function standardResidentSetting(fiscal = 9999) { return residentValues(fiscal, false); }
 
 // 自治体の上乗せの課税期間がその年度より前に終わる予定なら、確かめるよう知らせる文を返す
 export function presetWarnings(pref, city, fiscal) {

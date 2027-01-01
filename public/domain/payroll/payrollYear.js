@@ -12,6 +12,7 @@ import { stdTable, ratesFor, dependentsFor } from "./payrollTables.js";
 import { annualInput, resolveInputs } from "./annualInputs.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
+import { standardResidentSetting } from "../tax/municipalities.js";
 import { residentPaidInYear, disposableIncome } from "../tax/disposableIncome.js";
 
 export function computeAll(D) {
@@ -52,7 +53,7 @@ export function computeAll(D) {
   const tax = {}, inputs = {};
   years.forEach(y => {
     inputs[y] = resolveInputs(D.tax.years[y] || {}, auto[y]);
-    tax[y] = taxYear(y, inputs[y].inp, auto[y], residentSetting(D.tax.resident, y + 1));
+    tax[y] = taxYear(y, inputs[y].inp, auto[y], residentSetting(D.tax.resident, y + 1) ?? standardResidentSetting(y + 1)); // 自治体の設定が無ければ標準の税率
   });
   // 住民税（給与天引き）: 6月〜翌5月が 1 年度。前年の所得で決まる。
   // 同じ年度の 7月以降に実額（手入力）があれば、その年度の残りの月もその額にする（決定通知の額が正）

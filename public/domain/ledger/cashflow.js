@@ -35,7 +35,7 @@ export function slotDate(O, slot) {
 
 export function summarizeCashflow(O) {
   const dates = payDates(O.year);
-  const sum = (rows, d) => rows.reduce((a, r) => a + (Number(r.values[d]) || 0), 0);
+  const sum = (rows, d) => rows.reduce((a, r) => a + (Number(r.values?.[d]) || 0), 0);
   const perDate = dates.map(d => ({d, inc: sum(O.incomes, d), exp: sum(O.expenses, d)}));
   const months = [];
   for (let m = 0; m < 12; m++){
