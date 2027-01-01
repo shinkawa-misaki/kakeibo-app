@@ -1,6 +1,6 @@
 // 初期設定: 家計簿を使い始めるときに決めることを、1 段ずつ並べた画面。⚙️ からいつでも開ける
 import { app, viewState as V } from "../app.js";
-import { $, yen, esc, yesterday } from "../format.js";
+import { $, yen, esc, yesterday, today } from "../format.js";
 import { cell } from "../cells.js";
 import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
 import { startTour } from "../parts/tour.js";
@@ -13,6 +13,8 @@ import { ALREADY_COUNTED } from "../../domain/ledger/transaction.js";
 import { PATTERNS, planOf } from "../../domain/ledger/budget.js";
 import { HOUSEHOLDS } from "../../domain/ledger/nationalAverage.js";
 import { residentSettingIndex } from "../../domain/tax/residentTax.js";
+import { ratesFor } from "../../domain/payroll/payrollTables.js";
+import { insuranceRows } from "../parts/insurance.js";
 
 const DAY_KEYS = [["payday", "paydays", "給料日"], ["lastDebit", "lastDebits", "固定費最終引き落とし日"]];
 const dayOptions = v => Array.from({length: 31}, (_, i) => i + 1).map(d => `<option value="${d}" ${d === v ? "selected" : ""}>${d === 31 ? "月末" : d + "日"}</option>`).join("");
@@ -76,6 +78,13 @@ const STEPS = [
       $("#suHouse").onchange = e => S.setBudgetHousehold(e.target.value);
       $("#suAvg") && ($("#suAvg").onclick = () => S.fillAverageBudget());
       $("#view").querySelectorAll("[data-pattern]").forEach(b => b.onclick = () => S.setBudgetPattern(b.dataset.pattern)); } },
+
+  { icon: "🩺", name: "社会保険", need: "insurance",
+    html: D => { const S = D.salary.settings, ym = today().slice(0, 7);
+      return `<p>給与から引かれる健康保険・厚生年金・雇用保険の料率を決めます。給与タブの保険料の計算に使います。</p>
+      <div class="scroll"><table class="setting" id="suIns">${insuranceRows(S, ratesFor(S, ym), true)}</table></div>
+      <p class="hint">入力欄になっていない数字は、公表されている料率から自動で入ります。あとから給与タブの「⚙️ 計算の設定」でも変えられます。</p>`; },
+    bind: () => {} },
 
   { icon: "🏛️", name: "住民税", need: "resident",
     html: D => { const y = new Date().getFullYear(), rs = D.tax.resident[residentSettingIndex(D.tax.resident, y)];
