@@ -123,8 +123,9 @@ await load();
   { const names = async k => (await serverDoc()).overview[k].map(r => r.name), key = async (sel, k) => { await js(`document.querySelector('${sel}').focus(); return 1;`); await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: k === "ArrowUp" ? 38 : 40 }); await waitSaved(); };
     const ex0 = await names("expenses"); await key('#suExT .grip[data-i="0"]', "ArrowDown"); const ex1 = await names("expenses");
     await key('#suExT .grip[data-i="1"]', "ArrowUp");
-    const in0 = await names("incomes"), pos = sel => js(`const e = document.querySelector('${sel}'); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
-    const [x, y] = await pos('#suInT .grip[data-i="0"]'), [, ty] = await pos('#suInT .grip[data-i="1"]'), [, y0] = await pos('#suInT .grip[data-i="0"]');
+    // 0 行目を 1 回だけ画面の真ん中へ送り、そのあとは送らずに 0 行目と 1 行目の位置を測る
+    const in0 = await names("incomes"), [x, y0, ty] = await js(`const g = i => document.querySelector('#suInT .grip[data-i="' + i + '"]'); g(0).scrollIntoView({ block: "center" });
+      const a = g(0).getBoundingClientRect(), b = g(1).getBoundingClientRect(); return [a.left + a.width / 2, a.top + a.height / 2, b.top + b.height / 2];`);
     await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y: y0, button: "left", buttons: 1, clickCount: 1 });
     for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y0 + (ty - y0 + 8) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
     await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: ty + 8, button: "left", buttons: 0, clickCount: 1 }); await waitSaved(); const in1 = await names("incomes");
@@ -589,7 +590,9 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   const center = sel => js(`const e = document.querySelector('${sel}'); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
   // from のつまみを押し、to の行の下の端あたりまで少しずつ動かして離す
   const drag = async (from, to, below = true) => {
-    const [x, y] = await center(from), [, ty] = await center(to), [, y0] = await center(from), dy = ty - y0 + (below ? 8 : -8);
+    // from を 1 回だけ画面の真ん中へ送り、そのあとは送らずに from と to の位置を測る（送るたびに測ると、位置がずれることがある）
+    const [x, y0, ty] = await js(`const a = document.querySelector('${from}'); a.scrollIntoView({ block: "center" }); const r = a.getBoundingClientRect(), t = document.querySelector('${to}').getBoundingClientRect();
+      return [r.left + r.width / 2, r.top + r.height / 2, t.top + t.height / 2];`), dy = ty - y0 + (below ? 8 : -8);
     await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y: y0, button: "left", buttons: 1, clickCount: 1 });
     for (let k = 1; k <= 6; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y0 + dy * k / 6, button: "left", buttons: 1 }); await sleep(20); }
     v.marked = await js(`return [!!document.querySelector("tr.dragging"), !!document.querySelector("tr.drop-before, tr.drop-after")]`);
