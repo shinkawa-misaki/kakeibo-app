@@ -219,8 +219,11 @@ tr.dup td{opacity:.45;text-decoration:line-through}
   #suExT td{border:0!important;text-align:left} #suExT td::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
   #suExT td input.c,#suExT td input.c.w,#suExT td select.c{width:100%} #suExT td:last-child{grid-column:3;grid-row:1}
   #suExT td:first-child{display:flex;flex-wrap:wrap;align-items:center} #suExT td:first-child::before{flex-basis:100%} #suExT td:first-child input.c.w{width:auto;flex:1;min-width:0} /* 分類の欄はつまみと横に並べる */
+  /* 1 行を 2 段に並べるので、入る位置の線は段（td）ではなく行（tr）全体に付ける */
+  #suExT tr.drop-before td,#suExT tr.drop-after td{box-shadow:none} #suExT tr.drop-before{box-shadow:inset 0 3px 0 var(--accent)} #suExT tr.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
 }
-@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT .grip+input.c.w{width:calc(min(120px,9vw) - 26px)} #suExT select.c{width:min(130px,10vw)}} /* 分類の欄はつまみの分だけ細くして、表の幅を変えない */
+@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT .grip+input.c.w{width:calc(min(120px,9vw) - 8px)} #suExT select.c{width:calc(min(130px,10vw) - 18px)}
+  #suInT .grip+input.c.w{width:124px}} /* つまみの分（26px）を、分類の欄と支払い元の欄・収入の項目名の欄から分けて細くし、表の幅を変えない（分類の「水道光熱」は収まる幅に残す） */
 .step-now{margin:0 0 14px;font-size:1.05rem}
 .steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .steps button.on{background:var(--accent-strong);color:#fff;font-weight:700}
