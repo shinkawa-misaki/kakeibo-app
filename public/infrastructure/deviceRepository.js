@@ -1,7 +1,6 @@
 // 家計簿のデータを、この端末のブラウザの中（IndexedDB）だけに読み書きするリポジトリ
-//   main     doc（家計簿）・sync（同期の相手と、前に同期した内容）・info（最後に直した時刻・書き出した時刻）
-//            yearlyDraft（年末の 1 年分のうち、まだ同期を確かめずに作った年）
-//   backups  直前の版（10 分に 1 つまで、最新 30 個。読み込みや同期の開始で入れ替わるときは必ず）
+//   main     doc（家計簿）・info（最後に直した時刻・書き出した時刻）
+//   backups  直前の版（10 分に 1 つまで、最新 30 個。ファイルの読み込みなどで入れ替わるときは必ず）
 //   yearly   年末の 1 年分（古くなっても消さない）
 import { isLedger, newLedger, sameLedger } from "../domain/ledger/document.js";
 import { extractYear, hasYear, yearToArchive } from "../domain/ledger/yearArchive.js";
@@ -38,31 +37,30 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
     s("backups").put(old, Math.max(t, (keys.at(-1) || 0) + 1));
     for (const k of keys.slice(0, Math.max(0, keys.length + 1 - KEEP))) s("backups").delete(k);
   }
-  // 年末の 1 年分。同期している端末では、ほかの端末の入力がまだ届いていないことがあるので下書きの印を付け、
-  // 年が明けて最初に同期できたとき（confirmed）に、そろった内容で書き直す
-  async function archive(s, doc, synced, confirmed) {
-    const { year, rewrite } = yearToArchive(now()), draft = await done(s("main").get("yearlyDraft")) === year;
-    if (!rewrite && await done(s("yearly").getKey(year)) && !(draft && confirmed)) return;
+  // 年末の 1 年分。12月31日の間は書き直し、年が明けたら、まだ無いときだけ作る
+  async function archive(s, doc) {
+    const { year, rewrite } = yearToArchive(now());
+    if (!rewrite && await done(s("yearly").getKey(year))) return;
     if (!hasYear(doc, year)) return;
     s("yearly").put(extractYear(doc, year), year);
-    if (synced && (rewrite || !confirmed)) s("main").put(year, "yearlyDraft"); else s("main").delete("yearlyDraft");
   }
   // stamp は、最後に直した時刻を前の値から決める関数
-  async function write(doc, { sync, force, stamp } = {}) {
-    const copy = structuredClone(doc), syncCopy = sync === undefined ? undefined : structuredClone(sync);
+  async function write(doc, { force, stamp } = {}) {
+    const copy = structuredClone(doc);
     await tx("readwrite", async s => {
       await keepPrevious(s, copy, force);
       s("main").put(copy, "doc");
-      if (syncCopy === null) s("main").delete("sync"); else if (syncCopy) s("main").put(syncCopy, "sync");
       if (stamp) { const info = await done(s("main").get("info")) || {}; s("main").put({...info, editedAt: stamp(info.editedAt || 0)}, "info"); }
-      await archive(s, copy, sync === undefined ? !!await done(s("main").getKey("sync")) : !!sync, !!sync);
+      await archive(s, copy);
     });
   }
 
-  const edit = before => Math.max(now().getTime(), before + 1); // 端末の時計がずれていても、受け取った変更より後にする
+  const edit = before => Math.max(now().getTime(), before + 1); // 端末の時計が戻っても、前に直した時刻より後にする
 
   return {
     async load() {
+      // 前の版で同期していた端末に残っている、同期の鍵（sync）と年末の下書きの印（yearlyDraft）を消す
+      await tx("readwrite", s => { s("main").delete("sync"); s("main").delete("yearlyDraft"); });
       const doc = await get("main", "doc");
       if (doc) { await write(doc); return doc; } // 開いたときにも、前の年のバックアップを確かめる
       const blank = newLedger(await loadBlank(), now());
@@ -70,18 +68,11 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
       return blank;
     },
     save: (doc, { edited = true } = {}) => write(doc, { stamp: edited ? edit : undefined }),
-    // 同期で届いた内容と、同期の状態をいっしょに書く（片方だけ残って、届いた変更を打ち消さないように）
-    // at は、届いた内容が最後に直された時刻。まとめた内容はそれより古くない
-    saveSynced: (doc, sync, at = 0) => write(doc, { sync, stamp: before => Math.max(before, at) }),
-    // 変わりが無いと確かめたとき: 下書きだった年末の 1 年分を仕上げる
-    confirmYear: doc => tx("readwrite", s => archive(s, doc, true, true)),
-    // 家計簿を丸ごと入れ替える（今の内容はバックアップに残す）。sync に null を渡すと同期の状態を消す。at は、つないだ先で最後に直された時刻
-    replace(doc, sync, at) {
+    // 家計簿を丸ごと入れ替える（今の内容はバックアップに残す）
+    replace(doc) {
       if (!isLedger(doc)) throw new Error("家計簿のデータではありません");
-      return write(doc, { sync, force: true, stamp: at === undefined ? edit : () => at });
+      return write(doc, { force: true, stamp: edit });
     },
-    loadSync: () => get("main", "sync"),
-    clearSync: () => tx("readwrite", s => { s("main").delete("sync"); s("main").delete("yearlyDraft"); }),
     info: async () => await get("main", "info") || {},
     markExported: () => tx("readwrite", async s => { s("main").put({...await done(s("main").get("info")), exportedAt: now().getTime()}, "info"); }),
     // バックアップの一覧（新しい順）と、その中身
