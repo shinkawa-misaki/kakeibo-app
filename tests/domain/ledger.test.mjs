@@ -394,6 +394,8 @@ describe("家計簿の文書（document）", () => {
     d.tax.resident = [{ from: 2024 }];
     eq([repairLedger(d, 2026), d.overview.expenses.map(r => r.group), d.labels], [true, ["光熱費", "住居費", "水道光熱", "その他", "食費"], ["食費", "光熱費", "住居費", "振替"]]);
     eq(repairLedger(d, 2026), false); // その他|その他 は名前が同じなので、毎回変えたことにはしない
+    d.overview.expenses[4].group = "生活"; // 置き換えたあと、わざと前の分類に戻した行は、もう置き換えない
+    eq([repairLedger(d, 2026), d.overview.expenses[4].group, d.migrations], [false, "生活", ["groups"]]);
   });
   it("初期設定: 空の家計簿だけで出す。使い始めていれば出さない", () => { const d = (setup, t = [], r = []) => needsSetup({ setup, transactions: t, salary: { rows: r } }); eq([d(true), d(undefined), d(true, [1]), d(true, [], [1])], [true, false, false, false]); });
   it("家計簿の形か", () => eq([isLedger(led()), isLedger({}), isLedger(null), isLedger([]), isLedger({ ...led(), transactions: {} })], [true, false, false, false, false]));
@@ -451,6 +453,11 @@ describe("収支概要: 支出を分類ごとにまとめる（収支タブの�
     const list = rows();
     eq([cf.renameExpenseGroup(list, "生活", " 暮らし "), list.map(r => r.group), cf.renameExpenseGroup(list, "住居", "住居")], [2, ["住居", "暮らし", "住居", "", "暮らし"], 0]);
   });
+  it("行の分類を変えると、新しい分類の最後へ移る（分類の並びは飛ばない）。同じ分類なら何もしない", () => {
+    const list = rows(), r = list[0];
+    eq([cf.setExpenseGroup(list, r, "生活"), view(list), cf.setExpenseGroup(list, r, " 生活 ")], [true, [["住居", ["管理費"]], ["生活", ["食費", "日用品", "家賃"]], ["", ["雑費"]]], false]);
+  });
+  it("同じ名前への名前変えは、行に手を付けない", () => { const list = rows(); eq([cf.renameExpenseGroup(list, "生活", "生活"), list[4].group], [0, " 生活 "]); });
   it("分類に足す行は、その分類の最後に入る。まだ無い分類なら一覧の最後", () => {
     const list = rows(); cf.addGroupedExpense(list, { id: "n1", name: "修繕", values: {} }, "住居"); cf.addGroupedExpense(list, { id: "n2", name: "本", values: {} }, "趣味");
     eq([list.map(r => r.name), list[3].group, list.at(-1).group], [["家賃", "食費", "管理費", "修繕", "雑費", "日用品", "本"], "住居", "趣味"]);

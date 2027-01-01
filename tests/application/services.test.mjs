@@ -56,7 +56,9 @@ describe("収支概要", () => {
     eq([D.overview.expenses.map(x => [x.group, x.name]), store.commits.length], [[["住居", "管理費"], ["住居", "新しい支出"], ["生活", "食費"], ["生活", "家賃"]], 3]);
     s.moveGroupedExpense(1, 1); s.renameExpenseGroup("住居", "住居"); eq(store.commits.length, 3); // 変わらなければ保存しない
     s.renameExpenseGroup("生活", "暮らし"); eq([D.overview.expenses.filter(x => x.group === "暮らし").length, store.commits.length], [2, 4]);
-    s.moveExpenseGroup(1, 0); s.moveExpenseGroup(0, 0); eq([D.overview.expenses.map(x => x.group), store.commits.length], [["暮らし", "暮らし", "住居", "住居"], 5]);
+    const m = D.overview.expenses[0]; s.setExpenseGroup(m, "暮らし"); s.setExpenseGroup(m, "暮らし"); // 同じ分類なら保存しない
+    eq([D.overview.expenses.map(x => x.name), store.commits.length], [["新しい支出", "食費", "家賃", "管理費"], 5]); // 暮らしの最後へ
+    s.moveExpenseGroup(1, 0); s.moveExpenseGroup(0, 0); eq([D.overview.expenses.map(x => x.group), store.commits.length], [["暮らし", "暮らし", "暮らし", "住居"], 6]);
   });
   it("行を消す（収入・支出のどちらの一覧からも）", () => {
     const { s, D } = setup(); s.removeOverviewRow("in", D.overview.incomes[0]); s.removeOverviewRow("ex", D.overview.expenses[0]);
