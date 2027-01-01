@@ -183,6 +183,23 @@ describe("給与明細の全体から年の計算（payrollYear）", () => {
     it("年額: 賞与は月数に数えず、そろわない年の手入力は残す", () => { const part = yr(11, { salary: 5000000 }); eq([part.months, part.salary, part.f.salary.locked, part.f.social.locked].join(), [11, 5000000, false, true].join()); });
     it("年額: そろわない年でも、手入力が無ければ給与タブの額", () => eq([yr(3, {}).salary, yr(3, {}).f.salary.locked].join(), [1000000, true].join()));
   });
+  // 分からない月（2026年 1〜6月）の住民税を、2月と 6月に入れた家計簿
+  const filled = () => { const DK = structuredClone(D); DK.salary.rows.forEach(r => { if (r.ym === "2026-02") r.residentTax = 9000; if (r.ym === "2026-06") r.residentTax = 20500; }); return { DK, RK: computeAll(DK) }; };
+  describe("住民税: 過去のデータから出せれば表示、出せなければ入力", () => {
+    const at = (R, D, ym) => { const c = R.rows[D.salary.rows.find(r => r.ym === ym && r.kind === "給与").id]; return [c.residentTax, !!c.residentUnknown, !!c.residentInput]; };
+    it("前の年の所得も、同じ年度の実額も無い月は入力", () => eq(["2026-01", "2026-06", "2026-07", "2026-08", "2027-01", "2027-06"].map(m => at(R, D, m)),
+      [[0, true, true], [0, true, true], [20000, false, true], [20000, false, false], [20000, false, false], [R.tax[2026].residentFirst, false, false]]));
+    it("1 か月入れると、同じ年度の月は表示になる（6月は別）", () => { const { DK, RK } = filled(); eq(["2026-01", "2026-06"].map(m => at(RK, DK, m)), [[9000, false, false], [20500, false, true]]); });
+    it("分からない月があれば、払った額と可処分所得を出さず（0 円として足さない）、足りない所得の年を返す", () =>
+      eq([R.tax[2026].disposable, R.inputs[2026].from.residentPaid, R.tax[2026].residentNeeds], [null, { auto: null, locked: false }, [2024, 2025]]));
+    it("12 か月分そろえば、払った額を表示する", () => { const { RK } = filled(); eq([RK.tax[2026].residentPaid, RK.inputs[2026].from.residentPaid.locked], [9000 * 5 + 20500 + 20000 * 6, true]); });
+    const past = () => { const d = structuredClone(D); d.salary.rows = d.salary.rows.filter(r => r.ym > "2027"); Object.assign(d.tax.years, { 2024: { salary: 4000000 }, 2025: { salary: 4200000, social: 600000 }, 2026: { salary: 4500000 } }); return d; };
+    it("明細が無くても、前の 2 年の所得から表示する", () => { const r = computeAll(past()); eq([r.tax[2026].residentPaid, r.inputs[2026].from.residentPaid.locked], [r.tax[2024].residentMonthly * 5 + r.tax[2025].residentFirst + r.tax[2025].residentMonthly * 6, true]); });
+    it("明細の無い年に入れてある額は残す", () => { const d = past(); d.tax.years[2026].residentPaid = 111111; eq(computeAll(d).tax[2026].residentPaid, 111111); });
+    it("前の年の明細が途中までなら、目安を見せて入力もできる", () => { const d = structuredClone(D); d.salary.rows = d.salary.rows.filter(r => r.ym >= "2026-10"); const r = computeAll(d); eq([at(r, d, "2027-07"), r.inputs[2027].from.residentPaid.locked], [[r.tax[2026].residentMonthly, false, true], false]); });
+    it("✓ で、分からない住民税を 0 で固めない", () => { const row = { id: "x" }; ps.confirmAsActual(row, R.rows[D.salary.rows.find(r => r.ym === "2026-01").id]); eq(["residentTax" in row, row.note], [false, "実績"]); });
+    it("計算で出せずに入力した住民税だけの行は、実績のある行に数えない", () => eq([ps.hasActual({ residentTax: 5 }, { residentInput: true }), ps.hasActual({ residentTax: 5 })], [false, true]));
+  });
   describe("住民税: 同じ年度の実額を残りの月に引き継ぐ", () => {
     it("2027-01 の住民税は 2026年度の実額（2026-07 に入れた 20,000）", () => eq(byYm("2027-01").residentTax, 20000));
     it("2027-05 も 20,000", () => eq(byYm("2027-05").residentTax, 20000));
@@ -195,7 +212,7 @@ describe("給与明細の全体から年の計算（payrollYear）", () => {
   });
   describe("手取りと可処分所得", () => {
     // 明細が 12 か月そろった年は、手取りの合計（通勤手当を除く）と一致する
-    it("2026 可処分所得 = 手取りの合計 − 通勤手当", () => { let net2026 = 0; D.salary.rows.forEach(r => { if (r.ym.slice(0, 4) === "2026") net2026 += R.rows[r.id].net - R.rows[r.id].commute; }); eq(R.tax[2026].disposable, net2026); });
+    it("2026 可処分所得 = 手取りの合計 − 通勤手当（住民税が 12 か月分分かる年）", () => { const { DK, RK } = filled(); let net2026 = 0; DK.salary.rows.forEach(r => { if (r.ym.slice(0, 4) === "2026") net2026 += RK.rows[r.id].net - RK.rows[r.id].commute; }); eq(RK.tax[2026].disposable, net2026); });
     // 立替費は手取りにだけ足され、保険料・税金・ほかの月は変わらない
     it("立替費: 手取りにだけ足される", () => {
       const D2 = JSON.parse(JSON.stringify(D)), r = D2.salary.rows.find(r => r.ym === "2026-05" && r.kind === "給与"); r.reimburse = 12345;

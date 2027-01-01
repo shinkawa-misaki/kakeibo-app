@@ -13,10 +13,10 @@ export function cell(path, value, cls = "", label = ""){
   const text = cls.includes("w"), x = text ? null : fx(path);
   return `<input class="c ${cls}" data-path="${esc(path)}" value="${esc(text ? (value ?? "") : yen(value))}"${label ? ` aria-label="${esc(label)}"` : ""}${text ? "" : `${x.attr} title="${esc(x.tip)}${CALC_HINT}"`}>`;
 }
-// 空欄なら自動計算の値を薄く出す入力セル
+// 空欄なら自動計算の値を薄く出す入力セル。計算できないときは、autoVal に数字でない文（「入力」など）を渡す
 export function acell(path, value, autoVal, cls = ""){
-  const has = value !== null && value !== undefined && value !== "", x = fx(path);
-  return `<input class="c ${cls}" data-path="${esc(path)}"${x.attr} value="${has ? esc(yen(value)) : ""}" placeholder="${esc(yen(autoVal))}" title="${esc(x.tip)}${has ? "手入力（消すと自動計算に戻る）" : "自動計算"}。${CALC_HINT}">`;
+  const has = value !== null && value !== undefined && value !== "", x = fx(path), ask = !!autoVal && isNaN(autoVal);
+  return `<input class="c ${cls}" data-path="${esc(path)}"${x.attr} value="${has ? esc(yen(value)) : ""}" placeholder="${esc(ask ? autoVal : yen(autoVal))}" title="${esc(x.tip)}${ask || (has && !autoVal) ? "計算で出せないので、額を入れてください" : has ? "手入力（消すと自動計算に戻る）" : "自動計算"}。${CALC_HINT}">`;
 }
 // 自動で入る額。直せないので、入力欄にせず文字で出す
 export function fixedCell(path, text, title){

@@ -57,10 +57,12 @@ export function computeAll(D) {
   });
   // 住民税（給与天引き）: 6月〜翌5月が 1 年度。前年の所得で決まる。
   // 同じ年度の 7月以降に実額（手入力）があれば、その年度の残りの月もその額にする（決定通知の額が正）
-  const known = {};
+  const known = {}, source = {}; // source: その実額を入れた明細
+  // 給与の明細が 12 か月分そろわず、年額も入れていない年。そこから計算した翌年度の住民税は目安なので、直せるようにする
+  const partial = new Set(years.filter(y => auto[y] && auto[y].months < 12 && inputs[y].from.salary.locked));
   rows.slice().sort((a, b) => a.ym < b.ym ? -1 : 1).forEach(r => {
     const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), n = nz(r.residentTax);
-    if (r.kind !== BONUS && m !== 6 && n !== null && n > 0) known[m >= 6 ? y : y - 1] = n;
+    if (r.kind !== BONUS && m !== 6 && n !== null && n > 0) { const f = m >= 6 ? y : y - 1; known[f] = n; (source[f] ??= []).push(r.id); }
   });
   rows.forEach(r => {
     const c = calc[r.id], y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5));
@@ -69,7 +71,9 @@ export function computeAll(D) {
       const fiscal = m >= 6 ? y : y - 1, t = tax[fiscal - 1];
       if (fiscal in known && m !== 6) v = known[fiscal];
       else if (t) v = m === 6 ? t.residentFirst : t.residentMonthly;
-      else c.residentUnknown = true;
+      else if (nz(r.residentTax) === null) c.residentUnknown = true;
+      // ほかの明細の実額からも、前の年の所得からも決まらない月は、画面で入力できるようにする
+      c.residentInput = !(m !== 6 && (source[fiscal] || []).some(id => id !== r.id)) && (!t || partial.has(fiscal - 1));
     }
     const n = nz(r.residentTax);
     c.residentTax = n === null ? v : n;
@@ -85,15 +89,21 @@ export function computeAll(D) {
   });
   // 可処分所得: 住民税は明細の額を暦年で足す。給与収入を手入力した年は、明細の無い月を年度の見込みで埋める
   // （給与収入が明細の集計なら、住民税も明細の月だけにして期間をそろえる）
-  const paid = {};
-  rows.forEach(r => { if (r.kind !== BONUS) paid[r.ym] = calc[r.id].residentTax; });
+  const paid = {}, rough = new Set(); // paid: 分からない月は null、rough: 目安の月
+  rows.forEach(r => {
+    if (r.kind === BONUS) return;
+    const c = calc[r.id];
+    paid[r.ym] = c.residentUnknown ? null : c.residentTax;
+    if (c.residentInput && c.auto.residentTax && !c.residentUnknown) rough.add(r.ym);
+  });
   years.forEach(y => {
     if (!tax[y]) return;
     const { inp, from } = inputs[y], fill = !auto[y] || nz(inp.salary) !== null;
-    const sum = residentPaidInYear(y, paid, tax, fill);
+    const sum = residentPaidInYear(y, paid, tax, fill, { known, partial, rough });
     from.residentPaid = annualInput(inp.residentPaid, sum.missing ? null : sum.amount, auto[y]?.months === 12);
+    if (sum.rough) from.residentPaid.locked = false;
     if (from.residentPaid.locked) delete inp.residentPaid;
-    Object.assign(tax[y], disposableIncome(tax[y], inp.residentPaid, sum));
+    Object.assign(tax[y], disposableIncome(tax[y], inp.residentPaid, sum), { residentNeeds: sum.needs, residentRough: !!sum.rough });
   });
   return { rows: calc, tax, years, auto, inputs };
 }

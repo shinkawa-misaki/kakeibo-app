@@ -44,12 +44,12 @@ export function salaryRow(row, S, ref, stdAuto, prevTaxable) {
 // ✓（実績として確定）で計算値を書き込む項目。12月の年末調整は自動計算のときだけ
 const FIXED_FIELDS = ["std", "health", "pension", "employ", "child", "incomeTax", "residentTax"];
 export function confirmAsActual(row, calc) {
-  for (const k of [...FIXED_FIELDS, ...(calc.auto.yearEnd ? ["yearEnd"] : [])]) row[k] = calc[k];
+  for (const k of [...FIXED_FIELDS, ...(calc.auto.yearEnd ? ["yearEnd"] : [])]) if (!(k === "residentTax" && calc.residentUnknown)) row[k] = calc[k]; // 分からない住民税は 0 で固めない
   row.note = ACTUAL;
 }
 
-// 控除の額が 1 つでも入っていれば実績のある行
-export const hasActual = row => [...FIXED_FIELDS, "yearEnd"].some(k => nz(row[k]) !== null);
+// 控除の額が 1 つでも入っていれば実績のある行。calc を渡すと、計算で出せずに入力した住民税だけの行は数えない
+export const hasActual = (row, calc) => [...FIXED_FIELDS, "yearEnd"].some(k => nz(row[k]) !== null && !(k === "residentTax" && calc?.residentInput));
 export function clearActual(row) {
   for (const k of [...FIXED_FIELDS, "yearEnd"]) delete row[k];
   if (row.note === ACTUAL) row.note = PLAN;

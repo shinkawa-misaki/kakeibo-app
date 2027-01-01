@@ -541,7 +541,7 @@ eq("給与の設定: 使っている表が分かる", await js(`return [document
 /* ---------- 7. 税金: 障害者控除の選択で税額が変わる ---------- */
 await tab(5);
 eq("税金タブ: 給与タブから出る額は文字、控除は入力できる", await js(`const f = k => { const e = document.querySelector('#taxt [data-path$="|' + k + '"]'); return [e.tagName === "SPAN", (e.textContent || e.value) !== ""]; };
-  return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [true, true], [false, false]]);
+  return ["salary", "social", "withheld", "residentPaid", "lifeGeneral"].map(f);`), [[true, true], [true, true], [true, true], [false, false], [false, false]]); // 払った住民税は、前の年の所得が無いので入力
 const taxVal = () => js(`return document.querySelector(".kpi .v").textContent`);
 await js(`const s = document.querySelector('select[data-path="tax|years|${Y}|disability"]'); s.value = "一般"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
 await waitSaved();
@@ -595,6 +595,15 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
     const p = await pressGo(); eq("源泉徴収票: 給与タブの額を使っていて入れる項目が無いときは、その理由を出す", [p[0], p[1], p[2].startsWith("入れる項目がありません。給与収入（支払金額）・社会保険料は、給与タブの2024年")], [true, true, true]); if (!p[2].startsWith("入れる")) console.log(p, await js(`return document.querySelector("#slipT").innerText`));
     if (process.env.SHOT) { const { data } = await cdp("Page.captureScreenshot", {}); (await import("node:fs")).writeFileSync(process.env.SHOT, Buffer.from(data, "base64")); }
     await js(`document.querySelector("#dlg").close("cancel"); return 1;`); D1.salary.rows = rows; }
+  // 住民税: 過去の所得から出せない月は入力欄。1 か月入れると、同じ年度の月は文字になる
+  { const rows = D1.salary.rows, years = D1.tax.years;
+    D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, ym: `${Y}-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); D1.tax.years = {}; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(4);
+    const kinds = () => js(`return [...document.querySelectorAll('#salt [data-path$="|residentTax"]')].map(e => e.tagName[0]).join("")`), put = async (i, v) => { await js(`const e = document.querySelectorAll('#salt [data-path$="|residentTax"]')[${i}]; e.value = "${v}"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(200); };
+    const paid = () => js(`const e = document.querySelector('#taxt [data-path$="|residentPaid"]'); return [e.tagName, e.value || e.textContent, e.closest("tr").querySelector(".hint")?.textContent.includes("給与収入が分からない") ?? false];`);
+    eq("住民税: 出せない月は入力欄", await kinds(), "IIIIIIIIIIII"); await tab(5); eq("税金タブ: 住民税を出せない年は入力欄と理由", await paid(), ["INPUT", "", true]); await tab(4);
+    await put(0, 9000); await put(5, 12500); await put(6, 12000); eq("住民税: 入れた月と同じ年度の月は文字になる", await kinds(), "ISSSSIISSSSS");
+    await tab(5); eq("税金タブ: 住民税がそろえば合計を文字で出す", await paid(), ["SPAN", "129,500", false]); await waitSaved(); await load();
+    D1.salary.rows = rows; D1.tax.years = years; }
   delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(5); }
 // 年が 1 つしか無ければ ‹ › は押せない。2 つ目の年（翌年）の入力を足すと、› で送れて「今年へ」で戻れる
 eq("税金タブ: 年が 1 つなら前後の年には送れない", await js(`return [document.querySelector("#tyPrev").disabled, document.querySelector("#tyNext").disabled]`), [true, true]);
