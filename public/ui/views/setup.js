@@ -6,6 +6,7 @@ import { rowAssetSelect, bindRowAssets } from "../parts/rowAsset.js";
 import { startTour } from "../parts/tour.js";
 import { KINDS, kindOf, fixedKind } from "../../domain/ledger/assets.js";
 import { SETUP_NEEDS } from "../../domain/ledger/setupCheck.js";
+import { gripButton, bindDragRows } from "../parts/dragRows.js";
 import { bindAssetDelete } from "../parts/assetDelete.js";
 import { placeSelects, bindPlace } from "../parts/municipality.js";
 import { usualDay } from "../../domain/ledger/cashflow.js";
@@ -46,16 +47,18 @@ const STEPS = [
     html: D => { const O = D.overview, del = (k, r) => `<td><button class="x" data-del="${k}" data-id="${esc(r.id)}" title="削除" aria-label="${esc(r.name)} を削除">✕</button></td>`;
       return `<p>収支タブに並べる項目です。収入の入る先と支出の支払い元は、登録した資産から選びます。毎月の予算が決まっている支出は、予算も入れておけます。</p><div class="grid2">
       <div><h2>収入 <span class="sp"></span><button class="b" id="suIn">＋ 収入</button></h2><div class="scroll"><table class="frames boxed" id="suInT"><thead><tr><th class="t">項目</th><th class="t">入る先</th><th></th></tr></thead><tbody>${
-        O.incomes.map((r, i) => `<tr><td class="t">${cell(`overview|incomes|${i}|name`, r.name, "w", "収入の項目名")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
+        O.incomes.map((r, i) => `<tr><td class="t">${gripButton("in", i, r.name)}${cell(`overview|incomes|${i}|name`, r.name, "w", "収入の項目名")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
         <p class="hint">「給与」「ボーナス」には、給与タブの手取りを入れられます。名前を変えると、手取りを反映するときに同じ名前の行が新しくできます。</p></div>
       <div><h2>支出 <span class="sp"></span><button class="b" id="suEx">＋ 支出</button></h2><div class="scroll"><table class="frames boxed" id="suExT"><thead><tr><th class="t">分類</th><th class="t">小分類</th><th class="t">支払い元</th><th>予算</th><th></th></tr></thead><tbody>${
-        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${cell(`overview|expenses|${i}|group`, r.group, "w", "支出の分類")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
+        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${gripButton("ex", i, [r.group, r.name].filter(Boolean).join(" "))}${cell(`overview|expenses|${i}|group`, r.group, "w", "支出の分類")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
     bind: D => { const S = app.services, O = D.overview; bindRowAssets();
       $("#suIn").onclick = () => S.addIncome(); $("#suEx").onclick = () => S.addExpense();
       $("#view").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
         const r = (b.dataset.del === "in" ? O.incomes : O.expenses).find(x => x.id === b.dataset.id), n = Object.values(r.values).filter(v => Number(v)).length;
         if (!n || confirm(`「${r.name}」には金額が ${n} か所入っています。金額ごと削除しますか？`)) S.removeOverviewRow(b.dataset.del, r);
-      }); } },
+      });
+      bindDragRows($("#suInT"), (k, from, to) => S.moveOverviewRow(k, from, to), app.setStatus);
+      bindDragRows($("#suExT"), (k, from, to) => S.moveOverviewRow(k, from, to), app.setStatus); } },
 
   { icon: "🏷️", name: "ラベル", need: "labels",
     html: D => `<p>明細を分けるラベルです。予算の実績も、ラベルごとに数えます。</p>
@@ -72,12 +75,13 @@ const STEPS = [
     html: D => { const B = D.budget; return `<p>世帯を選ぶと、直していない予算が全国平均の額になります。次に、使う予算を選んでください。</p>
       <div class="row" style="margin-bottom:14px"><label>世帯 <select class="f" id="suHouse">${Object.entries(HOUSEHOLDS).map(([k, n]) => `<option value="${k}" ${k === (B.household || "all") ? "selected" : ""}>${n}</option>`).join("")}</select></label></div>
       <div class="row" style="margin-bottom:14px">${Object.entries(PATTERNS).map(([k, n]) => `<button class="choice ${k === B.pattern ? "on" : ""}" data-pattern="${k}" aria-pressed="${k === B.pattern}">${n}<br><b>月 ${yen(B.items.reduce((a, it) => a + planOf(it, k), 0))}</b></button>`).join("")}</div>
-      ${B.items.length ? `<div class="scroll"><table class="frames boxed"><thead><tr><th class="t">項目</th><th>通常の予算</th></tr></thead><tbody>${B.items.map((it, i) => `<tr><td class="t">${esc(it.name)}</td><td>${cell(`budget|items|${i}|normal`, it.normal)}</td></tr>`).join("")}</tbody></table></div>
+      ${B.items.length ? `<div class="scroll"><table class="frames boxed" id="suBt"><thead><tr><th class="t">項目</th><th>通常の予算</th></tr></thead><tbody>${B.items.map((it, i) => `<tr><td class="t">${gripButton("b", i, it.name)}${esc(it.name)}</td><td>${cell(`budget|items|${i}|normal`, it.normal)}</td></tr>`).join("")}</tbody></table></div>
       <p class="hint">節約・超節約は、通常の予算から自動で計算します。項目の追加や細かい調整は、予算タブでできます。</p>` : `<button class="b" id="suAvg">全国平均の項目を入れる</button>`}`; },
     bind: () => { const S = app.services;
       $("#suHouse").onchange = e => S.setBudgetHousehold(e.target.value);
       $("#suAvg") && ($("#suAvg").onclick = () => S.fillAverageBudget());
-      $("#view").querySelectorAll("[data-pattern]").forEach(b => b.onclick = () => S.setBudgetPattern(b.dataset.pattern)); } },
+      $("#view").querySelectorAll("[data-pattern]").forEach(b => b.onclick = () => S.setBudgetPattern(b.dataset.pattern));
+      bindDragRows($("#suBt"), (_, from, to) => S.moveBudgetItem(from, to), app.setStatus); } },
 
   { icon: "🩺", name: "社会保険", need: "insurance",
     html: D => { const S = D.salary.settings, ym = today().slice(0, 7);
