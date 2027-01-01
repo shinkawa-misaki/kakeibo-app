@@ -15,14 +15,13 @@ import { currentPeriod } from "../domain/ledger/cashflow.js";
 import { renderOverview } from "./views/overview.js";
 import { renderTx } from "./views/transactions.js";
 import { renderBudget } from "./views/budget.js";
-import { renderFixed } from "./views/sharedCost.js";
 import { renderSalary } from "./views/salary.js";
 import { renderTax } from "./views/tax.js";
 import { renderSetup } from "./views/setup.js";
 import { startTour } from "./parts/tour.js";
 import { needsSetup } from "../domain/ledger/document.js";
 
-const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, fixed: renderFixed, salary: renderSalary, tax: renderTax, setup: renderSetup};
+const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, salary: renderSalary, tax: renderTax, setup: renderSetup};
 
 // 画面右上の表示。操作の結果のお知らせ（setStatus）は、直後の「保存済み」で消えないよう 6 秒は前に残す
 let notice = "", noticeAt = 0;
@@ -30,7 +29,8 @@ function showSaveStatus(t){ $("#status").textContent = Date.now() - noticeAt < 6
 function setStatus(t){ notice = t; noticeAt = Date.now(); $("#status").textContent = t; }
 
 /* ---------- タブ ---------- */
-viewState.tab = (() => { try { return localStorage.getItem("kakeibo.tab") || "overview"; } catch { return "overview"; } })();
+// 前に開いていたタブ。もう無いタブ（消した固定費タブなど）を覚えていたら、収支タブを開く
+viewState.tab = (() => { try { const t = localStorage.getItem("kakeibo.tab"); return t !== "setup" && Object.hasOwn(VIEWS, t) ? t : "overview"; } catch { return "overview"; } })();
 $("#tabs").addEventListener("click", e => {
   const b = e.target.closest("button"); if (!b) return;
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
