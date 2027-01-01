@@ -1,17 +1,17 @@
 // インストールして使う版の E2E テスト: 2 台の端末に見立てた別々のブラウザ環境で、保存・同期・バックアップを確かめる
 //
-//   node tests/device.test.mjs     （Node 22 以上と Chrome。CHROME=... で場所を変えられる）
+//   node tests/ui/device.test.mjs     （Node 22 以上と Chrome。CHROME=... で場所を変えられる）
 //
-// 同期の置き場はメモリの中（tests/app_server.py）。カメラには、画面の QR コードを写した映像を流す
+// 同期の置き場はメモリの中（tests/support/app_server.py）。カメラには、画面の QR コードを写した映像を流す
 import { spawn, execFileSync } from "node:child_process";
 import { mkdtempSync, rmSync, existsSync, writeFileSync, readFileSync, appendFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { createServer } from "node:net";
-import qrcode from "../public/vendor/qrcode.js";
+import qrcode from "../../public/vendor/qrcode.js";
 
-const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..");
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), "..", "..");
 const CHROME = process.env.CHROME || ["/Applications/Google Chrome.app/Contents/MacOS/Google Chrome", "/Applications/Chromium.app/Contents/MacOS/Chromium", "/usr/bin/google-chrome", "/usr/bin/chromium"].find(existsSync);
 if (!CHROME) { console.log("Chrome が見つかりません（CHROME=... で場所を指定してください）"); process.exit(1); }
 const sleep = ms => new Promise(r => setTimeout(r, ms));
@@ -30,7 +30,7 @@ process.on("uncaughtException", async e => { console.log("NG 途中で止まり�
 execFileSync("python3", ["-c", "import sys; sys.path.insert(0, sys.argv[1]); import build_app; build_app.build(sys.argv[2], fetch=False)", ROOT, dist]);
 const port = await freePort(), cdpPort = await freePort(), BASE = `http://127.0.0.1:${port}/`;
 let server;
-const startServer = async () => { server = spawn("python3", [join(ROOT, "tests/app_server.py"), String(port), dist], { stdio: "ignore" }); procs.push(server); for (let i = 0; i < 50; i++) { try { await fetch(BASE); return; } catch { await sleep(100); } } };
+const startServer = async () => { server = spawn("python3", [join(ROOT, "tests/support/app_server.py"), String(port), dist], { stdio: "ignore" }); procs.push(server); for (let i = 0; i < 50; i++) { try { await fetch(BASE); return; } catch { await sleep(100); } } };
 await startServer();
 procs.push(spawn(CHROME, ["--headless=new", "--disable-backgrounding-occluded-windows", `--remote-debugging-port=${cdpPort}`, `--user-data-dir=${join(dir, "chrome")}`, "--no-first-run", "--no-default-browser-check",
   "--use-fake-ui-for-media-stream", "--use-fake-device-for-media-stream", `--use-file-for-fake-video-capture=${camera}`, "--window-size=1280,900", "about:blank"], { stdio: "ignore" }));
