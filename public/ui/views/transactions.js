@@ -5,7 +5,7 @@ import { bindAssetDelete } from "../parts/assetDelete.js";
 import { cell, labelOptions, assetOptions } from "../cells.js";
 import { assetBalance, canRoute, isTransfer, isOutgoing } from "../../domain/ledger/assets.js";
 import { ymOf as ym } from "../../domain/shared/calendar.js";
-import { transactionMonths, labelTotals } from "../../domain/ledger/transaction.js";
+import { transactionMonths, labelTotals, labelChoices, ALREADY_COUNTED } from "../../domain/ledger/transaction.js";
 import { parseNum } from "../../application/editing.js";
 import { formulaOf } from "../../application/arithmetic.js";
 import { openPaste, openCsv, openLabels, openDuplicates } from "../dialogs/importDialogs.js";
@@ -20,14 +20,15 @@ export function renderTx(){
   // 資産が 2 件そろうまでは、「どこから」「どこへ」と資産での絞り込みを出さない
   const assets = D.assets || [], hasAssets = canRoute(assets);
   if (!hasAssets || !assets.some(a => a.id === V.txAsset)) V.txAsset = "";
-  if (!hasAssets && V.txFilter === TRANSFER) V.txFilter = "";
+  const filterLabels = [...labelChoices(D.labels), "未分類"]; // 絞り込みも、ラベルの一覧から選ぶ
+  if (V.txFilter && ![...filterLabels, ...(hasAssets ? [TRANSFER] : [])].includes(V.txFilter)) V.txFilter = ""; // 使えない振替などで絞ったままにしない（選択欄は「すべて」と出るので）
   if (!assets.some(a => a.id === V.txAdd)) V.txAdd = assets[0]?.id || "";
   const shown = inMonth.filter(t => !V.txFilter || (V.txFilter === TRANSFER ? isTransfer(t) : !isTransfer(t) && (t.label === V.txFilter || (V.txFilter === "未分類" && !t.label))))
     .filter(t => !V.txAsset || t.asset === V.txAsset || t.transfer === V.txAsset)
     .sort((a, b) => b.date.localeCompare(a.date));
   const tot = labelTotals(inMonth);
   const byLabel = Object.entries(tot).filter(([, v]) => v).sort((a, b) => b[1] - a[1]); // 振替は labelTotals が除いている
-  const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot["計上済"] || 0);
+  const paid = byLabel.reduce((a, [, v]) => a + v, 0), spend = paid - (tot[ALREADY_COUNTED] || 0);
   const dep = inMonth.reduce((a, t) => a + (isTransfer(t) ? 0 : Number(t.deposit) || 0), 0);
   const nameOf = id => !id ? "（資産なし）" : assets.find(a => a.id === id)?.name ?? "（消した資産）";
   const max = Math.max(1, ...byLabel.map(([, v]) => v));
@@ -40,9 +41,9 @@ export function renderTx(){
   };
   $("#view").innerHTML = `
   <div class="kpis">
-    <div class="kpi"><div class="l">${V.txMonth === "all" ? "全期間" : mLabel(V.txMonth)}の変動費（計上済を除く）</div><div class="v">${yen(spend)}</div></div>
-    <div class="kpi"><div class="l">出金の合計（振替を除く）</div><div class="v">${yen(paid)}</div></div>
-    <div class="kpi"><div class="l">入金の合計（振替を除く）</div><div class="v">${yen(dep)}</div></div>
+    <div class="kpi"><div class="l">${V.txMonth === "all" ? "全期間" : mLabel(V.txMonth)}の変動費（振替のラベルを除く）</div><div class="v">${yen(spend)}</div></div>
+    <div class="kpi"><div class="l">出金の合計（⇄ 振替を除く）</div><div class="v">${yen(paid)}</div></div>
+    <div class="kpi"><div class="l">入金の合計（⇄ 振替を除く）</div><div class="v">${yen(dep)}</div></div>
     <div class="kpi"><div class="l">件数</div><div class="v">${inMonth.length}</div></div>
   </div>
   ${assetCard(assets, D.transactions)}
@@ -50,10 +51,10 @@ export function renderTx(){
   <div class="card">
     <h2>明細を追加</h2>
     <form id="txAdd" class="row">
-      <input class="f" type="date" name="date" value="${V.txMonth !== "all" && ym(today()) !== V.txMonth ? V.txMonth + "-01" : today()}" required>
+      <input class="f" type="date" name="date" aria-label="日付" value="${esc(V.txMonth !== "all" && ym(today()) !== V.txMonth ? V.txMonth + "-01" : today())}" required>
       <input class="f" name="amount" placeholder="出金" title="式も使えます（例: 1200+800）" style="width:100px">
       <input class="f" name="deposit" placeholder="入金" title="式も使えます（例: 1200+800）" style="width:90px">
-      <input class="f" name="description" placeholder="内容（例: AMAZON CO JP）" style="flex:1;min-width:160px">
+      <input class="f" name="description" aria-label="内容" placeholder="内容（例: AMAZON CO JP）" style="flex:1;min-width:160px">
       ${hasAssets ? `<select class="f" name="asset" aria-label="資産">${assetOptions(assets, V.txAdd)}</select>
       <select class="f" name="transfer" aria-label="振替の相手">${assetOptions(assets, "", { none: "振替しない" })}</select>` : ""}
       <select class="f" name="label" aria-label="ラベル">${opts(S.guessLabel(""))}</select>
@@ -69,26 +70,26 @@ export function renderTx(){
     </div>
   </div>
   <div class="card">
-    <h2>ラベル別（振替を除く）</h2>
+    <h2>ラベル別（⇄ 振替を除く）</h2>
     ${byLabel.length ? byLabel.map(([l, v]) => `<div class="hbar"><span>${esc(l)}</span><div class="track"><div class="fill" style="width:${v/max*100}%"></div></div><span class="r">${yen(v)}</span></div>`).join("") : `<p class="hint">この月の明細はまだありません。</p>`}
   </div>
   </div>
   <div class="card">
     <h2>明細一覧
-      <select class="f" id="txMonth">${months.map(m => `<option value="${m}" ${m === V.txMonth ? "selected" : ""}>${m.replace("-", "年")}月</option>`).join("")}<option value="all" ${V.txMonth === "all" ? "selected" : ""}>全期間</option></select>
-      <select class="f" id="txFilter"><option value="">すべてのラベル</option>${[...D.labels, "未分類"].map(l => `<option ${l === V.txFilter ? "selected" : ""}>${esc(l)}</option>`).join("")}${hasAssets ? `<option value="${TRANSFER}" ${V.txFilter === TRANSFER ? "selected" : ""}>⇄ 振替</option>` : ""}</select>
+      <select class="f" id="txMonth" aria-label="表示する月">${months.map(m => `<option value="${esc(m)}" ${m === V.txMonth ? "selected" : ""}>${esc(m.replace("-", "年"))}月</option>`).join("")}<option value="all" ${V.txMonth === "all" ? "selected" : ""}>全期間</option></select>
+      <select class="f" id="txFilter" aria-label="ラベルで絞る"><option value="">すべてのラベル</option>${filterLabels.map(l => `<option value="${esc(l)}" ${l === V.txFilter ? "selected" : ""}>${esc(l)}</option>`).join("")}${hasAssets ? `<option value="${TRANSFER}" ${V.txFilter === TRANSFER ? "selected" : ""}>⇄ 振替</option>` : ""}</select>
       ${hasAssets ? `<select class="f" id="txAssetFilter" aria-label="資産で絞る">${assetOptions(assets, V.txAsset, { none: "すべての資産" })}</select>` : ""}
       <span class="sp"></span><span class="hint">${shown.length} 件</span></h2>
     <div class="scroll" style="max-height:65vh"><table id="txt" class="frames boxed">
       <thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th>${hasAssets ? `<th class="t">どこから</th><th class="t">どこへ</th>` : ""}<th class="t">ラベル</th><th class="t">メモ</th><th></th></tr></thead>
       <tbody>${shown.map(t => { const i = D.transactions.indexOf(t); return `<tr class="tag-${esc(t.label)}">
-        <td class="t"><input class="c w" style="width:120px" type="date" data-path="transactions|${i}|date" value="${esc(t.date)}"></td>
+        <td class="t"><input class="c w" style="width:120px" type="date" data-path="transactions|${i}|date" value="${esc(t.date)}" aria-label="${esc(t.description)} の日付"></td>
         <td>${cell(`transactions|${i}|amount`, t.amount || null)}</td>
         <td>${cell(`transactions|${i}|deposit`, t.deposit || null)}</td>
-        <td class="t">${cell(`transactions|${i}|description`, t.description, "w")}</td>
+        <td class="t">${cell(`transactions|${i}|description`, t.description, "w", `${t.date} の明細の内容`)}</td>
         ${hasAssets ? routeCells(t, i) : ""}
-        <td class="t">${isTransfer(t) ? `<span class="fixed">⇄ 振替</span>` : `<select class="f" data-label="${i}">${opts(t.label)}</select>`}</td>
-        <td class="t">${cell(`transactions|${i}|memo`, t.memo, "w")}</td>
+        <td class="t">${isTransfer(t) ? `<span class="fixed">⇄ 振替</span>` : `<select class="f" data-label="${i}" aria-label="${esc(t.date)} ${esc(t.description)} のラベル">${opts(t.label)}</select>`}</td>
+        <td class="t">${cell(`transactions|${i}|memo`, t.memo, "w", `${t.date} ${t.description || ""} のメモ`)}</td>
         <td><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       </tbody></table></div>
   </div>`;
@@ -98,6 +99,16 @@ export function renderTx(){
   bindAssetDelete();
   $("#txFilter").onchange = e => { V.txFilter = e.target.value; app.render(); };
   const form = $("#txAdd");
+  // 追加する前の書きかけは、ほかのタブへ移っても（左右に払ってうっかり移ったときも）残す。初めの値から変えた欄だけを覚える
+  const values = () => Object.fromEntries(["date", "amount", "deposit", "description", "asset", "transfer", "label"].filter(k => form[k]).map(k => [k, form[k].value]));
+  const blank = values();
+  for (const [k, v] of Object.entries(V.txDraft)) { const e = form[k]; if (e && (e.tagName !== "SELECT" || [...e.options].some(o => o.value === v))) e.value = v; }
+  // 日付は、ほかの欄を書いていれば初めの値のままでも覚える（見る月を変えたときに、書きかけの日付がその月の 1 日に変わらないように）
+  const keepDraft = () => {
+    const now = values(), changed = Object.entries(now).filter(([k, v]) => v !== blank[k]);
+    V.txDraft = changed.length ? { ...Object.fromEntries(changed), date: now.date } : {};
+  };
+  form.addEventListener("input", keepDraft); form.addEventListener("change", keepDraft);
   // 追加する前に、どこからどこへの明細になるかを見せる
   const showRoute = () => {
     const p = $("#txRoute"); if (!p) return;
@@ -119,7 +130,7 @@ export function renderTx(){
     if (!amount && !deposit) { form.amount.focus(); return; }
     const asset = f.get("asset") || "", transfer = f.get("transfer") || "";
     if (transfer && (!asset || asset === transfer)) { app.setStatus("振替は、違う 2 つの資産を選んでください"); form.asset.focus(); return; }
-    V.txAdd = asset;
+    V.txAdd = asset; V.txDraft = {};
     const fx = Object.fromEntries(["amount", "deposit"].map(k => [k, formulaOf(f.get(k))]).filter(([, v]) => v)); // 式で入れたら、式も残す
     S.addTransaction({date: f.get("date"), amount, deposit, formulas: Object.keys(fx).length ? fx : undefined, description: f.get("description").trim() || (transfer ? "振替" : ""), label: transfer ? "" : f.get("label"), asset, transfer});
     V.txMonth = ym(f.get("date"));
@@ -134,7 +145,7 @@ export function renderTx(){
     }
     const s = e.target.closest("[data-label]");
     if (s) { const n = S.setTransactionLabel(s.dataset.label, s.value); if (n) app.setStatus(`同じ内容でラベルの無い明細 ${n} 件にも「${s.value}」を付けました`); }
-    if (e.target.type === "date") { S.edit(e.target.dataset.path, e.target.value, true); e.stopPropagation(); }
+    if (e.target.type === "date") { e.stopPropagation(); if (e.target.value) S.edit(e.target.dataset.path, e.target.value, true); else { app.render(); app.setStatus("日付は空にできません"); } } // 空の日付の明細は、どの月にも出なくなる
   };
   $("#txt").onclick = e => {
     const d = e.target.closest("[data-del]");
@@ -153,7 +164,7 @@ function assetCard(assets, transactions){
   return `<div class="card" id="assets"><h2>🏦 資産 <span class="sp"></span><button class="b" id="asAdd">＋ 資産</button></h2>
     ${assets.length ? `<div class="scroll"><table id="ast" class="frames boxed">
       <thead><tr><th class="t">名前</th><th>今の残高</th><th class="t">基準日</th><th>基準日の残高</th><th></th></tr></thead>
-      <tbody>${assets.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w")}</td><td><b class="${left[i] < 0 ? "neg" : ""}">${yen(left[i])}</b></td>
+      <tbody>${assets.map((a, i) => `<tr><td class="t">${cell(`assets|${i}|name`, a.name, "w", "資産の名前")}</td><td><b class="${left[i] < 0 ? "neg" : ""}">${yen(left[i])}</b></td>
         <td class="t"><input class="c w" type="date" data-path="assets|${i}|asOf" value="${esc(a.asOf)}" aria-label="${esc(a.name)} の基準日"></td><td>${cell(`assets|${i}|balance`, a.balance)}</td>
         <td><button class="x" data-asdel="${i}" title="削除">✕</button></td></tr>`).join("")}
       <tr class="sum"><td class="t">合計</td><td>${yen(left.reduce((x, v) => x + v, 0))}</td><td></td><td></td><td></td></tr></tbody></table></div>` : `<p>現金・銀行口座・カードなどを登録すると、残高と振替を付けられます。<b>「＋ 資産」</b>を押して、名前と今の残高を入れてください。</p>`}

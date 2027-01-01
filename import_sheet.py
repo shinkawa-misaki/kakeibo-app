@@ -143,7 +143,7 @@ def parse_transactions():
             "description": row[4].strip(),
             "balance": num(row[5]),
             "memo": row[6].strip(),
-            "label": row[7].strip(),
+            "label": "振替" if row[7].strip() == "計上済" else row[7].strip(),  # 前の名前「計上済」は「振替」にそろえる
         })
     out.sort(key=lambda t: t["date"], reverse=True)
     return out
@@ -169,6 +169,24 @@ def parse_budget():
                       "normal": num(row[2]) or 0, "saving": num(row[3]) or 0, "super": num(row[4]) or 0,
                       "labels": LABEL_MAP.get(name, [])})
     return {"pattern": "normal", "items": items}
+
+
+MAX_SEARCH_ITEMS = 20  # 2^20 通りまで（数秒）
+
+
+def full_share_items(items, totals):
+    """シートの「合計」(totals: 月 → 額) に入っていない項目（全額請求）の番号の組。少ないほうから探す（どれも全額でない組から）。
+    比べる「合計」が無いときと、項目が多すぎて組み合わせが増えすぎるときは探さず、すべて折半とみなす（()）"""
+    if not totals:
+        return ()
+    if len(items) > MAX_SEARCH_ITEMS:
+        print(f"固定費の項目が {len(items)} 個あり、全額請求の項目を探せないので、すべて折半にします", file=sys.stderr)
+        return ()
+    import itertools
+    v = lambda i, m: items[i]["values"].get(m, 0) or 0  # noqa: E731
+    whole = {m: sum(v(i, m) for i in range(len(items))) for m in totals}
+    return next((c for k in range(len(items) + 1) for c in itertools.combinations(range(len(items)), k)
+                 if all(abs(whole[m] - sum(v(i, m) for i in c) - t) < 0.01 for m, t in totals.items())), ())
 
 
 def parse_fixed():
@@ -209,19 +227,7 @@ def parse_fixed():
         start_balance = half.pop(months[0])
     # シートの「合計」に入っていない項目は折半せず全額請求している（Mac Book など）。
     # 全月で「全項目の和 − 合計」と一致する項目の組み合わせを探す
-    import itertools
-    best = ()
-    for k in range(1, len(items) + 1):
-        for combo in itertools.combinations(range(len(items)), k):
-            ok = all(
-                abs(sum(it["values"].get(m, 0) or 0 for it in items)
-                    - sum(items[i]["values"].get(m, 0) or 0 for i in combo) - t) < 0.01
-                for m, t in sheet_total.items() if m != months[0])
-            if ok:
-                best = combo
-                break
-        if best:
-            break
+    best = full_share_items(items, {m: t for m, t in sheet_total.items() if m != months[0]})
     for i in best:
         items[i]["share"] = "full"
 
@@ -331,7 +337,7 @@ def main():
         fetch()
     data = {
         "version": 1,
-        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
+        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "振替"],
         "overview": parse_overview(),
         "transactions": parse_transactions(),
         "budget": parse_budget(),

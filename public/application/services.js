@@ -1,49 +1,61 @@
 // ユースケース: 画面からの操作を受けて、ドメインのルールで文書を変え、保存を依頼する
+import { moveItem } from "../domain/shared/order.js";
 import { setPath } from "./editing.js";
+import { repairLedger } from "../domain/ledger/document.js";
 import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
-import { newIncome, newExpense, incomeRowNamed, setDay, setAllDays } from "../domain/ledger/cashflow.js";
-import { ALREADY_COUNTED, guessLabel, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
-import { newAsset, assetUses, findOtherLeg, guessKind, isLastRequired } from "../domain/ledger/assets.js";
+import { newIncome, newExpense, moveGroupedExpense, moveExpenseGroup, setExpenseGroup, renameExpenseGroup, addGroupedExpense, incomeRowNamed, setDay, setAllDays, prevMonthCopies, copyPrevMonth } from "../domain/ledger/cashflow.js";
+import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, labelGuesser, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
-import { appendNextMonth, newSharedItem } from "../domain/ledger/sharedCost.js";
 import { confirmAsActual, clearActual, copyToNextMonth, nextSalary, newBonus } from "../domain/payroll/payslip.js";
 import { computeAll } from "../domain/payroll/payrollYear.js";
 import { planNetPayReflection } from "../domain/payroll/netPayReflection.js";
-import { parsePastedText } from "../infrastructure/pasteText.js";
 
 export function createServices(store) {
   const D = () => store.doc;
   const commit = opt => store.commit(true, opt), AUTO = { auto: true };
 
+  // 資産の名前を変える前に、今の名前で決まっている種類を書いておく（名前を変えても、銀行口座が「その他」にならないように）
+  const keepAssetKind = path => { const k = path.split("|"), a = k[0] === "assets" && k[2] === "name" && D().assets?.[k[1]], kind = a && settledKind(a); if (kind) a.kind = kind; };
   // 自治体の税率を手で直したら、年 1 回の自動更新の対象から外す
   const markManualRate = path => { const k = path.split("|"); if (k[0] === "tax" && k[1] === "resident") D().tax.resident[k[2]].auto = false; };
 
   return {
     // 入力セルの値を書き込む
     // 読めない入力なら false（元の値のまま描き直す）
-    edit(path, raw, isText) { const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
+    edit(path, raw, isText) { keepAssetKind(path); const ok = setPath(D(), path, raw, isText); if (ok) { markManualRate(path); commit(); } return ok; },
 
     /* ---------- 収支概要 ---------- */
     setOverviewYear(y) { D().overview.year = y; commit(AUTO); },
     // 給料日（payday）・固定費最終引き落とし日（lastDebit）を決める。給料日は ym の月から先、引き落とし日は ym の月だけに効く。setAllDays はすべての月。入れた金額は動かさない
     setDay(key, ym, day) { setDay(D().overview, key, ym, day); commit(); },
     setAllDays(key, day) { setAllDays(D().overview, key, day); commit(); },
-    addIncome() { D().overview.incomes.push(newIncome(newId("in"))); commit(); },
-    addExpense() { D().overview.expenses.push(newExpense(newId("ex"))); commit(); },
-    removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses; list.splice(list.indexOf(row), 1); commit(); },
+    addIncome() { const r = newIncome(newId("in")); D().overview.incomes.push(r); commit(); return r; },
+    // group を渡すと、その分類の最後に足す（収支タブの分類ごとの「＋」）
+    addExpense(group) { const r = newExpense(newId("ex")); if (group === undefined) D().overview.expenses.push(r); else addGroupedExpense(D().overview.expenses, r, group); commit(); return r; },
+    // 前の月の金額を ym の月の空いている欄へ写す。写せる欄の数（prevMonthCopies）と、写した欄の数（copyPrevMonth）
+    prevMonthCopies(ym) { return prevMonthCopies(D().overview, ym).length; },
+    copyPrevMonth(ym) { const n = copyPrevMonth(D().overview, ym); if (n) commit(); return n; },
+    // 収入（kind "in"）・支出（"ex"）の行を from 番目から to 番目へ動かす
+    // 収支タブの支出: 分類ごとにまとめた並びの番号で動かし、落とした先の分類に入れる
+    moveGroupedExpense(from, to) { if (moveGroupedExpense(D().overview.expenses, from, to)) commit(); },
+    setExpenseGroup(r, group) { if (setExpenseGroup(D().overview.expenses, r, group)) commit(); },
+    moveExpenseGroup(from, to) { if (moveExpenseGroup(D().overview.expenses, from, to)) commit(); },
+    renameExpenseGroup(from, to) { if (renameExpenseGroup(D().overview.expenses, from, to)) commit(); },
+    moveOverviewRow(kind, from, to) { if (moveItem(kind === "in" ? D().overview.incomes : D().overview.expenses, from, to)) commit(); },
+    removeOverviewRow(kind, row) { const list = kind === "in" ? D().overview.incomes : D().overview.expenses, i = list.indexOf(row); if (i < 0) return; list.splice(i, 1); commit(); },
 
     /* ---------- 明細 ---------- */
-    guessLabel(desc) { return guessLabel(D().transactions, desc); },
+    guessLabel(desc) { return guessLabel(D().transactions, desc, labelChoices(D().labels)); },
     isDuplicate(p) { return isDuplicate(D().transactions, p); },
     addTransaction(input) { D().transactions.push(newTransaction(newId("tx"), input)); commit(); },
     // 同じ日で前後がまったく同じ明細を除く（{ kept, dropped }）
     dropAdjacentDuplicates(list) { return dropAdjacentDuplicates(list); },
     // 取り込む明細にラベルの推測を付ける（貼り付け・CSV 共通）
-    withGuessedLabels(list) { return list.map(p => ({...p, label: p.label || guessLabel(D().transactions, p)})); },
-    parsePasted(text) { return this.withGuessedLabels(parsePastedText(text)); },
+    withGuessedLabels(list) { const guess = labelGuesser(D().transactions, labelChoices(D().labels)); return list.map(p => ({...p, label: p.label || guess(p)})); },
     // 重複を除いて取り込む。取り込んだ明細を返す
     // 振替として取り込む明細の相手側が、ふつうの出金・入金でもう入っていれば、足さずにそちらを振替にする（二重に数えないため）
     importTransactions(list) {
@@ -57,7 +69,7 @@ export function createServices(store) {
       return { add, merged };
     },
     // ラベルの無い明細に、過去の明細から推測したラベルを付ける。付けた件数を返す
-    autoLabelTransactions() { const n = autoLabel(D().transactions); if (n) commit(); return n; },
+    autoLabelTransactions() { const n = autoLabel(D().transactions, labelChoices(D().labels)); if (n) commit(); return n; },
     // 二重に入っている明細の組 [{ keep, drop }]
     findDuplicateTransactions() { return findDuplicates(D().transactions); },
     // 組の drop を消す。残すほうにラベル・メモが無ければ、消すほうのものを引き継ぐ
@@ -82,7 +94,7 @@ export function createServices(store) {
     },
     removeAsset(i) { if (!this.assetLock(i)) { D().assets.splice(i, 1); commit(); } },
     // 種類を変える。最後の現金・銀行口座なら変えずに false
-    setAssetKind(i, kind) { const as = D().assets; if (isLastRequired(as, as[i])) return false; as[i].kind = kind; commit(); return true; },
+    setAssetKind(i, kind) { const as = D().assets; if (isLastRequired(as, as[i]) || fixedKind(as, as[i])) return false; as[i].kind = kind; commit(); return true; },
     // 収支の項目の、入る先・支払い元の資産を決める（空なら未設定）
     setRowAsset(r, id) { if (id) r.asset = id; else delete r.asset; if ("account" in r) r.account = ""; commit(); },
     setTransactionAsset(i, asset) { const t = D().transactions[i]; if (asset) t.asset = asset; else delete t.asset; commit(); },
@@ -90,14 +102,18 @@ export function createServices(store) {
     findOtherLeg(i, other) { return findOtherLeg(D().transactions, D().transactions[i], other); },
     setTransfer(i, other, drop) {
       const t = D().transactions[i]; if (other) t.transfer = other; else delete t.transfer;
-      if (drop) D().transactions.splice(D().transactions.indexOf(drop), 1);
+      const at = drop ? D().transactions.indexOf(drop) : -1; if (at >= 0) D().transactions.splice(at, 1); // 無い明細を渡されても、ほかの明細は消さない
       commit();
     },
     /* ---------- 初期設定 ---------- */
     // 最初から入っている資産に基準日を入れる（今の残高を入れれば、今日からの明細で増減する）
     initSetup(asOf) { const as = (D().assets || []).filter(a => !a.asOf); for (const a of as) a.asOf = asOf; if (as.length) commit(AUTO); },
+    // 画面が前提にしている中身の足りない家計簿を補う（描く前に毎回呼ぶ。足りていれば何もしない）
+    //   これから描くところなので、描き直しは頼まずに保存だけする
+    repairLedger() { if (D() && repairLedger(D(), new Date().getFullYear())) { store.commit(false, AUTO); return true; } return false; },
+    renameAlreadyCounted() { if (renameAlreadyCounted(D())) commit(AUTO); },
     // 名前から推測した種類を書いておく（あとで名前を変えても、種類が変わらないように）
-    fixAssetKinds() { const as = (D().assets || []).filter(a => !a.kind && guessKind(a.name) !== "other"); for (const a of as) a.kind = guessKind(a.name); if (as.length) commit(AUTO); },
+    fixAssetKinds() { const as = (D().assets || []).filter(settledKind); for (const a of as) a.kind = settledKind(a); if (as.length) commit(AUTO); },
     finishSetup() { if (D().setup) { delete D().setup; commit(); } },
     addLabel(l) { const ls = D().labels, name = l.trim(); if (!name || ls.includes(name)) return false; const at = ls.indexOf(ALREADY_COUNTED); ls.splice(at < 0 ? ls.length : at, 0, name); commit(); return true; },
     // 明細で使っているラベルは消さない（使っている件数を返す。消したら 0）
@@ -113,12 +129,7 @@ export function createServices(store) {
     resetBudgetDerived() { resetDerived(D().budget); commit(); },
     addBudgetItem() { D().budget.items.push(newBudgetItem(newId("bg"))); commit(); },
     removeBudgetItem(i) { D().budget.items.splice(i, 1); commit(); },
-
-    /* ---------- 固定・光熱費 ---------- */
-    addSharedItem() { D().fixed.items.push(newSharedItem(newId("fx"))); commit(); },
-    setShare(i, share) { D().fixed.items[i].share = share; commit(); },
-    appendSharedMonth(fallbackYm) { appendNextMonth(D().fixed, fallbackYm); commit(); },
-    removeSharedItem(i) { D().fixed.items.splice(i, 1); commit(); },
+    moveBudgetItem(from, to) { if (moveItem(D().budget.items, from, to)) commit(); },
 
     /* ---------- 給与 ---------- */
     // 次の月の給与の見込みを足し、その年を返す

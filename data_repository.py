@@ -7,6 +7,7 @@ import datetime
 import glob
 import json
 import os
+import shutil
 import threading
 
 
@@ -115,12 +116,14 @@ class JsonFileRepository:
         data = json.loads(body)  # 壊れた JSON は保存しない（ValueError）
         with self.lock:
             os.makedirs(self.backup_dir, exist_ok=True)
+            # 先に新しい版を書き切ってから差し替える（書けなかったときも data.json は前の版のまま残る）
+            tmp = write_json(self.path + ".new", data)
             if self.exists():
                 stamp = datetime.datetime.now().strftime("%Y%m%d-%H%M%S-%f")
-                os.replace(self.path, os.path.join(self.backup_dir, f"data-{stamp}.json"))
+                shutil.copy2(self.path, os.path.join(self.backup_dir, f"data-{stamp}.json"))
                 for old in sorted(glob.glob(os.path.join(self.backup_dir, "data-*.json")))[:-self.keep]:
                     os.remove(old)
-            write_json(self.path, data)
+            os.replace(tmp, self.path)
 
     def yearly_path(self, year):
         return os.path.join(self.backup_dir, "yearly", f"kakeibo-{year}.json")
@@ -146,6 +149,12 @@ class JsonFileRepository:
 
 def write_json(path, data):
     tmp = path + ".tmp"
-    with open(tmp, "w", encoding="utf-8") as f:
-        json.dump(data, f, ensure_ascii=False, indent=1)
+    try:
+        with open(tmp, "w", encoding="utf-8") as f:
+            json.dump(data, f, ensure_ascii=False, indent=1)
+    except BaseException:
+        if os.path.exists(tmp):
+            os.remove(tmp)
+        raise
     os.replace(tmp, path)
+    return path

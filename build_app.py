@@ -1,4 +1,4 @@
-"""スマホ・PC にインストールする版の家計簿を dist/ に組み立てる（AWS に置くファイル）。
+"""スマホ・PC にインストールする版の家計簿を dist/ に組み立てる（GitHub Pages に置くファイル）。
 
     python3 build_app.py             # 税率は国税庁・総務省から取る
     python3 build_app.py --no-fetch  # 取らない（アプリに組み込んだ値で計算する）

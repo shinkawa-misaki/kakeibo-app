@@ -70,7 +70,7 @@ export function parseCSV(text, sep) {
 /* ---------- 値の読み方 ---------- */
 function pad(n) { return (n < 10 ? "0" : "") + Number(n); }
 function ymd(y, mo, d) {
-  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31 && y >= 1900 && y <= 2200)) return null;
+  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= new Date(y, mo, 0).getDate() && y >= 1900 && y <= 2200)) return null; // 2/30 のような無い日は読まない
   return y + "-" + pad(mo) + "-" + pad(d);
 }
 var ERA = { "令和": 2018, "R": 2018, "平成": 1988, "H": 1988, "昭和": 1925, "S": 1925 };
@@ -88,22 +88,24 @@ export function parseDate(s) {
   if (m) return ymd(2000 + +m[1], +m[2], +m[3]);
   return null;
 }
-// "1,234" "¥1,234" "1,234円" "-500" "△500" "▲500" "(500)" "500-" "＋1,000" "１，２３４" → 数値。数字でなければ null
+// "1,234" "¥1,234" "1,234円" "-500" "¥-500" "△500" "▲500" "(500)" "500-" "＋1,000" "１，２３４" → 数値。数字でなければ null
 export function parseAmount(s) {
-  s = nfkc(s);
+  s = nfkc(s).replace(/[,¥￥$円\s]/g, ""); // 通貨の記号は、符号を見る前に外す（"¥-3,000" も負の数）
   if (!s) return null;
   var neg = /^[-−△▲]/.test(s) || /^\(.*\)$/.test(s) || /\d-$/.test(s);
-  var t = s.replace(/^[-−△▲+]/, "").replace(/^\((.*)\)$/, "$1").replace(/-$/, "").replace(/[,¥￥$円\s]/g, "");
+  var t = s.replace(/^[-−△▲+]/, "").replace(/^\((.*)\)$/, "$1").replace(/-$/, "");
   if (!/^\d+(\.\d+)?$/.test(t)) return null;
   var v = Number(t);
+  if (!isFinite(v)) return null; // 桁が多すぎて数にならない
   return neg ? -v : v;
 }
 // 入出金の区分の列の値 → "in" / "out" / null
 //   銀行: 入金・お預入れ・受入 → in、出金・お引出し・支払 → out
 //   デビット・クレジットカード: 返品・取消・キャンセル・返金 → in（お金が戻る）、利用・売上・ショッピング → out
-var REFUND = /返金|返品|取消|取り消し|キャンセル|払戻|払い戻し/;
+//   「払戻」は、銀行では預金の払い戻し（引き出し）なので out
+var REFUND = /返金|返品|取消|取り消し|キャンセル/;
 var DIR_IN = /入金|預入|預け?入れ|お?預か?り|受入|受け入れ|^入$/;
-var DIR_OUT = /出金|引出|引き出し|払出|払い出し|支払|引落|引き落とし|^出$|利用|売上|買物|ショッピング|決済/;
+var DIR_OUT = /出金|引出|引き出し|払出|払い出し|払戻|払い戻し|支払|引落|引き落とし|^出$|利用|売上|買物|ショッピング|決済/;
 export function parseDirection(s) {
   s = nfkc(s);
   if (!s) return null;

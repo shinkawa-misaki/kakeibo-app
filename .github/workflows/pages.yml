@@ -1,0 +1,74 @@
+# インストールして使う版を GitHub Pages に置く。データは端末の中だけで、Pages に届くことは無い
+# main に入ったとき・週 1 回（税率の取り直し。今年の分がそろっていれば取りにいかず、変わっていなければ置き直さない）・手で動かしたときに組み立て直す
+name: GitHub Pages
+
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "0 18 * * 0" # 月曜 3:00（日本時間）
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: pages
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - id: pages
+        uses: actions/configure-pages@v5
+      # 前に取れた税率を引き継ぐ（取れなかった項目だけ、前の値が残る）
+      # まだ置いたことが無い（404）ときだけ引き継がずに進む。ほかの失敗で進むと前の値が消えて置かれるので、止める
+      # 前に置いたコミット（build.txt）も取る。取れなければ、置いてあるものが分からないので置き直す
+      # ?run= は、Pages の配信のキャッシュから 1 つ前のものを受け取らないため
+      - name: 前の税率を取る
+        env:
+          BASE: ${{ steps.pages.outputs.base_url }}
+        run: |
+          mkdir -p dist
+          code=$(curl -sSL --retry 3 --retry-all-errors -o dist/rates.json -w '%{http_code}' "$BASE/rates.json?run=$GITHUB_RUN_ID") || code=000
+          case "$code" in
+            200) cp dist/rates.json "$RUNNER_TEMP/prev-rates.json" ;;
+            404) rm -f dist/rates.json; echo "まだ置いたことが無いので、税率は引き継がない" ;;
+            *) echo "::error::前の税率を取れませんでした（$code）"; exit 1 ;;
+          esac
+          curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/prev-build.txt" "$BASE/build.txt?run=$GITHUB_RUN_ID" || rm -f "$RUNNER_TEMP/prev-build.txt"
+      - name: 組み立てる
+        run: |
+          python3 build_app.py
+          echo "$GITHUB_SHA" > dist/build.txt # 置いたコミット。.txt は端末に入れるファイルにも版の計算にも入らない
+      # 週 1 回の実行で、置いてあるのが同じコミットで、税率の中身も変わっていなければ置き直さない。置き直すと、
+      # 空の家計簿に入る年月が変わって版が変わり、コードを変えていないのに入れた端末に「新しい版に更新」が出てしまう
+      # 比べ方は .github/scripts/same_rates.py（取り直した時刻は比べず、取得日は年だけ、読めなかった項目は有無を比べる）
+      - id: check
+        name: 置き直すかを決める
+        env:
+          EVENT: ${{ github.event_name }}
+        run: |
+          if [ "$EVENT" = schedule ] && [ -f "$RUNNER_TEMP/prev-rates.json" ] \
+            && [ "$(cat "$RUNNER_TEMP/prev-build.txt" 2>/dev/null)" = "$GITHUB_SHA" ] \
+            && python3 .github/scripts/same_rates.py "$RUNNER_TEMP/prev-rates.json" dist/rates.json; then
+            echo "置いてあるものと同じなので、置き直さない"
+            echo "skip=true" >> "$GITHUB_OUTPUT"
+          fi
+      - if: steps.check.outputs.skip != 'true'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: dist
+      - id: deployment
+        if: steps.check.outputs.skip != 'true'
+        uses: actions/deploy-pages@v4

@@ -76,13 +76,9 @@ tr.sum td{font-weight:700;background:var(--soft);border-bottom:0}
 .sticky{position:sticky;left:0;background:var(--panel);z-index:1}
 th.sticky{z-index:3;background:var(--soft)}
 tr.sum .sticky{background:var(--soft)} tr.sec .sticky{background:var(--panel)}
-.sticky2{position:sticky;left:var(--c1w,110px);background:var(--panel);z-index:1}
-th.sticky2{z-index:3;background:var(--soft)}
-tr.sum .sticky2{background:var(--soft)}
-.sticky3{position:sticky;left:var(--c12w,260px);background:var(--panel);z-index:1}
-th.sticky3{z-index:3;background:var(--soft)}
-tr.sum .sticky3{background:var(--soft)}
 input,select,textarea,button.b{font:inherit;color:inherit}
+/* スマホの入力欄は 16px 以上にする。iPhone は、それより小さい欄を押すと画面を拡大し、そのまま戻らないことがある（拡大中は左右に払ってもタブを移れない） */
+@media (max-width:600px),(max-height:500px){input,select,textarea{font-size:16px}}
 input.c{width:120px;border:1px solid var(--field);background:var(--panel);text-align:right;padding:3px 6px;border-radius:8px;font-variant-numeric:tabular-nums}
 input.c.w{width:150px;text-align:left}
 input.c:hover{background:var(--soft)}
@@ -112,22 +108,29 @@ button.p:hover{color:#fff;background:var(--accent-strong);filter:brightness(1.08
 button.b:disabled,button.b.off{opacity:.45;cursor:default;filter:none}
 button.x{border:0;background:none;color:var(--muted);cursor:pointer;padding:2px 6px;border-radius:8px}
 button.x:hover{color:var(--neg);background:var(--soft)}
+/* 行の並べ替えのつまみ（ドラッグ・↑↓ キー）。指で動かすときに画面が送られないよう touch-action を止める */
+button.grip{border:0;background:none;color:var(--muted);cursor:grab;padding:0;margin-right:2px;min-width:24px;min-height:28px;border-radius:6px;font-size:15px;line-height:1;touch-action:none;vertical-align:middle} /* 指で押せる大きさ（24px 以上） */
+button.grip:hover,button.grip:focus-visible{color:var(--accent-strong);background:var(--soft)}
+tr.dragging td{opacity:.5}
+tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}
+tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
 .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
 .grid2{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:16px}
 @media (max-width:900px){.grid2{grid-template-columns:minmax(0,1fr)}}
 @media (max-width:600px){.chart{gap:3px}.chart .vl{display:none}.chart .lb{font-size:10px}.kpi .v{font-size:20px}.card{padding:14px}}
-/* スマホ: タブは 6 つを 1 行に等分し、アイコンの下に名前。表の入力欄と余白を詰め、固定費などの項目名の列を細くする */
+/* スマホ: タブは 5 つを 1 行に等分し、アイコンの下に名前。表の入力欄と余白を詰め、項目名の列を細くする */
 @media (max-width:600px){
   .bar{gap:8px 14px;padding:10px 12px}
   #status{margin-left:auto}
-  nav{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));gap:4px;overflow:visible}
+  nav{order:3;flex:1 0 100%;display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:4px;overflow:visible}
   nav button{padding:5px 2px;font-size:11px;line-height:1.3;display:flex;flex-direction:column;align-items:center}
   nav button .i{margin:0;font-size:16px}
   th,td{padding:5px 6px}
-  /* 収支表: 固定するのは項目名（支出は小分類）の列だけにして、月の列が見えるようにする */
-  #ovt .sticky2,#ovt .sticky3,#ovt .exrow .sticky{left:auto;z-index:0} #ovt th.sticky2,#ovt th.sticky3{z-index:2}
-  #ovt .exrow .sticky2{left:0;z-index:1}
-  input.c{width:84px} input.c.w{width:116px} input.c[type=month],input.c[type=date]{width:124px!important}
+  /* 16px の文字で、千万円台の額（予算は百万円台）まで切れない幅。予算と初期設定の資産は、左右の余白と名前の欄を詰めて、前と同じ所まで見えるようにする */
+  input.c{width:108px;padding-left:4px;padding-right:4px} input.c.r{width:72px}
+  #bt input.c:not(.w){width:88px} #bt th,#bt td{padding-left:4px;padding-right:4px} #suAs input.c:not(.w){width:96px} #suAs input.c.w{width:104px}
+  input.c.w{width:116px} button.grip{width:24px;margin:0} .grip+input.c.w{width:92px} /* つまみ 24px ＋ 欄 92px ＝ ほかの欄と同じ 116px（スマホで固定する列の幅をそろえる） */
+  input.c[type=month],input.c[type=date]{width:124px!important}
   main{padding-left:10px;padding-right:10px}
   /* 住民税の自治体設定: 1 行の表を、見出しと値の 2 列に並べ替える */
   #rst thead{display:none}
@@ -147,7 +150,7 @@ button.x:hover{color:var(--neg);background:var(--soft)}
 .hbar .fill.over{background:var(--neg)}
 .hbar .r{text-align:right}
 .pill{display:inline-block;font-size:11px;padding:1px 10px;border-radius:999px;background:var(--soft);color:var(--muted)}
-.tag-計上済 td{color:var(--muted)} .tag-計上済 td>*{opacity:.55} /* 行ごとではなく中身だけ薄くする（枠線は薄くしない） */
+.tag-振替 td{color:var(--muted)} .tag-振替 td>*{opacity:.55} /* 行ごとではなく中身だけ薄くする（枠線は薄くしない） */
 .legend{display:flex;gap:14px;font-size:12px;color:var(--muted);font-weight:400}
 .legend i{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:4px;vertical-align:-1px}
 .cur td{background:var(--accent-soft)!important}
@@ -170,10 +173,40 @@ dialog.wide{max-width:960px}
 .csvmap label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .csvmap select,.csvmap input{width:100%}
 /* 収支表: 収入・支出・差引を別の枠で囲む（間に枠の無いすき間の行） */
+/* 収支表: 見るだけの表（横にはみ出さない）。行を押すと直す画面が開く。支出は分類の見出し行（grp）の下に小分類を並べる */
+#ovt{table-layout:fixed;width:100%}
+#ovt col.c-bud{width:110px} #ovt col.c-amt{width:130px} #ovt col.c-tot{width:130px}
+#ovt th small,#ovt .colhead small{display:block}
+#ovt td{height:40px}
+#ovt td.nm{overflow:hidden;white-space:nowrap}
+#ovt .nmb,#ovt .gname,#ovt td.nm .grip{display:inline-block;vertical-align:middle} #ovt .nmb{max-width:calc(100% - 30px)} #ovt .gname{max-width:calc(100% - 60px)}
+#ovt .nmb,#ovt .gname{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ovt tr.edit{cursor:pointer}
+#ovt tr.edit:hover td{background:var(--accent-soft)}
+#ovt tr.edit:hover .nmb{text-decoration:underline}
+#ovt tr.ex td.nm{padding-left:20px} /* 小分類は分類の見出しより一段下げる */
+#ovt tr.grp td{background:var(--soft);font-weight:700;border-top:1px solid var(--frame)}
+#ovt .gname{font-weight:700}
+#ovt tr.grp .add{padding:0 9px;line-height:22px;font-size:14px;background:var(--panel);margin-left:2px;vertical-align:middle}
+#ovt td.amt:empty::after,#ovt td.tot:empty::after{content:"—";color:var(--line)}
+.ovbox{max-height:none}
+.ovedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;min-width:min(440px,80vw)}
+.ovedit label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)} .ovedit label.wide{grid-column:1/-1}
+.ovedit label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
+.ovedit input.c,.ovedit select.c{width:100%;height:42px;margin:0;font-size:16px;padding:0 10px;color:var(--ink);box-sizing:border-box}
+.ovedit+.row .sp{flex:1}
+.ovedit h4.wide{grid-column:1/-1;margin:6px 0 -4px;font-size:13px;border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:600px){
+  #ovt col.c-bud{width:0} #ovt .bud{font-size:0;padding:0!important;border:0!important} /* スマホ: 予算の列は畳み、行を押した画面で見る */
+  #ovt col.c-amt{width:68px} #ovt col.c-tot{width:74px}
+  #ovt td,#ovt th{padding:5px 4px} #ovt tr.ex td.nm{padding-left:12px}
+  #ovt td.amt,#ovt td.tot{font-size:13px}
+  #ovt tr.grp .add{padding:0 5px;line-height:18px;font-size:12px;margin-left:0} #ovt .gname{max-width:calc(100% - 46px);padding:4px 1px}
+  #ovt .pc{display:none} /* スマホ: 見出しの「固定費最終」は省いて「引き落とし日」だけにする */
+}
 #ovt,.frames{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
 .frames th+th,.frames td+td{border-left:1px solid var(--line)}
 .frames th.mb,.frames td.mb{border-left:2px solid var(--frame)}
-.frames .sticky3{border-right:2px solid var(--frame)} .frames .sticky3+th,.frames .sticky3+td{border-left:0}
 .frames tr:not(.gap)>:first-child{border-left:2px solid var(--frame)}
 .frames tr:not(.gap)>:last-child{border-right:2px solid var(--frame)}
 .frames thead th{border-top:2px solid var(--frame);border-bottom:2px solid var(--frame)}
@@ -190,7 +223,7 @@ dialog.wide{max-width:960px}
 .frames tr.colhead td{background:var(--soft);font-weight:700;font-size:12px;color:var(--muted);border-bottom:2px solid var(--frame)}
 .frames tr.colhead td.cur{background:var(--accent-soft);color:var(--accent-strong)}
 .frames tbody tr.colhead:hover td{background:var(--soft)}
-/* 見出し（thead）と中身だけの表（明細・予算・固定費・給与）: 見出しの上と最後の行の下で角丸の外枠を閉じる */
+/* 見出し（thead）と中身だけの表（明細・予算・給与）: 見出しの上と最後の行の下で角丸の外枠を閉じる */
 .frames.boxed thead tr>:first-child{border-top-left-radius:12px} .frames.boxed thead tr>:last-child{border-top-right-radius:12px}
 .frames.boxed tbody tr:last-child>td{border-bottom:2px solid var(--frame)}
 .frames.boxed tbody tr:last-child>:first-child{border-bottom-left-radius:12px} .frames.boxed tbody tr:last-child>:last-child{border-bottom-right-radius:12px}
@@ -203,16 +236,21 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .guide h2{font-size:18px;margin:0 0 8px}
 .guide li{margin:8px 0}
 /* 初期設定 */
-.steps button:disabled,#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)} #ovt select.c{width:150px}
+#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)}
 #suExT th,#suExT td{padding:5px} #suExT input.c:not(.w){width:96px}
 @media (max-width:600px){ /* 資産は種類を名前の下に。支出は 1 項目を 2 段に並べる */
-  #ovt select.c{width:116px} #suAs select.c{display:block;width:116px}
+  #suAs select.c{display:block;width:116px}
   #suExT thead{display:none}
   #suExT tr{display:grid;grid-template-columns:1fr 1fr 30px;border-bottom:1px solid var(--line)}
   #suExT td{border:0!important;text-align:left} #suExT td::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
   #suExT td input.c,#suExT td input.c.w,#suExT td select.c{width:100%} #suExT td:last-child{grid-column:3;grid-row:1}
+  #suExT td:first-child{display:flex;flex-wrap:wrap;align-items:center} #suExT td:first-child::before{flex-basis:100%} #suExT td:first-child input.c.w,#suExT td:first-child select.c{width:auto;flex:1;min-width:0} /* 分類の欄はつまみと横に並べる */
+  /* 1 行を 2 段に並べるので、入る位置の線は段（td）ではなく行（tr）全体に付ける */
+  #suExT tr.drop-before td,#suExT tr.drop-after td{box-shadow:none} #suExT tr.drop-before{box-shadow:inset 0 3px 0 var(--accent)} #suExT tr.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
 }
-@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT select.c{width:min(130px,10vw)}}
+@media (min-width:901px){#suExT input.c.w{width:min(120px,9vw)} #suExT .grip+input.c.w{width:calc(min(120px,9vw) - 8px)} #suExT select.c{width:calc(min(130px,10vw) - 18px)}
+  #suInT .grip+input.c.w{width:124px}} /* つまみの分（26px）を、分類の欄と支払い元の欄・収入の項目名の欄から分けて細くし、表の幅を変えない（分類の「水道光熱」は収まる幅に残す） */
+.step-now{margin:0 0 14px;font-size:1.05rem}
 .steps{display:flex;gap:6px;flex-wrap:wrap;margin:0 0 14px}
 .steps button.on{background:var(--accent-strong);color:#fff;font-weight:700}
 .chips{display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px}
@@ -220,15 +258,31 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .choice{border:2px solid var(--line);background:var(--panel);color:inherit;font:inherit;text-align:left;border-radius:14px;padding:10px 16px;cursor:pointer;flex:1 1 150px}
 .choice.on{border-color:var(--accent-strong);background:var(--accent-soft)}
 #dlgForm h4{margin:20px 0 6px}
-.qr{background:#fff;border-radius:14px;max-width:300px;margin:0 auto}
-.qr svg{display:block;width:100%;height:auto}
-.cam{width:100%;max-height:50vh;border-radius:14px;background:#000;object-fit:cover}
 #slipT td.t{white-space:normal;min-width:110px}
 @media(max-width:700px){ /* 設定の表は、説明を下の段に回して横に送らずに見せる */
   table.setting tr{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;border-bottom:1px solid var(--line);padding:4px 0}
   table.setting,table.setting tbody{display:block}
   table.setting td{border:0;padding:2px 6px} table.setting td.hint{flex-basis:100%;white-space:normal} table.setting select.c{max-width:200px}
 }
+/* 使い方の案内（ツアー）: 部品を明るく囲み（まわりを暗くする）、吹き出しで説明する */
+#tour{position:fixed;inset:0;z-index:50}
+#tour .tour-hole{position:fixed;border-radius:14px;box-shadow:0 0 0 9999px rgba(80,50,65,.45);outline:3px solid var(--accent);transition:left .2s,top .2s,width .2s,height .2s;pointer-events:none}
+#tour .tour-tip{position:fixed;width:min(340px,calc(100vw - 24px));background:var(--panel);color:var(--ink);border-radius:var(--radius);padding:14px 18px 16px;box-shadow:0 12px 40px rgba(120,70,90,.3)}
+#tour .tour-tip h3{margin:0 0 6px;font-size:16px} #tour .tour-tip p{margin:0 0 12px} #tour .tour-tip p.hint{margin:0 0 2px}
+#tour .row{display:flex;gap:8px;align-items:center} #tour .sp{flex:1}
+@media (prefers-reduced-motion: reduce){#tour .tour-hole{transition:none}}
+/* 横に払ったときに、ブラウザが前のページへ戻らないようにする。左右に払ってタブを移ったとき、移った向きから画面を滑り込ませる（動いている間だけ、はみ出した分で画面が横に送れないようにする） */
+html,body{overscroll-behavior-x:none}
+#view.slide{transition:transform .2s ease-out,opacity .2s ease-out} #view.from-right{transform:translateX(40px);opacity:.3} #view.from-left{transform:translateX(-40px);opacity:.3}
+html:has(#view.from-right,#view.from-left,#view.slide){overflow-x:clip}
+@media (prefers-reduced-motion: reduce){#view.slide{transition:none}}
+/* 初期設定の資産: 一番上の現金・銀行口座の種類は固定（選択欄にしない） */
+#suAs .kind{display:inline-block;padding:3px 10px;border-radius:999px;background:var(--soft);color:var(--muted);font-size:12px}
+/* はじめにやること（収支タブの上） */
+.first .steps-list{list-style:none;margin:0;padding:0;display:grid;gap:8px}
+.first .steps-list li{display:flex;align-items:center;gap:10px;padding:8px 12px;border-radius:14px;background:var(--soft)}
+.first .steps-list li.ok{opacity:.65}
+.first .steps-list .mark{font-size:18px} .first .steps-list .what{flex:1}
 </style>
 </head>
 <body>
@@ -238,14 +292,14 @@ tr.dup td{opacity:.45;text-decoration:line-through}
     <button data-t="overview" class="on"><span class="i">🏠</span>収支</button>
     <button data-t="tx"><span class="i">🧾</span>明細</button>
     <button data-t="budget"><span class="i">🐷</span>予算</button>
-    <button data-t="fixed"><span class="i">💡</span>固定費</button>
     <button data-t="salary"><span class="i">💴</span>給与</button>
     <button data-t="tax"><span class="i">🏛️</span>税金</button>
   </nav>
-  <span id="status">読み込み中…</span>
+  <span id="status" role="status">読み込み中…</span>
   <button class="b" id="updateBtn" hidden>新しい版に更新</button>
-  <button class="b" id="dataBtn" title="データと同期" aria-label="データと同期" hidden>🔄</button>
-  <button class="b" id="setupBtn" title="初期設定" aria-label="初期設定" hidden>⚙️</button>
+  <button class="b" id="dataBtn" title="データ" aria-label="データ" hidden>🔄</button>
+  <button class="b" id="helpBtn" title="使い方" aria-label="使い方" hidden>❓</button>
+  <button class="b" id="setupBtn" title="設定" aria-label="設定" hidden>⚙️</button>
 </div></header>
 <main id="view"></main>
 

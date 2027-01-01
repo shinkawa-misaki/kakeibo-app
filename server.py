@@ -83,15 +83,19 @@ REPO = JsonFileRepository(os.path.join(DATA_DIR, "data.json"), os.path.join(DATA
 
 # 空の家計簿に最初から入れておく収支の項目（金額は空）。「給与」「ボーナス」は給与タブの手取りの反映先と同じ名前
 DEFAULT_INCOMES = ["給与", "ボーナス", "副業", "その他の収入"]
+# 分類は、ラベル（DEFAULT_LABELS）の名前にそろえる（収支タブの分類はラベルから選ぶ）
+DEFAULT_LABELS = ["食費", "外食費", "住居費", "光熱費", "通信費", "医療費", "課金", "交通費", "日用品", "娯楽費", "その他", "振替"]
 DEFAULT_EXPENSES = [
-    ("住居", ["家賃・住宅ローン"]),
-    ("水道光熱", ["電気", "ガス", "水道"]),
-    ("通信", ["スマホ", "インターネット"]),
-    ("保険", ["保険料"]),
-    ("生活", ["食費", "日用品", "交通費", "医療費"]),
-    ("娯楽", ["サブスク", "趣味・交際"]),
-    ("貯蓄", ["貯金・投資"]),
-    ("その他", ["クレジットカード", "その他"]),
+    ("住居費", ["家賃・住宅ローン"]),
+    ("光熱費", ["電気", "ガス", "水道"]),
+    ("通信費", ["スマホ", "インターネット"]),
+    ("食費", ["食費"]),
+    ("日用品", ["日用品"]),
+    ("交通費", ["交通費"]),
+    ("医療費", ["医療費"]),
+    ("課金", ["サブスク"]),
+    ("娯楽費", ["趣味・交際"]),
+    ("その他", ["保険料", "貯金・投資", "クレジットカード", "その他"]),
 ]
 
 
@@ -119,7 +123,8 @@ def blank_document(own_tables=True):
     return {
         "version": 1,
         "setup": True,  # 最初に開いたとき、初期設定の画面を出す（終えると消える）
-        "labels": ["食費", "外食費", "光熱費", "医療費", "課金", "交通費", "日用品", "その他", "計上済"],
+        "labels": list(DEFAULT_LABELS),
+        "migrations": ["groups"],  # 分類はもうラベルの名前なので、置き換え（domain/ledger/document.js の repairLedger）は要らない
         "overview": default_overview(datetime.date.today().year),
         "transactions": [],
         "assets": [{"id": "as1", "name": "現金", "kind": "cash", "asOf": ""}, {"id": "as2", "name": "銀行口座", "kind": "bank", "asOf": ""}],
@@ -162,7 +167,24 @@ class Handler(SimpleHTTPRequestHandler):
             self.send_header("Cache-Control", "no-cache")
         super().end_headers()
 
+    def _foreign(self):
+        """ほかのサイトからの要求なら True（403 を返し終えている）
+        - Host: DNS の向け直し（リバインディング）で、ほかのサイトの画面からデータを読まれないように、自分の住所だけを受ける
+        - 書き込み: Origin が自分でないものと、JSON と名乗らないもの（ほかのサイトのフォームや no-cors の fetch）は受けない"""
+        port = self.server.server_address[1]
+        mine = {f"127.0.0.1:{port}", f"localhost:{port}"}
+        origin = self.headers.get("Origin")
+        bad = self.headers.get("Host") not in mine
+        if self.command in ("PUT", "POST"):
+            bad = bad or (origin is not None and origin not in {f"http://{h}" for h in mine}) \
+                or not (self.headers.get("Content-Type") or "").startswith("application/json")
+        if bad:
+            self._json(403, '{"error":"forbidden"}')
+        return bad
+
     def do_GET(self):
+        if self._foreign():
+            return None
         if self.path == "/api/data":
             return self._json(200, load())
         if self.path == "/api/deduction-rates":
@@ -170,6 +192,8 @@ class Handler(SimpleHTTPRequestHandler):
         return super().do_GET()
 
     def do_PUT(self):
+        if self._foreign():
+            return None
         if self.path != "/api/data":
             return self._json(404, '{"error":"not found"}')
         n = int(self.headers.get("Content-Length", 0))
@@ -177,12 +201,16 @@ class Handler(SimpleHTTPRequestHandler):
             REPO.save(self.rfile.read(n))
         except ValueError as e:
             return self._json(400, json.dumps({"error": str(e)}))
+        except OSError as e:  # ディスクがいっぱいなど。data.json は前の版のまま残っている
+            return self._json(500, json.dumps({"error": str(e)}, ensure_ascii=False))
         today = datetime.date.today()
         if (today.month, today.day) == (12, 31):  # 大みそかの入力も 1 年分のバックアップに入れる
             backup_year()
         return self._json(200, '{"ok":true}')
 
     def do_POST(self):
+        if self._foreign():
+            return None
         if self.path == "/api/deduction-rates/this-year" and NO_FETCH:
             return self._json(200, read_rates())
         if self.path in ("/api/deduction-rates/refresh", "/api/deduction-rates/this-year"):  # 「今すぐ取る」／自治体を選んだとき

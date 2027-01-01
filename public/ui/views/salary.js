@@ -5,8 +5,8 @@ import { $, yen, esc, dLabel, ymLabel } from "../format.js";
 import { cell, acell, rcell, fixedCell, payCell } from "../cells.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual, ACTUAL, PLAN } from "../../domain/payroll/payslip.js";
-import { ratesFor, dependentsFor, fetchedYears, KYOKAI, HEALTH_KINDS, CARE_KINDS, EMPLOY_KINDS } from "../../domain/payroll/payrollTables.js";
-import { PREF_NAMES } from "../../domain/tax/municipalities.js";
+import { ratesFor, dependentsFor, fetchedYears } from "../../domain/payroll/payrollTables.js";
+import { insuranceRows } from "../parts/insurance.js";
 import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
@@ -27,9 +27,7 @@ export function renderSalary(){
   const S = SL.settings;
   // 設定に見せる料率: 今年なら今月、ほかの年なら 12月の支給分
   const now = new Date(), rm = V.salYear === now.getFullYear() ? `${V.salYear}-${String(now.getMonth() + 1).padStart(2, "0")}` : `${V.salYear}-12`;
-  const q = ratesFor(S, rm), dep = dependentsFor(S, D.tax.years[V.salYear], V.salYear, tot("gross")), kyokai = S.healthKind === KYOKAI;
-  const rate = k => q.auto[k] ? fixedCell(`salary|settings|${k}`, String(q[k]), "公式の資料から自動で入れた値") : rcell(`salary|settings|${k}`, S[k]);
-  const pick = (k, opts, none) => `<select class="c" data-path="salary|settings|${k}">${opts.map(o => `<option value="${o}" ${(S[k] || "") === o ? "selected" : ""}>${o || none}</option>`).join("")}</select>`;
+  const q = ratesFor(S, rm), dep = dependentsFor(S, D.tax.years[V.salYear], V.salYear, tot("gross"));
   // 使っている表と料率、取った日
   const tableInfo = () => {
     const I = app.rates.info.payroll || {}, ys = (k, u) => { const l = fetchedYears(k); return l.length ? l.map(y => y + u).join("・") : "組み込みの表"; };
@@ -46,22 +44,22 @@ export function renderSalary(){
   </div>
   <div class="card">
     <h2>月別の内訳 <span class="sp"></span><span class="legend"><span><i style="background:var(--pos)"></i>手取り</span><span><i style="background:var(--out)"></i>社会保険</span><span><i style="background:var(--neg)"></i>税金</span></span></h2>
-    <div class="chart">${rows.map((r, i) => { const c = cs[i], h = v => `${Math.max(0, v) / max * 85}%`; return `<div class="col" title="${r.ym} ${r.kind}: 手取り ${yen(c.net)} / 社保 ${yen(c.social)} / 税 ${yen(c.incomeTax + c.residentTax)}">
+    <div class="chart">${rows.map((r, i) => { const c = cs[i], h = v => `${Math.max(0, v) / max * 85}%`; return `<div class="col" title="${esc(r.ym)} ${esc(r.kind)}: 手取り ${yen(c.net)} / 社保 ${yen(c.social)} / 税 ${yen(c.incomeTax + c.residentTax)}">
       <div class="vl">${(c.net / 10000).toFixed(1)}万</div>
       <div class="stack" style="height:100%;justify-content:flex-start"><div style="height:${h(c.net)};background:var(--pos)"></div><div style="height:${h(c.social)};background:var(--out)"></div><div style="height:${h(c.incomeTax + c.residentTax)};background:var(--neg)"></div></div>
       <div class="lb">${ymLabel(r.ym)}${r.kind === "賞与" ? "賞" : ""}</div></div>`; }).join("")}</div>
   </div>
   <div class="card">
     <h2>給与明細
-      <select class="f" id="salYear">${years.map(y => `<option ${y === V.salYear ? "selected" : ""}>${y}</option>`).join("")}</select>
+      <select class="f" id="salYear" aria-label="表示する年">${years.map(y => `<option ${y === V.salYear ? "selected" : ""}>${y}</option>`).join("")}</select>
       <span class="sp"></span>
       <button class="b" id="addMonth">＋ 月</button><button class="b" id="addBonus">＋ 賞与</button>
       <button class="b" id="toOverview">収支概要に手取りを反映</button></h2>
     <div class="scroll" style="max-height:65vh"><table id="salt" class="frames boxed">
       <thead><tr><th class="t sticky">月</th><th class="t">種別</th><th>総支給</th><th>通勤手当</th><th title="立て替えた経費の精算。保険料と税金はかからず、手取りにだけ足す">立替費</th><th>標準報酬</th><th>健康保険</th><th>厚生年金</th><th>雇用保険</th><th>子ども・子育て<br>支援金</th><th>社保計</th><th>所得税</th><th>住民税</th><th title="12月の給与で精算（＋還付／−徴収）">年末調整</th><th>手取り</th><th class="t">実績／見込み</th><th></th></tr></thead>
       <tbody>${rows.map((r, k) => { const i = SL.rows.indexOf(r), c = cs[k], p = f => `salary|rows|${i}|${f}`, ed = V.editSlip === r.id; return `<tr>
-        <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}"></td>
-        <td class="t"><select class="f" data-kind="${i}"><option ${r.kind === "給与" ? "selected" : ""}>給与</option><option ${r.kind === "賞与" ? "selected" : ""}>賞与</option></select></td>
+        <td class="t sticky"><input class="c w" style="width:110px" type="month" data-path="${p("ym")}" value="${esc(r.ym)}" aria-label="${esc(r.ym)} ${esc(r.kind)} の年月"></td>
+        <td class="t"><select class="f" data-kind="${i}" aria-label="${esc(r.ym)} の種別"><option ${r.kind === "給与" ? "selected" : ""}>給与</option><option ${r.kind === "賞与" ? "selected" : ""}>賞与</option></select></td>
         <td>${cell(p("gross"), r.gross)}</td><td>${cell(p("commute"), r.commute || null)}</td><td>${cell(p("reimburse"), r.reimburse || null)}</td>
         <td>${payCell(p("std"), r.std, c.std, ed)}</td><td>${payCell(p("health"), r.health, c.health, ed)}</td>
         <td>${payCell(p("pension"), r.pension, c.pension, ed)}</td><td>${payCell(p("employ"), r.employ, c.employ, ed)}</td>
@@ -84,12 +82,7 @@ export function renderSalary(){
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
     <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。入力欄になっていない数字は自動で入り、支給月に合わせて変わります</p>
     <div class="scroll"><table class="setting">
-      <tr><td class="t">健康保険</td><td class="t">${pick("healthKind", HEALTH_KINDS, "健康保険組合・共済など")}</td><td class="t hint">${kyokai ? `${pick("healthPref", ["", ...PREF_NAMES], "都道府県を選ぶ")} 勤め先の支部の都道府県（保険証・資格情報の「全国健康保険協会 ○○支部」）` : "協会けんぽなら、選ぶと料率が自動で入る"}</td></tr>
-      ${kyokai ? `<tr><td class="t">介護保険</td><td class="t">${pick("care", CARE_KINDS, "対象外（40歳未満・65歳以上）")}</td><td class="t hint">40〜64歳は健康保険料に足される</td></tr>` : ""}
-      <tr><td class="t">健康保険料率 %</td><td>${rate("healthRate")}</td><td class="t hint">${q.auto.healthRate ? "協会けんぽの保険料額表から" : `組合ごとに違い、まとめて公表されていないので手入力。子ども・子育て支援金は含めない（明細の「健保＋支援金」の料率から支援金率を引いた値）。介護保険（40歳〜）があれば足す`}</td></tr>
-      <tr><td class="t">厚生年金保険料率 %</td><td>${rate("pensionRate")}</td><td class="t hint">18.3% の半分</td></tr>
-      <tr><td class="t">雇用保険料率 %</td><td>${rate("employRate")}</td><td class="t hint">${pick("employKind", EMPLOY_KINDS, "一般の事業")} 総支給＋通勤手当にかける</td></tr>
-      <tr><td class="t">子ども・子育て支援金率 %</td><td>${rate("childRate")}</td><td class="t hint">2026年5月支給分から</td></tr>
+      ${insuranceRows(S, q)}
       <tr><td class="t">扶養親族等の数</td><td>${dep.locked ? fixedCell("salary|settings|dependents", String(dep.n), "税金タブの家族の入力から数えた人数") : rcell("salary|settings|dependents", S.dependents)}</td><td class="t hint">源泉徴収税額表（甲欄）の列。税金タブの ${rm.slice(0, 4)}年の配偶者・扶養・障害者などから数える${dep.locked ? "" : "（家族の入力が無いので、ここに入れた人数を使用中）"}</td></tr>
     </table></div>
     <p class="hint" id="payInfo">${tableInfo()}</p>
@@ -106,7 +99,7 @@ export function renderSalary(){
   $("#toOverview").onclick = reflectToOverview;
   $("#salt").onchange = e => {
     const k = e.target.closest("[data-kind]"); if (k) Svc.setPayslipKind(k.dataset.kind, k.value);
-    if (e.target.type === "month") { Svc.edit(e.target.dataset.path, e.target.value, true); e.stopPropagation(); }
+    if (e.target.type === "month") { e.stopPropagation(); if (e.target.value) Svc.edit(e.target.dataset.path, e.target.value, true); else { app.render(); app.setStatus("年月は空にできません"); } } // 空の年月の行は、どの年にも出なくなる
   };
   $("#salt").onclick = e => {
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");

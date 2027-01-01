@@ -2,7 +2,7 @@
 export const $ = (s, el = document) => el.querySelector(s);
 export const yen = v => (v == null || v === "" || isNaN(v)) ? "" : Math.round(Number(v)).toLocaleString("ja-JP");
 export const sgn = v => v < 0 ? "neg" : "pos";
-export const esc = s => String(s ?? "").replace(/[&<>"]/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]));
+export const esc = s => String(s ?? "").replace(/[&<>"']/g, c => ({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
 export const today = () => { const d = new Date(); return new Date(d - d.getTimezoneOffset() * 60000).toISOString().slice(0, 10); }; // この端末の日付
 export const mLabel = m => `${Number(m.slice(5))}月`;
 export const dLabel = d => `${Number(d.slice(5,7))}/${Number(d.slice(8))}`;

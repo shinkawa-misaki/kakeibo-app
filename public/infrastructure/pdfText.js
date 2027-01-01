@@ -1,5 +1,5 @@
 // PDF の文字を、紙の上の位置つきで取り出す（pdf.js。端末の中だけで読み、どこにも送らない）
-// 返り値: [[{ s, x, y, w }], ...]（ページごと。x・y は左上から、y は文字の下端）
+// 返り値: [[{ s, x, y, w }], ...]（ページごと。width は紙の幅。x・y は左上から、y は文字の下端）
 const BASE = new URL("../vendor/pdfjs/", import.meta.url).href;
 
 export class PdfPasswordError extends Error {
@@ -13,7 +13,7 @@ export async function readPdf(data, password, cMapUrl = BASE + "cmaps/") { // cM
   try {
     const doc = await task.promise, pages = [];
     for (let i = 1; i <= Math.min(doc.numPages, 10); i++) {
-      const page = await doc.getPage(i), v = page.getViewport({ scale: 1 }), items = [];
+      const page = await doc.getPage(i), v = page.getViewport({ scale: 1 }), items = Object.assign([], { width: v.width });
       for (const t of (await page.getTextContent()).items) {
         if (!t.str?.trim()) continue;
         const m = P.Util.transform(v.transform, t.transform);
