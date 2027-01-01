@@ -119,6 +119,18 @@ await load();
   await choose("#suInT [data-row-asset]", "as2"); const n2 = await need(); await route("#suInT"); const n3 = await need(); await route("#suExT");
   eq("初期設定: 入る先と支払い元を、すべての項目で選ぶまで次へ進めない", [n1, n2[1].includes("入る先"), n3, await need()],
     [[true, "「給与」「ボーナス」「副業」ほか 1 件の入る先を選んでください。使わない項目は ✕ で消せます。"], true, [true, "「家賃・住宅ローン」「電気」「ガス」ほか 13 件の支払い元を選んでください。使わない項目は ✕ で消せます。"], [false, ""]]);
+  // 初期設定でも、収入・支出の行をつまみのドラッグと ↑↓ キーで並べ替えられる（確かめたら元に戻す）
+  { const names = async k => (await serverDoc()).overview[k].map(r => r.name), key = async (sel, k) => { await js(`document.querySelector('${sel}').focus(); return 1;`); await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, code: k, windowsVirtualKeyCode: k === "ArrowUp" ? 38 : 40 }); await waitSaved(); };
+    const ex0 = await names("expenses"); await key('#suExT .grip[data-i="0"]', "ArrowDown"); const ex1 = await names("expenses");
+    await key('#suExT .grip[data-i="1"]', "ArrowUp");
+    const in0 = await names("incomes"), pos = sel => js(`const e = document.querySelector('${sel}'); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
+    const [x, y] = await pos('#suInT .grip[data-i="0"]'), [, ty] = await pos('#suInT .grip[data-i="1"]'), [, y0] = await pos('#suInT .grip[data-i="0"]');
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y: y0, button: "left", buttons: 1, clickCount: 1 });
+    for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x, y: y0 + (ty - y0 + 8) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y: ty + 8, button: "left", buttons: 0, clickCount: 1 }); await waitSaved(); const in1 = await names("incomes");
+    await key('#suInT .grip[data-i="1"]', "ArrowUp");
+    eq("初期設定: 支出は ↑↓ キー、収入はつまみのドラッグで並べ替えられ、戻せる", [ex1, in1, await names("expenses"), await names("incomes")],
+      [[ex0[1], ex0[0], ...ex0.slice(2)], [in0[1], in0[0], ...in0.slice(2)], ex0, in0]); }
   await press("#suNext"); await js(`document.querySelector("#suLabel [name=label]").value = "ペット"; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150);
   const labels = () => q(`[...document.querySelectorAll("#suLabels .chip")].map(e => e.firstChild.textContent)`), l1 = await labels(); await js(`[...document.querySelectorAll("#suLabels .chip")].find(e => e.textContent.startsWith("ペット")).querySelector("button").click(); return 1;`); await sleep(150);
   eq("初期設定: ラベルは「振替」の前に足され、消せる", [l1.slice(-2), (await labels()).includes("ペット")], [["ペット", "振替"], false]);
@@ -127,6 +139,12 @@ await load();
   eq("初期設定: ラベルが 1 つも無いと、次へ進めない", [nl[0], nl[1], (await need())[0]], [true, "ラベルを 1 つ以上足してください。", false]);
   for (const l of keep.slice(1, -1)) { await js(`document.querySelector("#suLabel [name=label]").value = ${JSON.stringify(l)}; document.querySelector("#suLabel button").click(); return 1;`); await sleep(150); }
   await press("#suNext"); await press('[data-pattern="saving"]'); eq("初期設定: 予算を選べる", [await step(), await q(`document.querySelector(".choice.on").textContent.slice(0, 2)`)], ["予算", "節約"]); await press('[data-pattern="normal"]');
+  { if (!await q(`!!document.querySelector("#suBt")`)) await press("#suAvg"); // 予算の項目が無ければ全国平均の項目を入れる
+    const bn = async () => (await serverDoc()).budget.items.map(it => it.name), b0 = await bn();
+    await js(`document.querySelector('#suBt .grip[data-i="0"]').focus(); return 1;`); await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowDown", code: "ArrowDown", windowsVirtualKeyCode: 40 }); await waitSaved();
+    const b1 = await bn(), f = await q(`[document.activeElement?.closest("table")?.id, document.activeElement?.dataset.i]`);
+    await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: "ArrowUp", code: "ArrowUp", windowsVirtualKeyCode: 38 }); await waitSaved();
+    eq("初期設定: 予算の項目も ↑↓ キーで並べ替えられ、フォーカスは動かした行に残る", [b0.length > 1, b1, f, await bn()], [true, [b0[1], b0[0], ...b0.slice(2)], ["suBt", "1"], b0]); }
   // 社会保険: 種類を選ぶまで進めない。協会けんぽは支部を選ぶと料率が自動で入る。共済組合・その他は手入力の料率
   const kindSel = '#suIns [data-path="salary|settings|healthKind"]', ins = () => q(`[...document.querySelectorAll("#suIns tr")].map(r => r.cells[0].textContent)`);
   await press("#suNext"); const i0 = [await step(), await need(), await q(`[...document.querySelector('${kindSel}').options].map(o => o.textContent)`), await ins()];
