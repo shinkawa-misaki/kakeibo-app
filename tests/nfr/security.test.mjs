@@ -7,7 +7,7 @@ import { spec, ROOT, PUBLIC } from "../lib/spec.mjs";
 import { publicFiles, readPublic, stripComments, renderAll } from "./support/render.mjs";
 import { currentLedger } from "./support/ledgers.mjs";
 
-const { describe, it, eq, ok, rejects, done, known } = spec("nfr/security");
+const { describe, it, eq, ok, rejects, done } = spec("nfr/security");
 // describe は async にできないので、使うモジュールはここで読む
 const { esc } = await import(join(PUBLIC, "ui/format.js"));
 const { openRoom, newCode, parseCode, RoomError } = await import(join(PUBLIC, "infrastructure/syncRoom.js"));
@@ -101,17 +101,15 @@ describe("eval などの、文字をコードとして動かす仕組みを使�
 });
 
 describe("利用者の文字は、エスケープしてから画面の HTML に入れる", () => {
-  it("esc は & < > \" をエスケープする", () => {
-    eq(esc(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;'&lt;/a&gt;");
+  it("esc は & < > \" ' をエスケープする", () => {
+    eq(esc(`<a href="x">&'</a>`), "&lt;a href=&quot;x&quot;&gt;&amp;&#39;&lt;/a&gt;");
     eq([esc(null), esc(undefined), esc(0), esc(12)], ["", "", "0", "12"]);
   });
-  // esc は ' を逃がさない。属性をすべて " で囲んでいれば、' からは抜け出せない。その前提を確かめる
-  it("画面の HTML の属性に、' で囲んだ値（='${...}'）は無い（esc が ' を逃がさなくても、属性から抜け出せない）", () => {
+  // esc は ' も逃がすが、属性は " で囲む決まりにしておく（ほかのエスケープの仕方の部品を足しても安全なように）
+  it("画面の HTML の属性に、' で囲んだ値（='${...}'）は無い", () => {
     const found = code.filter(f => f.startsWith("ui/")).flatMap(f => [...src[f].matchAll(/=\s*'[^']*\$\{/g)].map(m => `${f}: ${m[0]}`));
     eq(found, []);
   });
-  // 本物の問題（報告済み・今は攻撃できない）: esc は ' を &#39; にしない。' で囲んだ属性を書くと、そこから抜け出せる
-  known("esc は ' もエスケープする", () => eq(esc("'"), "&#39;"), "esc が ' を逃がさない");
 
   const X = `"'><img src=x onerror=alert(1)>`;
   it("入力セルと選択肢の部品（cell・acell・rcell・fixedCell・labelOptions・assetOptions）は、利用者の文字をタグとして出さない", async () => {

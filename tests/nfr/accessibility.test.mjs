@@ -77,30 +77,14 @@ describe("アイコンだけのボタン（❓⚙️✕‹› など）に、読
 
 describe("入力欄（input・select・textarea）に、読み上げる名前がある", () => {
   // 報告済み: 名前が無い欄（placeholder だけ・見出しだけ）。直したらここから消す
-  const KNOWN = [
-    'name="description" placeholder="内容（例: AMAZON CO JP）"', // 明細タブ「明細を追加」の内容の欄（placeholder だけ）
-    'id="pasteText"',                                              // 貼り付けのダイアログの欄（placeholder は例の文字だけ）
-    'id="lblText"',                                                // ラベルを編集のダイアログの欄（見出し h3 だけ）
-  ];
-  const known = t => KNOWN.some(k => t.includes(k));
-  it("描いた画面の入力欄（報告済みの 3 つを除く）", () => {
-    const bad = Object.entries(rendered).flatMap(([k, h]) => audit(h).fields.filter(t => !known(t)).map(t => `${k}: ${t}`));
+  it("描いた画面の入力欄", () => {
+    const bad = Object.entries(rendered).flatMap(([k, h]) => audit(h).fields.map(t => `${k}: ${t}`));
     ok(!bad.length, bad.join("\n     "));
   });
-  it("index.html と ui の JS に書いた入力欄（CSV の列・源泉徴収票など、描いて調べられないダイアログも含む。報告済みの 3 つを除く）", () => {
-    const bad = sources.flatMap(([f, s]) => audit(s, { source: true }).fields.filter(t => !known(t)).map(t => `${f}: ${t}`));
+  it("index.html と ui の JS に書いた入力欄（CSV の列・源泉徴収票など、描いて調べられないダイアログも含む）", () => {
+    const bad = sources.flatMap(([f, s]) => audit(s, { source: true }).fields.map(t => `${f}: ${t}`));
     ok(!bad.length, bad.join("\n     "));
   });
-  it("報告済みの例外は、今も名前が無い欄だけを並べている（直ったら例外を消す）", () => {
-    const now = sources.flatMap(([, s]) => audit(s, { source: true }).fields);
-    for (const k of KNOWN) ok(now.some(t => t.includes(k)), `もう直っている: ${k}`);
-  });
-  // 本物の問題（報告済み）: 上の 3 つの欄に名前が無い。直すと決めたら KNOWN を消して、これを戻す
-  // it("描いた画面とソースのすべての入力欄に、名前がある（例外なし）", () => {
-  //   const bad = [...Object.entries(rendered).flatMap(([k, h]) => audit(h).fields.map(t => `${k}: ${t}`)),
-  //     ...sources.flatMap(([f, s]) => audit(s, { source: true }).fields.map(t => `${f}: ${t}`))];
-  //   ok(!bad.length, bad.join("\n     "));
-  // });
   // 文字の入力セル cell(path, value, "w…") は title を付けないので、4 つ目の引数（読み上げの名前）が要る
   it("文字の入力セル（cell の 3 つ目が \"w\" を含む）には、どの呼び出しでも読み上げの名前（4 つ目の引数）を渡している", () => {
     const calls = [];

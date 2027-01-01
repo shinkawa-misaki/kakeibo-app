@@ -9,7 +9,7 @@ import * as fs from "../../public/domain/ledger/firstSteps.js";
 import * as sc from "../../public/domain/ledger/sharedCost.js";
 import * as na from "../../public/domain/ledger/nationalAverage.js";
 import * as as from "../../public/domain/ledger/assets.js";
-import { needsSetup, isLedger, sameLedger, mergeLedgers, newLedger } from "../../public/domain/ledger/document.js";
+import { needsSetup, isLedger, sameLedger, mergeLedgers, newLedger, repairLedger } from "../../public/domain/ledger/document.js";
 import { extractYear, hasYear, yearToArchive } from "../../public/domain/ledger/yearArchive.js";
 
 const { describe, it, eq, done } = spec("domain/ledger");
@@ -65,6 +65,15 @@ describe("明細（transaction）", () => {
   });
 
   describe("ラベルの推測（guessLabel）", () => {
+    it("材料を 1 回だけ作る labelGuesser は、1 件ずつの guessLabel と同じ答え", () => {
+      const l = past(), qs = [{ description: "PE ミドリデンキ", amount: 9000 }, { description: "カード ATM190001", deposit: 30000 }, { description: "V111111 MOBILE SUICA APPLE", amount: 3000 }, "UNKNOWN", ""];
+      const guess = tx.labelGuesser(l);
+      eq(qs.map(guess), qs.map(q => tx.guessLabel(l, q)));
+    });
+    it("推測する明細そのものは、材料に数えない", () => {
+      const l = [{ date: "2026-12-01", amount: 100, description: "ONLY ONE", label: "食費" }];
+      eq([tx.guessLabel(l, l[0]), tx.labelGuesser(l)(l[0])], ["", ""]);
+    });
     it("ラベルは一番多いもの", () => eq(tx.guessLabel(list(), "Super Market"), "食費"));
     it("知らない内容は空", () => eq(tx.guessLabel(list(), "UNKNOWN"), ""));
     it("内容が空なら推測しない", () => eq(tx.guessLabel(list(), ""), ""));
@@ -117,6 +126,10 @@ describe("明細（transaction）", () => {
     it("番号の無い明細は「折半」のメモがあれば半分の金額でも同じ", () => {
       const a = { date: "2026-12-01", amount: 1000, deposit: 0, description: "GAS" };
       eq([tx.sameTransaction(a, { ...a, amount: 500 }), tx.sameTransaction(a, { ...a, amount: 500, memo: "折半" })], [false, true]);
+    });
+    it("日付が違えば、同じ内容・同じ金額でも二重にしない。同じ日の 3 件目も、残した 1 件目の二重", () => {
+      const a = { date: "2026-12-01", amount: 500, description: "SHOP" }, b = { ...a, date: "2026-12-02" }, c = { ...a }, d = { ...a };
+      eq(tx.findDuplicates([a, b, c, d]).map(p => [p.keep, p.drop]), [[a, c], [a, d]]);
     });
     it("明細が無ければ二重も無い", () => eq([tx.findDuplicates([]), tx.isDuplicate([], { date: "d", amount: 1 })], [[], false]));
     it("重複（表記ゆれも同じとみなす）", () => eq(tx.isDuplicate(list(), { date: "2026-11-03", amount: 800, deposit: 0, description: "SUPER MARKET" }), true));
@@ -386,6 +399,14 @@ describe("はじめにやること（firstSteps）", () => {
 describe("家計簿の文書（document）", () => {
   const led = (o = {}) => ({ labels: [], transactions: [], overview: { year: 2026, incomes: [], expenses: [] }, budget: { items: [] }, fixed: { months: [], items: [], refunds: {}, halfAdjust: {} }, salary: { settings: {}, rows: [] }, tax: { years: {}, resident: [] }, ref: {}, ...o });
   const y = n => led({ overview: { year: n, incomes: [], expenses: [] } });
+  it("中身の足りない家計簿を補う: 収支の行の金額の欄を空で作り、住民税の設定が無ければ標準の税率の行（2023 年度までと 2024 年度から）を足す。足りていれば何もしない", () => {
+    const d = led({ overview: { year: 2026, incomes: [{ id: "a" }], expenses: [{ id: "b", values: { "2026-01-27": 5 } }] } });
+    const first = repairLedger(d, 2027);
+    eq([first, d.overview.incomes[0].values, d.overview.expenses[0].values, d.tax.resident], [true, {}, { "2026-01-27": 5 }, [
+      { from: 2000, designated: false, cityRate: 6, prefRate: 4, flatCity: 3500, flatPref: 1500 },
+      { from: 2024, designated: false, cityRate: 6, prefRate: 4, flatCity: 3000, flatPref: 2000 }]]);
+    eq(repairLedger(d, 2027), false);
+  });
   it("初期設定: 空の家計簿だけで出す。使い始めていれば出さない", () => { const d = (setup, t = [], r = []) => needsSetup({ setup, transactions: t, salary: { rows: r } }); eq([d(true), d(undefined), d(true, [1]), d(true, [], [1])], [true, false, false, false]); });
   it("家計簿の形か", () => eq([isLedger(led()), isLedger({}), isLedger(null), isLedger([]), isLedger({ ...led(), transactions: {} })], [true, false, false, false, false]));
   it("見ている年は同期しない", () => eq([sameLedger(y(2025), y(2026)), mergeLedgers(y(2024), y(2025), y(2026), false).overview.year], [true, 2025]));
