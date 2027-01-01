@@ -1,8 +1,7 @@
-"""スマホ・PC にインストールする版の家計簿を dist/ に組み立てる（AWS に置くファイル）。
+"""スマホ・PC にインストールする版の家計簿を dist/ に組み立てる（GitHub Pages に置くファイル）。
 
     python3 build_app.py             # 税率は国税庁・総務省から取る
     python3 build_app.py --no-fetch  # 取らない（アプリに組み込んだ値で計算する）
-    python3 build_app.py --pages     # GitHub Pages に置く版（同期のサーバが無いので、同期を出さない）
 
 入れるのは画面のファイル・空の家計簿・公開の税率だけ。data.json や config.json は読まない。
 """
@@ -36,7 +35,7 @@ def write(path, text):
         f.write(text)
 
 
-def build(out, fetch=True, sync=True):
+def build(out, fetch=True):
     os.makedirs(os.path.dirname(os.path.abspath(out)), exist_ok=True)
     with tempfile.TemporaryDirectory(dir=os.path.dirname(os.path.abspath(out))) as tmp:
         d = os.path.join(tmp, "dist")
@@ -48,8 +47,7 @@ def build(out, fetch=True, sync=True):
         mark = '<meta charset="utf-8">\n'
         if html.count(mark) != 1:
             sys.exit("index.html の <meta charset> が見つかりません")
-        head = HEAD if sync else HEAD + '<meta name="kakeibo-sync" content="off">\n'
-        write(index, html.replace(mark, mark + head))
+        write(index, html.replace(mark, mark + HEAD))
         write(os.path.join(d, "blank.json"), json.dumps(blank_document(own_tables=False), ensure_ascii=False))
         # オフラインでも動くよう、端末に入れておくファイルの一覧。中身が変われば版が変わり、端末が取り直す
         files = sorted(os.path.relpath(os.path.join(p, f), d).replace(os.sep, "/") for p, _, fs in os.walk(d) for f in fs)
@@ -81,5 +79,5 @@ def build(out, fetch=True, sync=True):
 
 
 if __name__ == "__main__":
-    n = build(os.path.join(HERE, "dist"), fetch="--no-fetch" not in sys.argv, sync="--pages" not in sys.argv)
+    n = build(os.path.join(HERE, "dist"), fetch="--no-fetch" not in sys.argv)
     print(f"dist/ に {n} 個のファイルを作りました")

@@ -49,7 +49,7 @@ jobs:
           curl -fsSL --retry 3 --retry-all-errors -o "$RUNNER_TEMP/prev-build.txt" "$BASE/build.txt?run=$GITHUB_RUN_ID" || rm -f "$RUNNER_TEMP/prev-build.txt"
       - name: 組み立てる
         run: |
-          python3 build_app.py --pages
+          python3 build_app.py
           echo "$GITHUB_SHA" > dist/build.txt # 置いたコミット。.txt は端末に入れるファイルにも版の計算にも入らない
       # 週 1 回の実行で、置いてあるのが同じコミットで、税率の中身も変わっていなければ置き直さない。置き直すと、
       # 空の家計簿に入る年月が変わって版が変わり、コードを変えていないのに入れた端末に「新しい版に更新」が出てしまう
