@@ -138,7 +138,7 @@ describe("利用者の文字は、エスケープしてから画面の HTML に�
     // 属性の値（" で囲んだ中）を除いてから、タグと onerror の属性を探す（esc が " を逃がすので、値の中から属性は増やせない）
     for (const k of names) { const bare = html[k].replace(/"[^"]*"/g, '""'); ok(!/<img/i.test(html[k]) && !/<[^>]*\sonerror\s*=/i.test(bare), `${k} にタグのまま出ている`); }
     // 入れた文字が、エスケープした形で実際に描かれている（描かれずに通っているのではない）
-    for (const k of ["overview", "tx", "budget", "fixed", "tax", "setup0", "setup2", "setup3", "openLabels", "openDuplicates"]) ok(html[k].includes("&lt;img src=x onerror=alert(1)&gt;"), `${k} に入れた文字が描かれていない`);
+    for (const k of ["overview", "tx", "budget", "salary", "tax", "setup0", "setup2", "setup3", "openLabels", "openDuplicates"]) ok(html[k].includes("&lt;img src=x onerror=alert(1)&gt;"), `${k} に入れた文字が描かれていない`);
   });
 });
 

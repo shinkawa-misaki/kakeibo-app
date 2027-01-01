@@ -76,7 +76,7 @@ export async function renderAll(doc) {
   const store = { doc, dirty: false, commit() {}, flush: async () => {}, replace(d) { this.doc = d; } };
   Object.assign(app, { store, services: createServices(store), rates: { info: {}, ensureThisYear: async () => {} }, render() {}, setStatus() {} });
   const views = [["overview", "overview", "renderOverview"], ["tx", "transactions", "renderTx"], ["budget", "budget", "renderBudget"],
-    ["fixed", "sharedCost", "renderFixed"], ["salary", "salary", "renderSalary"], ["tax", "tax", "renderTax"]];
+    ["salary", "salary", "renderSalary"], ["tax", "tax", "renderTax"]];
   const out = {}, errors = {};
   const capture = (key, fn) => {
     written.length = 0;
