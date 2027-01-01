@@ -130,9 +130,6 @@ tr.drop-after td{box-shadow:inset 0 -3px 0 var(--accent)}
   nav button{padding:5px 2px;font-size:11px;line-height:1.3;display:flex;flex-direction:column;align-items:center}
   nav button .i{margin:0;font-size:16px}
   th,td{padding:5px 6px}
-  /* 収支表: 固定するのは項目名（支出は小分類）の列だけにして、月の列が見えるようにする */
-  #ovt .sticky2,#ovt .sticky3,#ovt .exrow .sticky{left:auto;z-index:0} #ovt th.sticky2,#ovt th.sticky3{z-index:2}
-  #ovt .exrow .sticky2{left:0;z-index:1}
   input.c{width:84px} input.c.w{width:116px} button.grip{width:24px;margin:0} .grip+input.c.w{width:92px} /* つまみ 24px ＋ 欄 92px ＝ ほかの欄と同じ 116px（スマホで固定する列の幅をそろえる） */
   input.c[type=month],input.c[type=date]{width:124px!important}
   main{padding-left:10px;padding-right:10px}
@@ -177,6 +174,37 @@ dialog.wide{max-width:960px}
 .csvmap label{display:flex;flex-direction:column;gap:2px;font-size:12px;color:var(--muted)}
 .csvmap select,.csvmap input{width:100%}
 /* 収支表: 収入・支出・差引を別の枠で囲む（間に枠の無いすき間の行） */
+/* 収支表: 見るだけの表（横にはみ出さない）。行を押すと直す画面が開く。支出は分類の見出し行（grp）の下に小分類を並べる */
+#ovt{table-layout:fixed;width:100%}
+#ovt col.c-bud{width:110px} #ovt col.c-amt{width:130px} #ovt col.c-tot{width:130px}
+#ovt th small,#ovt .colhead small{display:block}
+#ovt td{height:40px}
+#ovt td.nm{overflow:hidden;white-space:nowrap}
+#ovt .nmb,#ovt .gname,#ovt td.nm .grip{display:inline-block;vertical-align:middle} #ovt .nmb{max-width:calc(100% - 30px)} #ovt .gname{max-width:calc(100% - 60px)}
+#ovt .nmb,#ovt .gname{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ovt tr.edit{cursor:pointer}
+#ovt tr.edit:hover td{background:var(--accent-soft)}
+#ovt tr.edit:hover .nmb{text-decoration:underline}
+#ovt tr.ex td.nm{padding-left:20px} /* 小分類は分類の見出しより一段下げる */
+#ovt tr.grp td{background:var(--soft);font-weight:700;border-top:1px solid var(--frame)}
+#ovt .gname{font-weight:700}
+#ovt tr.grp .add{padding:0 9px;line-height:22px;font-size:14px;background:var(--panel);margin-left:2px;vertical-align:middle}
+#ovt td.amt:empty::after,#ovt td.tot:empty::after{content:"—";color:var(--line)}
+.ovbox{max-height:none}
+.ovedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;min-width:min(440px,80vw)}
+.ovedit label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)} .ovedit label.wide{grid-column:1/-1}
+.ovedit label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
+.ovedit input.c,.ovedit select.c{width:100%;height:42px;margin:0;font-size:16px;padding:0 10px;color:var(--ink);box-sizing:border-box}
+.ovedit+.row .sp{flex:1}
+.ovedit h4.wide{grid-column:1/-1;margin:6px 0 -4px;font-size:13px;border-top:1px solid var(--line);padding-top:12px}
+@media (max-width:600px){
+  #ovt col.c-bud{width:0} #ovt .bud{font-size:0;padding:0!important;border:0!important} /* スマホ: 予算の列は畳み、行を押した画面で見る */
+  #ovt col.c-amt{width:68px} #ovt col.c-tot{width:74px}
+  #ovt td,#ovt th{padding:5px 4px} #ovt tr.ex td.nm{padding-left:12px}
+  #ovt td.amt,#ovt td.tot{font-size:13px}
+  #ovt tr.grp .add{padding:0 5px;line-height:18px;font-size:12px;margin-left:0} #ovt .gname{max-width:calc(100% - 46px);padding:4px 1px}
+  #ovt .pc{display:none} /* スマホ: 見出しの「固定費最終」は省いて「引き落とし日」だけにする */
+}
 #ovt,.frames{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
 .frames th+th,.frames td+td{border-left:1px solid var(--line)}
 .frames th.mb,.frames td.mb{border-left:2px solid var(--frame)}
@@ -210,15 +238,15 @@ tr.dup td{opacity:.45;text-decoration:line-through}
 .guide h2{font-size:18px;margin:0 0 8px}
 .guide li{margin:8px 0}
 /* 初期設定 */
-#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)} #ovt select.c{width:150px}
+#suNext:disabled{opacity:.45;cursor:default} #suAs select.c{max-width:150px;margin-top:4px} #suExT select.c,#suInT select.c{width:min(150px,30vw)}
 #suExT th,#suExT td{padding:5px} #suExT input.c:not(.w){width:96px}
 @media (max-width:600px){ /* 資産は種類を名前の下に。支出は 1 項目を 2 段に並べる */
-  #ovt select.c{width:116px} #suAs select.c{display:block;width:116px}
+  #suAs select.c{display:block;width:116px}
   #suExT thead{display:none}
   #suExT tr{display:grid;grid-template-columns:1fr 1fr 30px;border-bottom:1px solid var(--line)}
   #suExT td{border:0!important;text-align:left} #suExT td::before{content:attr(data-l);display:block;font-size:11px;color:var(--muted)}
   #suExT td input.c,#suExT td input.c.w,#suExT td select.c{width:100%} #suExT td:last-child{grid-column:3;grid-row:1}
-  #suExT td:first-child{display:flex;flex-wrap:wrap;align-items:center} #suExT td:first-child::before{flex-basis:100%} #suExT td:first-child input.c.w{width:auto;flex:1;min-width:0} /* 分類の欄はつまみと横に並べる */
+  #suExT td:first-child{display:flex;flex-wrap:wrap;align-items:center} #suExT td:first-child::before{flex-basis:100%} #suExT td:first-child input.c.w,#suExT td:first-child select.c{width:auto;flex:1;min-width:0} /* 分類の欄はつまみと横に並べる */
   /* 1 行を 2 段に並べるので、入る位置の線は段（td）ではなく行（tr）全体に付ける */
   #suExT tr.drop-before td,#suExT tr.drop-after td{box-shadow:none} #suExT tr.drop-before{box-shadow:inset 0 3px 0 var(--accent)} #suExT tr.drop-after{box-shadow:inset 0 -3px 0 var(--accent)}
 }

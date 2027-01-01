@@ -45,7 +45,6 @@ function render(){
   // ⚙️ の設定を開いている間は、収支タブに色を付ける（押すと収支タブへ戻る）
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === viewState.tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
-  if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
   render.last = tab;
   VIEWS[tab]();
   document.querySelectorAll(".scroll").forEach((s, i) => { if (keepScroll[i]) [s.scrollLeft, s.scrollTop] = keepScroll[i]; });

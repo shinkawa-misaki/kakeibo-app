@@ -7,6 +7,7 @@ import { startTour } from "../parts/tour.js";
 import { KINDS, kindOf, fixedKind } from "../../domain/ledger/assets.js";
 import { SETUP_NEEDS } from "../../domain/ledger/setupCheck.js";
 import { gripButton, bindDragRows } from "../parts/dragRows.js";
+import { groupSelect } from "../parts/groupSelect.js";
 import { bindAssetDelete } from "../parts/assetDelete.js";
 import { placeSelects, bindPlace } from "../parts/municipality.js";
 import { usualDay } from "../../domain/ledger/cashflow.js";
@@ -50,7 +51,7 @@ const STEPS = [
         O.incomes.map((r, i) => `<tr><td class="t">${gripButton("in", i, r.name)}${cell(`overview|incomes|${i}|name`, r.name, "w", "収入の項目名")}</td><td class="t">${rowAssetSelect("in", r, "入る先")}</td>${del("in", r)}</tr>`).join("")}</tbody></table></div>
         <p class="hint">「給与」「ボーナス」には、給与タブの手取りを入れられます。名前を変えると、手取りを反映するときに同じ名前の行が新しくできます。</p></div>
       <div><h2>支出 <span class="sp"></span><button class="b" id="suEx">＋ 支出</button></h2><div class="scroll"><table class="frames boxed" id="suExT"><thead><tr><th class="t">分類</th><th class="t">小分類</th><th class="t">支払い元</th><th>予算</th><th></th></tr></thead><tbody>${
-        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${gripButton("ex", i, [r.group, r.name].filter(Boolean).join(" "))}${cell(`overview|expenses|${i}|group`, r.group, "w", "支出の分類")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
+        O.expenses.map((r, i) => `<tr><td class="t" data-l="分類">${gripButton("ex", i, [r.group, r.name].filter(Boolean).join(" "))}${groupSelect(`overview|expenses|${i}|group`, r.group, "支出の分類")}</td><td class="t" data-l="小分類">${cell(`overview|expenses|${i}|name`, r.name, "w", `${r.group || ""} の小分類`)}</td><td class="t" data-l="支払い元">${rowAssetSelect("ex", r, "支払い元")}</td><td data-l="予算">${cell(`overview|expenses|${i}|budget`, r.budget)}</td>${del("ex", r)}</tr>`).join("")}</tbody></table></div></div></div>`; },
     bind: D => { const S = app.services, O = D.overview; bindRowAssets();
       $("#suIn").onclick = () => S.addIncome(); $("#suEx").onclick = () => S.addExpense();
       $("#view").querySelectorAll("[data-del]").forEach(b => b.onclick = () => {
