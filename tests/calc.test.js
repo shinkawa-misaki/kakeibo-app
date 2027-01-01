@@ -88,6 +88,14 @@ eq("協会けんぽ 東京 2026-03 は 2025年度", rt("2026-03"), "4.955,9.15,0
 eq("協会けんぽ 東京 2026-04 は 2026年度・支援金はまだ", rt("2026-04"), "4.925,9.15,0,0.5,true");
 eq("協会けんぽ 東京 2026-05・40歳〜・建設など", rt("2026-05", { care: "40〜64歳", employKind: "建設" }), "5.735,9.15,0.115,0.6,true");
 eq("健保組合などは手入力の料率のまま", rt("2026-05", { healthKind: "" }), "4,9.15,0.115,0.5,false");
+eq("共済組合・その他と、まだ選んでいない家計簿も手入力の料率", [rt("2026-05", { healthKind: "共済組合・その他" }), rt("2026-05", { healthKind: undefined })].join("/"), "4,9.15,0.115,0.5,false/4,9.15,0.115,0.5,false");
+eq("一覧に無い健保組合は手入力の料率", rt("2026-05", { healthKind: "健康保険組合", healthUnion: "どこかの健保" }), "4,9.15,0.115,0.5,false");
+eq("組み込みの健保組合は、公表されている本人負担の料率（2026年度から。介護は足す。支援金は一律）", [rt("2026-05", { healthKind: "健康保険組合", healthUnion: "日立健康保険組合" }), rt("2026-05", { healthKind: "健康保険組合", healthUnion: "日立健康保険組合", care: "40〜64歳" })].join("/"), "3.7,9.15,0.115,0.5,false/4.53,9.15,0.115,0.5,false");
+eq("組み込みの健保組合でも、料率を入れる前の年度（2026-03 支給まで）は手入力の料率", rt("2026-03", { healthKind: "健康保険組合", healthUnion: "日立健康保険組合" }), "4,9.15,0,0.55,false");
+eq("船員保険は疾病保険料率の本人負担（年度ごとの介護）", [rt("2026-03", { healthKind: "船員保険", care: "40〜64歳" }), rt("2026-05", { healthKind: "船員保険", care: "40〜64歳" })].join("/"), "5.735,9.15,0,0.55,false/5.83,9.15,0.115,0.5,false");
+eq("組み込みの健保組合の料率は、どれも 0 より大きく 10% 未満", Object.values(P("domain/payroll/insuranceRates.js").HEALTH_UNIONS).every(function (u) { return Object.values(u).every(function (r) { return r.health > 0 && r.health < 10 && r.care > 0 && r.care < 2; }); }), true);
+eq("国民健康保険・国民年金は、健康保険・厚生年金・支援金を給与から引かない（雇用保険は残る）", rt("2026-05", { healthKind: "国民健康保険・国民年金" }), "0,0,0,0.5,true");
+eq("国民健康保険・国民年金の給与明細は、雇用保険だけ", (function () { var c = C.salaryRow({ ym: "2026-05", kind: "給与", gross: 300000 }, PT.ratesFor({ healthKind: "国民健康保険・国民年金" }, "2026-05"), D.ref); return [c.health, c.pension, c.child, c.employ, c.social].join(); })(), "0,0,0,1500,1500");
 eq("協会けんぽ 標準報酬 134,000（額表の折半額 6,599.5 → 切り捨て）", C.salaryRow({ ym: "2026-05", kind: "給与", gross: 134000 }, PT.ratesFor(KS, "2026-05"), D.ref).health, 6599);
 var dp = function (s, i, g) { var r = PT.dependentsFor(s, i, 2026, g || 5000000); return r.n + "," + r.locked; };
 eq("扶養の数: 家族の入力が無ければ設定の人数", [dp({ dependents: 2 }, {}), dp({ dependents: 0 }, {})].join("/"), "2,false/0,true");
