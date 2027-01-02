@@ -117,7 +117,7 @@ export function openPayslip(r, { isNew = false, focus = "" } = {}) {
   dlg.onclose = () => {
     dlg.onclose = null; f.onchange = null;
     const y = Number(r.ym.slice(0, 4)); if (all().includes(r) && V.salYear !== y) { V.salYear = y; app.render(); }
-    setTimeout(() => document.querySelector(`#salt .nmb[data-id="${CSS.escape(r.id)}"]`)?.focus());
+    setTimeout(() => document.querySelector(`#salp .nmb[data-id="${CSS.escape(r.id)}"]`)?.focus());
   };
   draw();
   dlg.showModal(); dlg.scrollTop = 0;
