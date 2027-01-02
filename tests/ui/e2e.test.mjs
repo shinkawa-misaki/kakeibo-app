@@ -357,6 +357,9 @@ await ovClose();
   return { fixed: Math.abs(b - s2) < 1, gaps: document.querySelectorAll("#ovp tr.gap").length, labels: [...document.querySelectorAll(".ovlabel")].map(e => e.textContent),
            colhead: document.querySelector("#ovp tr.colhead")?.textContent.slice(0, 7), phone: !!document.querySelector("#ovt") };`);
   eq("収支表（PC）: 予算の列は横に送っても動かない・収入と支出は別の枠・見出し", frame, { fixed: true, gaps: 1, labels: ["収入", "支出"], colhead: "分類小分類予算", phone: false });
+  const gap = async width => { await cdp("Emulation.setDeviceMetricsOverride", { width, height: 800, deviceScaleFactor: 1, mobile: false }); await sleep(200);
+    return js(`const sc = document.querySelector("#ovp").closest(".scroll"); sc.scrollLeft = 500; await new Promise(r => setTimeout(r, 50)); return Math.abs(document.querySelector("#ovp thead th.sticky3").getBoundingClientRect().left - document.querySelector("#ovp thead th.sticky2").getBoundingClientRect().right) < 1;`); };
+  eq("収支表（PC）: ウィンドウの幅を変えても、予算の列は左の列のすぐ右に止まる", [await gap(1700), await gap(900)], [true, true]); await cdp("Emulation.clearDeviceMetricsOverride"); await sleep(100);
   const D = await serverDoc(), P = "overview|expenses|1|";
   await typeInto(`[data-path="${P}group"]`, "手で書いた分類"); await typeInto(`[data-path="${P}budget"]`, "4000"); await waitSaved();
   const E = (await serverDoc()).overview.expenses;
@@ -874,6 +877,9 @@ await sleep(200);
       eq("スマホの明細: 行を押した画面で、式の金額とラベルを直せて、表にも出る", [(await d()).transactions[0].amount, (await d()).transactions[0].label, await text("#txp td.amt"), await text("#txp small"), await js(`return document.querySelector("#rowDel").dataset.mark`)], [1500, "食費", "1,500", "食費・銀行", "1"]);
       await typeInto('#dlg [data-path="transactions|0|amount"]', "12+"); await sleep(200); eq("スマホの明細: 読めない式は元の値のままで、画面の中で知らせる", [await js(`return document.querySelector('#dlg [data-path="transactions|0|amount"]').value`), (await text("#slMsg")).includes("計算できない")], ["1,500", true]);
       await set("#dlg [data-transfer]", "c1"); await waitSaved(); eq("スマホの明細: 振替にすると、ラベルの欄が消え、どこからどこへが表に出る", [(await d()).transactions[0].transfer, await js(`return !!document.querySelector("#dlg [data-label]")`), await text("#txp small")], ["c1", false, "⇄ 銀行 → 現金"]);
+      await set("#dlg [data-transfer]", ""); await typeInto('#dlg [data-path="transactions|0|amount"]', "0"); await typeInto('#dlg [data-path="transactions|0|deposit"]', "700"); await sleep(150);
+      await set('#dlg select[aria-label="どこへ"]', "c1"); await waitSaved(); { const t = (await d()).transactions[0]; eq("スマホの明細: 出金を入金に変えたあとも、「どこへ」は受け取った資産に書く", [t.asset, t.transfer || "", t.deposit], ["c1", "", 700]); }
+      await js(`document.querySelector('#dlg [data-path="transactions|0|date"]').focus(); return 1;`);
       await set('#dlg [data-path="transactions|0|date"]', ""); eq("スマホの明細: 日付は空にできない", [await js(`return document.querySelector('#dlg [data-path="transactions|0|date"]').value`), (await text("#slMsg")).includes("空に")], [`${Y}-02-10`, true]);
       await press("#rowDel"); await waitSaved(); eq("スマホの明細: 削除すると閉じて、消える", [(await d()).transactions.map(t => t.id), await js(`return document.querySelector("#dlg").open`)], [["x2"], false]);
       await press("#asp .nmb"); await typeInto('#dlg [data-path="assets|0|balance"]', "200000"); await waitSaved();

@@ -61,6 +61,7 @@ export async function installFakeDom() {
   g.scrollTo = () => {};
   g.addEventListener ??= () => {};
   g.confirm = () => false;
+globalThis.ResizeObserver ??= class { observe() {} disconnect() {} };
   g.matchMedia = () => ({ matches: false, addEventListener() {}, removeEventListener() {} });
   g.requestAnimationFrame = () => 0;
   const { app, viewState } = await import(join(PUBLIC, "ui/app.js"));

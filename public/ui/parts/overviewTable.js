@@ -36,9 +36,13 @@ export function overviewTableHtml({ O, C, cm, per, days }) {
 export function bindOverviewTable() {
   const S = app.services, O = app.store.doc.overview, t = $("#ovp");
   // 固定する列の位置は、左の列の幅で決まる
-  const w = t.querySelector(".sticky")?.offsetWidth, w2 = t.querySelector(".sticky2")?.offsetWidth;
-  if (w) t.style.setProperty("--c1w", w + "px");
-  if (w && w2) t.style.setProperty("--c12w", w + w2 + "px");
+  const pin = () => {
+    const w = t.querySelector(".sticky")?.offsetWidth, w2 = t.querySelector(".sticky2")?.offsetWidth;
+    if (w) t.style.setProperty("--c1w", w + "px");
+    if (w && w2) t.style.setProperty("--c12w", w + w2 + "px");
+  };
+  pin();
+  new ResizeObserver(pin).observe(t); // ウィンドウの幅を変えると列の幅も変わるので、測り直す
   // 月を選んだとき・タブを開いたときは、選んだ月の列が予算の列の右に見えるように横へ送る
   //   描き直しのあとに元のスクロール位置へ戻す処理（main.js）より後に動かす
   if (V.ovScroll) {

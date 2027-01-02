@@ -1,7 +1,8 @@
 // 開いている画面の中身を描き直す。欄の並びが同じなら、要素を入れ替えずに値だけを書き直す（押している途中のボタンや、選んだばかりの欄を無くさないように）
 //   計算で変わる文字には data-out を付けておく。作り直したら true
 const shape = el => [...el.querySelectorAll("input,select,[data-path],[data-out]")];
-const key = e => [e.tagName, e.dataset.path, e.dataset.out, e.getAttribute("aria-label")].join("\n");
+// どこに書く欄か。「どこから」「どこへ」は、出金と入金で書く先（data-asset・data-transfer）が入れ替わる
+const key = e => [e.tagName, e.dataset.path, e.dataset.out, e.dataset.asset, e.dataset.transfer, e.dataset.label, e.getAttribute("aria-label")].join("\n");
 export function patchFields(box, html) {
   const next = document.createElement("div"); next.innerHTML = html;
   const a = shape(box), b = shape(next), on = document.activeElement;

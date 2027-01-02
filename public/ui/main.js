@@ -36,7 +36,7 @@ $("#tabs").addEventListener("click", e => {
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
-onPhoneChange(() => whenIdle(() => {})); // スマホの画面と PC の画面が切り替わったら、描き直す
+onPhoneChange(() => store.doc && whenIdle(() => {})); // 家計簿を読み込む前（入れ方の案内など）は何もしない。 スマホの画面と PC の画面が切り替わったら、描き直す
 swipeTabs(); // スマホでは、画面を左右に払ってもとなりのタブへ移る
 // ⚙️ の設定は、収支タブの中で開く（収支タブに色が付き、「閉じる」で収支タブへ戻る）
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };

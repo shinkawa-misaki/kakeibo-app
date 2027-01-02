@@ -159,7 +159,7 @@ export function renderTx(){
     }
     const s = e.target.closest("[data-label]");
     if (s) { const n = S.setTransactionLabel(s.dataset.label, s.value); if (n) say(`同じ内容でラベルの無い明細 ${n} 件にも「${s.value}」を付けました`); }
-    if (e.target.type === "date") { e.stopPropagation(); if (e.target.value) S.edit(e.target.dataset.path, e.target.value, true); else { app.render(); say("日付は空にできません"); } } // 空の日付の明細は、どの月にも出なくなる
+    if (e.target.type === "date") { e.stopPropagation(); if (e.target.value) S.edit(e.target.dataset.path, e.target.value, true); else { e.target.value = e.target.dataset.path.split("|").reduce((o, k) => o[k], app.store.doc); app.render(); say("日付は空にできません"); } } // 空の日付の明細は、どの月にも出なくなる
   };
   if (phone) { bindTxPhone(change); bindAssetPhone(); }
   else $("#txt").onchange = e => change(e);
