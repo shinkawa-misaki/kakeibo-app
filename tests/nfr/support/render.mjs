@@ -88,6 +88,9 @@ export async function renderAll(doc) {
     viewState.setup = null; viewState.tab = tab;
     capture(tab, () => m[fn]());
   }
+  // 給与タブはスマホだけ別の画面
+  { const pc = globalThis.matchMedia, m = await import(join(PUBLIC, "ui/views/salary.js")); viewState.tab = "salary";
+    globalThis.matchMedia = () => ({ ...pc(), matches: true }); capture("salaryPhone", () => m.renderSalary()); globalThis.matchMedia = pc; }
   const setup = await import(join(PUBLIC, "ui/views/setup.js"));
   for (let i = 0; i < 20; i++) {
     viewState.setup = i; viewState.tab = "overview";
@@ -97,5 +100,8 @@ export async function renderAll(doc) {
   viewState.setup = null;
   const dlg = await import(join(PUBLIC, "ui/dialogs/importDialogs.js"));
   for (const name of ["openPaste", "openCsv", "openLabels", "openDuplicates"]) capture(name, () => dlg[name]());
+  // 給与明細の画面（行ごと。控除を直しているときも）。中身は偽の要素を通さず、HTML をそのまま受け取る
+  const slip = await import(join(PUBLIC, "ui/dialogs/payslipDialog.js"));
+  for (const ed of [false, true]) { const key = ed ? "payslipEdit" : "payslip"; try { out[key] = doc.salary.rows.map(r => slip.payslipBody(r, ed)).join("\n"); } catch (e) { errors[key] = e.message; } }
   return { html: out, errors };
 }

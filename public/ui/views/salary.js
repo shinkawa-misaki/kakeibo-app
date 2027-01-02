@@ -7,6 +7,7 @@ import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual, ACTUAL, PLAN } from "../../domain/payroll/payslip.js";
 import { ratesFor, dependentsFor, fetchedYears } from "../../domain/payroll/payrollTables.js";
 import { insuranceRows } from "../parts/insurance.js";
+import { isPhone, watchPhone, salaryPhoneHtml, bindSalaryPhone } from "../parts/salaryPhone.js";
 import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
@@ -35,7 +36,8 @@ export function renderSalary(){
     return `📄 ${head}。標準報酬月額の表・健康保険料率（協会けんぽ）: ${ys("insurance", "年度")} ／ 源泉徴収税額表（国税庁）: ${ys("withholding", "年分")} ／ 賞与の算出率（国税庁）: ${ys("bonus", "年分")} ／ 雇用保険料率（厚生労働省）: ${ys("employment", "年度")}<br>
       年に 1 回、自動で取ります（保険の表と料率は 4月、税額表は翌年分を 12月）。 <button class="b" id="payNow">今すぐ取得</button>${(I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった資料は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : ""}`;
   };
-  $("#view").innerHTML = `
+  const phone = isPhone(); watchPhone();
+  $("#view").innerHTML = `${phone ? salaryPhoneHtml({ years, rows, cs, tot, max }) : `
   <div class="kpis">
     <div class="kpi"><div class="l">${V.salYear}年 総支給（賞与込み）</div><div class="v">${yen(tot("gross"))}</div></div>
     <div class="kpi"><div class="l">${V.salYear}年 手取り</div><div class="v pos">${yen(tot("net"))}</div></div>
@@ -73,11 +75,10 @@ export function renderSalary(){
         <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r, c) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
       <tr class="sum"><td class="t sticky">合計</td><td></td><td>${yen(tot("gross"))}</td><td>${yen(tot("commute"))}</td><td>${yen(tot("reimburse"))}</td><td></td><td>${yen(tot("health"))}</td><td>${yen(tot("pension"))}</td><td>${yen(tot("employ"))}</td><td>${yen(tot("child"))}</td><td>${yen(tot("social"))}</td><td>${yen(tot("incomeTax"))}</td><td>${yen(tot("residentTax"))}</td><td>${yen(tot("yearEnd"))}</td><td>${yen(tot("net"))}</td><td></td><td></td></tr>
       </tbody></table></div>
-  </div>
+  </div>`}
   <details class="fold" data-fold="salary-help"><summary>💡 数字の見かた</summary><div class="body">
-    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当・立替費だけです。立替費は、給与と一緒に振り込まれる経費の精算です。保険料と税金の計算には入れず、手取りにだけ足します。標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。円未満は切り捨てます。
-      実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。「実績／見込み」は見分けるための印で、選び直しても額は変わりません（↺ で見込み、✓ で実績に変わります）。「コピー」は、総支給・通勤手当・立替費を写した翌月の行を作ります（控除は自動計算になります）。<br>
-      標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。前の年の所得が分からないときは入力欄になるので、給与明細や決定通知書の額を入れてください（7月以降の 1 か月に入れると、同じ年度のほかの月にも入ります。6月だけは別に入れます）。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
+    <p class="note" style="margin:0">入力するのは月・種別・総支給・通勤手当・立替費だけです。立替費は、給与と一緒に振り込まれる経費の精算です。保険料と税金の計算には入れず、手取りにだけ足します。${phone ? "標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します。" : "標準報酬・健康保険・厚生年金・雇用保険・子ども・子育て支援金・所得税・住民税・年末調整は自動で計算します（↺ のある行には、実績として入っている額があります）。"}円未満は切り捨てます。${phone ? "\n      実際の給与明細と違うときは、行を押して「✎ 控除の額を直す」で直せます。「↺ 自動計算に戻す」で実績の額を消し、「✓ この額で確定」で今の計算値を実績として固定します。" : "\n      実際の給与明細と違うときは、その行の ✎ を押すと額を直せます。↺ で自動計算に戻り、✓ で今の計算値を実績として固定します。"}「実績／見込み」は見分けるための印で、選び直しても額は変わりません（↺ で見込み、✓ で実績に変わります）。${phone ? "「⧉ 翌月へコピー」は、総支給・通勤手当・立替費を写した翌月の明細を作ります（" : "「コピー」は、総支給・通勤手当・立替費を写した翌月の行を作ります（"}控除は自動計算になります）。<br>
+      標準報酬月額は 4〜6月の給与の平均で決めて 10月支給分から 1 年使います（${phone ? "昇給などで途中から変わる随時改定は計算できないので、「✎ 控除の額を直す」で標準報酬月額を直してください）" : "昇給などで途中から変わる随時改定は計算できないので、✎ で標準報酬を直してください）"}。住民税は前年の所得から「税金」タブで計算した額で、6月が初月、7月〜翌5月が月額です。前の年の所得が分からないときは入力欄になるので、給与明細や決定通知書の額を入れてください（7月以降の 1 か月に入れると、同じ年度のほかの月にも入ります。6月だけは別に入れます）。12月の年末調整は税金タブの計算値（＋還付／−徴収）を使い、手取りに足します。</p>
   </div></details>
   <details class="fold" data-fold="salary-settings"><summary>⚙️ 計算の設定（料率・扶養）</summary><div class="body">
     <p class="hint">${rm.slice(0, 4)}年${Number(rm.slice(5))}月支給分に使う料率（本人負担）。入力欄になっていない数字は自動で入り、支給月に合わせて変わります</p>
@@ -94,9 +95,10 @@ export function renderSalary(){
     app.whenIdle(() => {});
   };
   $("#salYear").onchange = e => { V.salYear = Number(e.target.value); app.render(); };
+  $("#toOverview").onclick = reflectToOverview;
+  if (phone) return bindSalaryPhone(years);
   $("#addMonth").onclick = () => { V.salYear = Svc.addSalaryMonth(V.salYear); };
   $("#addBonus").onclick = () => Svc.addBonus(V.salYear);
-  $("#toOverview").onclick = reflectToOverview;
   $("#salt").onchange = e => {
     const k = e.target.closest("[data-kind]"); if (k) Svc.setPayslipKind(k.dataset.kind, k.value);
     if (e.target.type === "month") { e.stopPropagation(); if (e.target.value) Svc.edit(e.target.dataset.path, e.target.value, true); else { app.render(); app.setStatus("年月は空にできません"); } } // 空の年月の行は、どの年にも出なくなる
