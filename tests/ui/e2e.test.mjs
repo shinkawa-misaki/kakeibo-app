@@ -783,6 +783,20 @@ await sleep(200);
     const at = (await serverDoc()).budget.items.findIndex(i => i.name === "項目0");
     eq("スマホ: 指でつまみを動かせ、下の端で止めるとページが送られて、画面の外だった位置へ落とせる", [scrolled1 > scrolled0, at >= seen, (await serverDoc()).budget.items.length], [true, true, 30]);
     await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
+  // スマホ: つまみの真ん中から外れて触れても動かせる。触れたときにブラウザの長押し・送りを止める
+  { const D0 = await serverDoc(); await load(); await tab(1);
+    const hit = (sel, off) => js(`const g = document.querySelector('${sel}'); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(), x = r.left + r.width / 2, y = r.top + r.height / 2;
+      return ${JSON.stringify(off)}.map(([a, b]) => document.elementFromPoint(x + a, y + b) === g);`);
+    eq("スマホ: 収支のつまみは、指の幅（左へ 16px・右へ 22px・上下 18px）ずれて触れても届く", await hit('#ovt .grip[data-grip="ex"]', [[0, 0], [-16, 0], [22, 0], [0, 18], [0, -18]]), [true, true, true, true, true]);
+    const ids = async () => (await serverDoc()).overview.expenses.map(r => r.id), before = await ids();
+    const [x, y, y2] = await js(`const g = document.querySelectorAll('#ovt .grip[data-grip="ex"]'); g[0].scrollIntoView({ block: "center" }); const r = g[0].getBoundingClientRect(), n = g[1].getBoundingClientRect(); window.stopped = null; document.addEventListener("touchstart", e => { window.stopped = e.defaultPrevented; }, { once: true }); return [r.left + r.width / 2 + 20, r.top + r.height / 2, n.bottom + 4];`);
+    await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: [{ x, y, id: 1 }] }); await sleep(700);
+    for (let k = 1; k <= 5; k++) { await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (y2 - y) * k / 5, id: 1 }] }); await sleep(30); }
+    await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(200); await waitSaved();
+    eq("スマホ: 収支の行を、少しずれて長めに触れてからでも入れ替えられ、行の画面は開かない", [await js(`return window.stopped`), (await ids()).join() !== before.join(), await js(`return !!document.querySelector("dialog[open]")`)], [true, true, false]);
+    await tab(3); eq("スマホ: 予算のつまみも上下左に広く、右どなりの入力欄には掛からない", await js(`const g = document.querySelector("#bt .grip"); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(), n = g.nextElementSibling.getBoundingClientRect(), y = r.top + r.height / 2;
+      return [document.elementFromPoint(r.left + 2, r.top - 5) === g, document.elementFromPoint(n.left + 6, y) === g.nextElementSibling];`), [true, true]);
+    await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
   // スマホ: 画面を左右に払うと、となりのタブへ移る
   { const now = () => js(`return document.querySelector("#tabs .on").dataset.t`);
     const swipe = async (x0, x1, y0, y1 = y0) => { const pt = (x, y) => [{ x, y, id: 1 }];
