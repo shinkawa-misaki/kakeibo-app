@@ -115,7 +115,7 @@ button.grip{border:0;background:none;color:var(--muted);cursor:grab;padding:0;ma
 /* 長押しで文字が選ばれたりメニューが出たりすると、指の動きを取られて並べ替えが止まる */
 button.grip{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* 指で使う画面では、見た目の幅は変えずに、触れる範囲を行の高さと左右へ広げる（右どなりが入力欄の予算などは、欄に掛からない所まで） */
-@media (pointer:coarse){button.grip::after{content:"";position:absolute;inset:-9px -4px -9px -14px} #ovt button.grip::after{right:-11px}}
+@media (pointer:coarse){#bp button.grip::after{right:-11px} button.grip::after{content:"";position:absolute;inset:-9px -4px -9px -14px} #ovt button.grip::after{right:-11px}}
 button.grip:hover,button.grip:focus-visible{color:var(--accent-strong);background:var(--soft)}
 tr.dragging td{opacity:.5}
 tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}
@@ -186,9 +186,9 @@ dialog.wide{max-width:960px}
 #ovt td{height:40px}
 #ovt td.nm{overflow:hidden;white-space:nowrap}
 #ovt .nmb,#ovt .gname,#ovt td.nm .grip{display:inline-block;vertical-align:middle} #ovt .nmb{max-width:calc(100% - 30px)} #ovt .gname{max-width:calc(100% - 60px)}
-#ovt .nmb,#ovt .gname,#salp .nmb{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ovt tr.edit,#salp tr.edit{cursor:pointer}
-#ovt tr.edit:hover td,#salp tr.edit:hover td{background:var(--accent-soft)}
+#ovt .nmb,#ovt .gname,#salp .nmb,.vt .nmb{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ovt tr.edit,#salp tr.edit,.vt tr.edit{cursor:pointer}
+#ovt tr.edit:hover td,.vt tr.edit:hover td,#salp tr.edit:hover td{background:var(--accent-soft)}
 #ovt tr.edit:hover .nmb,#salp tr.edit:hover .nmb{text-decoration:underline}
 #ovt tr.ex td.nm{padding-left:20px} /* 小分類は分類の見出しより一段下げる */
 #ovt tr.grp td{background:var(--soft);font-weight:700;border-top:1px solid var(--frame)}
@@ -207,12 +207,19 @@ dialog.wide{max-width:960px}
 #salp .net{font-weight:700} #salp tr.now td{background:var(--accent-soft)} #salp .bo{color:var(--accent-strong);font-size:11px;margin-left:-3px} #salp td.nm .nmb{display:block;padding:0 2px}
 .st{display:inline-block;padding:0 6px;border-radius:999px;font-size:10px;line-height:16px;color:var(--muted);border:1px dashed var(--field)} .st.done{border:1px solid transparent;background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--ink)}
 .need{display:inline-block;padding:0 5px;border-radius:999px;font-size:10px;line-height:20px;font-weight:700;background:var(--soft);color:var(--neg);border:1px solid var(--neg);white-space:nowrap}
+/* 明細・資産・予算の表（スマホ）: 見るだけの表。名前は折り返して、横にはみ出さない */
+.vt{table-layout:fixed;width:100%} .vt td{height:44px} .vt td,.vt th{padding:5px 6px} .vt td.nm{white-space:normal} .vt .nmb{white-space:normal;overflow-wrap:anywhere;padding:2px 0;line-height:1.35} .vt td.amt{font-size:14px}
+.vt small{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.35} .vt small.neg{color:var(--neg)}
+#txp th:first-child{width:52px} #txp th:last-child{width:92px} #txp td.dt{padding-right:2px} #asp th:last-child{width:130px}
+#bp th:not(:first-child){width:66px} #bp td.nm{padding-left:3px} #bp td.amt{font-size:13px;padding:5px 4px} #bp button.grip{text-align:left} #bp .nmb{max-width:calc(100% - 26px);vertical-align:middle}
+.pform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .pform>*{width:100%!important;min-width:0!important;box-sizing:border-box} .pform [name=date]{order:1} .pform [name=label]{order:2} .pform [name=description]{order:3;grid-column:1/-1} .pform [name=amount]{order:4} .pform [name=deposit]{order:5} .pform [name=asset]{order:6} .pform [name=transfer]{order:7} .pform button{order:8;grid-column:1/-1;min-height:42px}
+details.fold.in{box-shadow:none;border:1px solid var(--line);margin:12px 0 0} details.fold.in>summary{padding:12px 14px;color:var(--ink)} details.fold.in>.body{padding:0 14px 14px} details.fold.tsec>summary .ovlabel{padding:0;flex:1} details.fold.tsec>summary::after{margin-left:0} details.fold.tsec>table{width:calc(100% - 16px);margin:0 8px 10px}
 /* 給与明細 1 件の画面 */
 .slhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px} .slhead h3{margin:0;outline:none} .slhead button:disabled{opacity:.35;cursor:default}
 .slnet{display:flex;justify-content:space-between;align-items:baseline;padding:10px 14px;margin-bottom:12px;border-radius:14px;background:var(--accent-soft)} .slnet b{font-size:22px;font-variant-numeric:tabular-nums}
 .slip h4{margin:14px 0 2px;font-size:13px;color:var(--accent-strong)} .slip p.hint{margin:2px 0 6px}
 .slip .ln{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:34px;border-bottom:1px solid var(--line)} .slip .ln.sum{font-weight:700} .slip .ln.sub{font-size:12px;color:var(--muted)}
-.ovedit input[type=month].c{width:100%!important} .slip .val>*{padding-right:0;margin-right:0} .slip .val>input{padding-right:8px}
+.ovedit input[type=month].c,.ovedit input[type=date].c{width:100%!important} .ovedit>.wide{grid-column:1/-1;margin:0} #dlgForm>.row>.sp{flex:1} .slip .val>*{padding-right:0;margin-right:0} .slip .val>input{padding-right:8px}
 .slip .val{font-variant-numeric:tabular-nums} .slip input.c{width:130px;height:36px;font-size:16px;margin:3px 0}
 .slact{margin-top:12px} #slMsg:empty{display:none}
 .slclose{position:sticky;bottom:-16px;margin:12px -16px -16px;padding:10px 16px;background:var(--panel);border-top:1px solid var(--line)} .slclose .sp{flex:1}

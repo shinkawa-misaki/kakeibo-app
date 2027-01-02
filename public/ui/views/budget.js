@@ -2,6 +2,8 @@
 import { app, viewState } from "../app.js";
 import { $, yen, esc, today, mLabel } from "../format.js";
 import { cell, acell } from "../cells.js";
+import { isPhone } from "../parts/phone.js";
+import { budgetPhoneTable, bindBudgetPhone, openBudgetItem } from "../parts/budgetPhone.js";
 import { gripButton, bindDragRows } from "../parts/dragRows.js";
 import { ymOf as ym, addMonths } from "../../domain/shared/calendar.js";
 import { transactionMonths } from "../../domain/ledger/transaction.js";
@@ -19,6 +21,7 @@ export function renderBudget(){
   const {rows, unmapped, sumP, planT, actT} = budgetReport(B, D.transactions, V.bMonth, D.labels);
   const manual = B.items.some(it => it.saving != null || it.super != null), pct = r => Math.round(r * 100) + "%";
   const avgs = B.items.map(it => averageOf(B, it)).filter(v => v !== null);
+  const phone = isPhone(); // スマホの項目の表は、見るだけ（parts/budgetPhone.js）
   $("#view").innerHTML = `
   <div class="kpis">
     ${Object.entries(PAT).map(([k, n]) => `<div class="kpi" style="${k === B.pattern ? "border-color:var(--accent)" : ""}"><div class="l">${n}パターンの月予算</div><div class="v">${yen(sumP(k))}</div></div>`).join("")}
@@ -44,7 +47,7 @@ export function renderBudget(){
   </div>
   <div class="card">
     <h2>予算項目 <span class="sp"></span>${manual ? `<button class="b" id="bDerive" title="手で入れた節約・超節約の額を消して、通常から計算します">節約・超節約を通常から計算</button>` : ""}<button class="b" id="addB">＋ 項目</button></h2>
-    <div class="scroll"><table id="bt" class="frames boxed">
+    ${phone ? budgetPhoneTable(B, sumP) : `<div class="scroll"><table id="bt" class="frames boxed">
       <thead><tr><th class="t">項目</th><th>通常</th><th>節約</th><th>超節約</th><th></th></tr></thead>
       <tbody>${B.items.map((it, i) => `<tr>
         <td class="t">${gripButton("b", i, it.name)}${cell(`budget|items|${i}|name`, it.name, "w", "予算の項目名")}</td>
@@ -52,8 +55,8 @@ export function renderBudget(){
         <td><button class="x" data-del="${i}" title="削除" aria-label="${esc(it.name)} を削除">✕</button></td></tr>`).join("")}
       <tr class="sum"><td class="t">合計</td><td>${yen(sumP("normal"))}</td><td>${yen(sumP("saving"))}</td><td>${yen(sumP("super"))}</td><td></td></tr>
       <tr><td class="t muted">通常との差</td><td></td><td class="muted">${yen(sumP("normal") - sumP("saving"))}</td><td class="muted">${yen(sumP("normal") - sumP("super"))}</td><td></td></tr>
-      </tbody></table></div>
-    <p class="hint">節約・超節約の薄い数字は「通常」から自動で計算した額です。書き込むとその額になり、消すと自動に戻ります。超節約は、生きるのに要る最低限の目安です。</p>
+      </tbody></table></div>`}
+    <p class="hint">${phone ? "行を押すと、名前と額を直せます。" : ""}節約・超節約の薄い数字は「通常」から自動で計算した額です。書き込むとその額になり、消すと自動に戻ります。超節約は、生きるのに要る最低限の目安です。</p>
     <details class="fold" data-fold="budget-rates"><summary>📐 計算に使う率</summary><div class="body"><div class="scroll"><table class="frames boxed rates">
       <thead><tr><th class="t">費目</th><th>節約</th><th>超節約</th></tr></thead>
       <tbody>${RATES.map(r => `<tr><td class="t">${esc(r.name)}</td><td>${pct(r.saving)}</td><td>${pct(r.super)}</td></tr>`).join("")}</tbody></table></div>
@@ -69,7 +72,8 @@ export function renderBudget(){
   $("#bAvg") && ($("#bAvg").onclick = () => S.fillAverageBudget());
   $("#bHouse") && ($("#bHouse").onchange = e => S.setBudgetHousehold(e.target.value));
   $("#bDerive") && ($("#bDerive").onclick = () => { if (confirm("手で入れた節約・超節約の額を消して、通常から計算しますか？")) S.resetBudgetDerived(); });
-  $("#addB").onclick = () => S.addBudgetItem();
-  bindDragRows($("#bt"), (_, from, to) => S.moveBudgetItem(from, to), app.setStatus);
+  $("#addB").onclick = () => { S.addBudgetItem(); if (phone) openBudgetItem(B.items.at(-1), true); };
+  bindDragRows($(phone ? "#bp" : "#bt"), (_, from, to) => S.moveBudgetItem(from, to), app.setStatus);
+  if (phone) return bindBudgetPhone();
   $("#bt").onclick = e => { const d = e.target.closest("[data-del]"); if (d && confirm(`「${B.items[d.dataset.del].name}」を削除しますか？`)) S.removeBudgetItem(d.dataset.del); };
 }

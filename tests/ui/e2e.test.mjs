@@ -802,7 +802,7 @@ await sleep(200);
     await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) });
     await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 }); await load(); await tab(3);
     const [x, y] = await js(`const g = document.querySelector('.grip[data-grip="b"][data-i="0"]'); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
-    const seen = await js(`return [...document.querySelectorAll("#bt .grip")].filter(g => g.getBoundingClientRect().bottom <= innerHeight).length`);
+    const seen = await js(`return [...document.querySelectorAll("#bp .grip")].filter(g => g.getBoundingClientRect().bottom <= innerHeight).length`);
     const pt = yy => [{ x, y: yy, id: 1 }];
     await cdp("Input.dispatchTouchEvent", { type: "touchStart", touchPoints: pt(y) });
     for (let k = 1; k <= 5; k++) { await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: pt(y + (800 - y) * k / 5) }); await sleep(30); }
@@ -823,8 +823,8 @@ await sleep(200);
     for (let k = 1; k <= 5; k++) { await cdp("Input.dispatchTouchEvent", { type: "touchMove", touchPoints: [{ x, y: y + (y2 - y) * k / 5, id: 1 }] }); await sleep(30); }
     await cdp("Input.dispatchTouchEvent", { type: "touchEnd", touchPoints: [] }); await sleep(200); await waitSaved();
     eq("スマホ: 収支の行を、少しずれて長めに触れてからでも入れ替えられ、行の画面は開かない", [await js(`return window.stopped`), (await ids()).join() !== before.join(), await js(`return !!document.querySelector("dialog[open]")`)], [true, true, false]);
-    await tab(3); eq("スマホ: 予算のつまみも上下左に広く、右どなりの入力欄には掛からない", await js(`const g = document.querySelector("#bt .grip"); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(), n = g.nextElementSibling.getBoundingClientRect(), y = r.top + r.height / 2;
-      return [document.elementFromPoint(r.left + 2, r.top - 5) === g, document.elementFromPoint(n.left + 6, y) === g.nextElementSibling];`), [true, true]);
+    await tab(3); eq("スマホ: 予算のつまみも上下左に広く、右どなりの名前の真ん中には掛からない", await js(`const g = document.querySelector("#bp .grip"); g.scrollIntoView({ block: "center" }); const r = g.getBoundingClientRect(), n = g.nextElementSibling.getBoundingClientRect(), y = r.top + r.height / 2;
+      return [document.elementFromPoint(r.left + 2, r.top - 5) === g, document.elementFromPoint(n.left + n.width / 2, y) === g.nextElementSibling];`), [true, true]);
     await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D0) }); await load(); }
   // スマホ: 画面を左右に払うと、となりのタブへ移る
   { const now = () => js(`return document.querySelector("#tabs .on").dataset.t`);
@@ -845,10 +845,13 @@ await sleep(200);
     { const S0 = await serverDoc(), S1 = structuredClone(S0), put = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); };
       S1.transactions.push({ ...S0.transactions[0], id: "may", date: `${Y}-05-10` }); S1.assets = [{ id: "big", name: "貯金", kind: "銀行口座", asOf: `${Y}-05-31`, balance: 12345678 }]; S1.budget.items[0].normal = 1234567; await put(S1);
       const wide = sel => js(`const e = [...document.querySelectorAll('${sel}')].filter(e => ["12,345,678", "1,234,567"].includes(e.value)); return [e.length, e.every(x => x.scrollWidth <= x.clientWidth)];`);
-      await tab(3); const bud = await wide("#bt input.c"); await tab(2); eq("スマホ: 千万円台の残高・百万円台の予算が、欄の中で切れない", [await wide("#ast input.c"), bud], [[1, true], [1, true]]);
+      const cells = sel => js(`const t = document.querySelector("${sel}"), s = t.closest(".scroll"); return [t.querySelectorAll("input,select").length, s.scrollWidth <= s.clientWidth + 1, [...t.querySelectorAll("td.amt")].every(e => e.scrollWidth <= e.clientWidth + 1)];`);
+      await tab(3); const bud = await cells("#bp"); await js(`document.querySelector("#bp .nmb").click(); return 1;`); await sleep(100); const budIn = await wide("#dlg input.c"); await ovClose();
+      await tab(2); const as = [await cells("#asp"), await cells("#txp")]; await js(`document.querySelector("#asp .nmb").click(); return 1;`); await sleep(100); const asIn = await wide("#dlg input.c"); await ovClose();
+      eq("スマホ: 予算・資産・明細の表は見るだけで、大きい額でも横にはみ出さない。直す画面の欄でも切れない", [bud, as, budIn, asIn], [[0, true, true], [[0, true, true], [0, true, true]], [1, true], [1, true]]);
       const inside = sel => js(`const e = document.querySelector('${sel}'), b = e.closest(".scroll").getBoundingClientRect(); return e.getBoundingClientRect().right <= b.right + 1;`);
-      await tab(3); const second = await inside("#bt tbody tr td:nth-child(3) input.c"); await tab(1); await js(`document.querySelector("#setupBtn").click(); return 1;`); await sleep(150);
-      eq("スマホ: 予算の 2 つめのパターンと、設定の資産の削除ボタンが、横に送らずに見える", [second, await inside("#suAs button.x")], [true, true]); await tab(1); await tab(2);
+      await tab(1); await js(`document.querySelector("#setupBtn").click(); return 1;`); await sleep(150);
+      eq("スマホ: 設定の資産の削除ボタンが、横に送らずに見える", await inside("#suAs button.x"), true); await tab(1); await tab(2);
       const month = async v => { await js(`const m = document.querySelector("#txMonth"); m.value = "${v}"; m.dispatchEvent(new Event("change")); return 1;`); await sleep(100); return js(`return [document.querySelector("#txMonth").value, document.querySelector("#txAdd").date.value]`); };
       const [, day] = await month("all"); await js(`const f = document.querySelector("#txAdd"); f.amount.value = "1200"; f.amount.dispatchEvent(new Event("input", { bubbles: true })); return 1;`);
       eq("明細の書きかけ: 見る月を変えても、日付は変わらない", [await month(`${Y}-05`), (await draft())[0]], [[`${Y}-05`, day], "1200"]);
@@ -857,6 +860,33 @@ await sleep(200);
     const small = {}; for (let i = 1; i <= 5; i++) { await tab(i); small[i] = await js(`document.querySelectorAll("#view details").forEach(d => d.open = true); return [...document.querySelectorAll("#view input:not([type=checkbox]):not([type=file]),#view select,#view textarea")].filter(e => parseFloat(getComputedStyle(e).fontSize) < 16).length`); }
     eq("スマホ: 入力欄はどれも 16px 以上（iPhone が画面を拡大しないように）", small, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); await tab(1); await js(`scrollTo(0, 0); return 1;`);
     eq("スマホ: 縦の動き・画面の端からの動きでは移らない", [await swipe(250, 170, 600, 300), await swipe(370, 150, 130)], ["overview", "overview"]);
+    // 明細・資産・予算・税金: スマホは見るだけの表と、行を押して直す画面
+    { const S0 = await serverDoc(), S1 = structuredClone(S0), put = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); };
+      S1.assets = [{ id: "b1", name: "銀行", kind: "bank", asOf: `${Y}-01-01`, balance: 100000 }, { id: "c1", name: "現金", kind: "cash", asOf: `${Y}-01-01`, balance: 5000 }, { id: "w1", name: "電子マネー", kind: "emoney", asOf: "", balance: 0 }];
+      S1.transactions = [{ id: "x1", date: `${Y}-02-10`, amount: 1200, deposit: 0, description: "スーパー", label: "", memo: "", asset: "b1" }, { id: "x2", date: `${Y}-01-05`, amount: 0, deposit: 300, description: "利息", label: "", memo: "", asset: "b1" }];
+      S1.budget.items = [{ name: "食費", normal: 50000 }, { name: "住居", normal: 80000 }]; S1.tax.years = {}; await put(S1);
+      const press = sel => js(`window.confirm = () => true; document.querySelector('${sel}').click(); return 1;`).then(() => sleep(120)), text = sel => js(`return document.querySelector('${sel}')?.textContent ?? null`);
+      const set = (sel, v) => js(`const e = document.querySelector('${sel}'); e.value = ${JSON.stringify(v)}; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`).then(() => sleep(120)), d = () => serverDoc();
+      await tab(2); eq("スマホの明細: 見る月を上で選べ、前の月へ送れる", [await js(`return document.querySelector("#txMonth").value`), await js(`return [document.querySelector("#txPrev").disabled, document.querySelector("#txNext").disabled]`)], [`${Y}-02`, [false, true]]);
+      await press("#txPrev"); eq("スマホの明細: 前の月の明細が出て、入金には ＋ が付く", [await text("#txp .nmb"), await text("#txp td.amt")], ["利息", "＋300"]); await press("#txNext");
+      await press("#txp td.amt"); await js(`document.querySelector("#rowDel").dataset.mark = "1"; return 1;`);
+      await typeInto('#dlg [data-path="transactions|0|amount"]', "1200+300"); await set("#dlg [data-label]", "食費"); await waitSaved();
+      eq("スマホの明細: 行を押した画面で、式の金額とラベルを直せて、表にも出る", [(await d()).transactions[0].amount, (await d()).transactions[0].label, await text("#txp td.amt"), await text("#txp small"), await js(`return document.querySelector("#rowDel").dataset.mark`)], [1500, "食費", "1,500", "食費・銀行", "1"]);
+      await typeInto('#dlg [data-path="transactions|0|amount"]', "12+"); await sleep(200); eq("スマホの明細: 読めない式は元の値のままで、画面の中で知らせる", [await js(`return document.querySelector('#dlg [data-path="transactions|0|amount"]').value`), (await text("#slMsg")).includes("計算できない")], ["1,500", true]);
+      await set("#dlg [data-transfer]", "c1"); await waitSaved(); eq("スマホの明細: 振替にすると、ラベルの欄が消え、どこからどこへが表に出る", [(await d()).transactions[0].transfer, await js(`return !!document.querySelector("#dlg [data-label]")`), await text("#txp small")], ["c1", false, "⇄ 銀行 → 現金"]);
+      await set('#dlg [data-path="transactions|0|date"]', ""); eq("スマホの明細: 日付は空にできない", [await js(`return document.querySelector('#dlg [data-path="transactions|0|date"]').value`), (await text("#slMsg")).includes("空に")], [`${Y}-02-10`, true]);
+      await press("#rowDel"); await waitSaved(); eq("スマホの明細: 削除すると閉じて、消える", [(await d()).transactions.map(t => t.id), await js(`return document.querySelector("#dlg").open`)], [["x2"], false]);
+      await press("#asp .nmb"); await typeInto('#dlg [data-path="assets|0|balance"]', "200000"); await waitSaved();
+      eq("スマホの資産: 基準日の残高を直すと、開いたまま今の残高も変わる", [(await d()).assets[0].balance, await text("#dlg [data-out=left]")], [200000, "200,300"]);
+      await press("#rowDel"); eq("スマホの資産: 消せない資産は、その理由を画面の中で知らせる", [(await d()).assets.length, (await text("#slMsg")).includes("消せません"), await js(`return document.querySelector("#dlg").open`)], [3, true, true]); await ovClose();
+      await press("#asAdd"); await waitSaved(); eq("スマホの資産: 足すと、名前を入れる画面が開く", [(await d()).assets.length, await js(`return document.activeElement.dataset.path`)], [4, "assets|3|name"]); await press("#rowDel"); await waitSaved(); eq("スマホの資産: 削除できる", (await d()).assets.length, 3);
+      await tab(3); await press("#bp td.amt"); await typeInto('#dlg [data-path="budget|items|0|normal"]', "60000"); await waitSaved();
+      eq("スマホの予算: 通常を直すと、節約の薄い額と表が変わる", [(await d()).budget.items[0].normal, await js(`return document.querySelector('#dlg [data-path="budget|items|0|saving"]').placeholder`), await text("#bp td.amt")], [60000, "51,000", "60,000"]); await ovClose();
+      await press("#addB"); await waitSaved(); eq("スマホの予算: 足すと、名前を入れる画面が開き、消せる", [(await d()).budget.items.length, await js(`return document.activeElement.dataset.path`)], [3, "budget|items|2|name"]); await press("#rowDel"); await waitSaved(); eq("スマホの予算: 削除できる", (await d()).budget.items.map(i => i.name), ["食費", "住居"]);
+      await tab(5); eq("スマホの税金: 内訳はセクションごとに畳み、見出しに額が出る", await js(`const s = [...document.querySelectorAll("#taxt details.tsec")]; return [s.length, s.some(x => x.open), s.every(x => x.querySelector("summary b").textContent !== "")]`), [5, false, true]);
+      await js(`document.querySelectorAll("#taxt details.tsec")[1].open = true; return 1;`); await sleep(100); await set('#taxt [data-path$="|ideco"]', "120000"); await sleep(150);
+      eq("スマホの税金: 控除を入れると、開いたまま件数が見出しに出る", await js(`const s = document.querySelectorAll("#taxt details.tsec")[1]; return [s.open, s.querySelector("summary b").textContent]`), [true, "1 件"]);
+      await waitSaved(); await put(S0); }
     // 給与: スマホは見るだけの表。行を押した画面で、直す・確定する・自動計算に戻す・翌月へコピーする
     { const S0 = await serverDoc(), put0 = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); await tab(4); }, S1 = structuredClone(S0);
       S1.salary.rows = [{ id: "p1", ym: `${Y}-01`, kind: "給与", gross: 300000 }]; await put0(S1);
