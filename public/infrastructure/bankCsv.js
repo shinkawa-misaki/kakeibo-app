@@ -242,8 +242,8 @@ export function guessMapping(rows) {
         if (rest.length) map.balance = rest[rest.length - 1];
       }
     } else if (nums.length) {
-      // 「-」の混じらない列を先に使う（ほとんどが「-」の列は、手数料などのことが多い）
-      var one = nums.filter(function (k) { return !data.some(function (r) { return blank(r[k]) && nfkc(r[k] == null ? "" : r[k]) !== ""; }); })[0];
+      // ほとんどが「-」の列は、手数料などのことが多いので後回しにする
+      var one = nums.filter(function (k) { return filled(k) >= 0.5 || !data.some(function (r) { return blank(r[k]) && nfkc(r[k] == null ? "" : r[k]) !== ""; }); })[0];
       if (one === undefined) one = nums[0];
       if (mostlyNeg(one)) map.signed = one; else map.out = one;
       // 金額 1 列の後ろの、毎行埋まった数字の列は残高（銀行の貼り付けで出金の列だけのとき）

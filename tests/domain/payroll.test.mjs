@@ -238,7 +238,13 @@ describe("年の計算の例外（payrollYear・annualInputs）", () => {
     const rows = [10, 11, 12].map(m => pay("p" + m, ymOf(m)));
     it("明細の合計を年額とみなした年末調整を、手取りに入れない。年額は手でも入れられる", () => { const r = run(rows), f = r.inputs[2026].from; eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, f.salary.locked, f.salary.auto, r.tax[2026].salary], [0, true, false, 1200000, 1200000]); });
     it("源泉徴収票の年額を入れても精算しない（票の税額は年末調整のあとの額）。給与明細の額を入れれば使う", () => { const r = run(rows, { 2026: { salary: 4800000, social: 700000, withheld: 130000 } }); const r2 = run([...rows.slice(0, 2), pay("p12", "2026-12", { yearEnd: 5000 })]); eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, r2.rows.p12.yearEnd, r2.rows.p12.yearEndUnknown], [0, true, 5000, undefined]); });
-    it("同じ月の 2 件めを 0 で確定したあと、1 件めを自動計算に戻しても、1 件めで引く", () => { const r = run([pay("x", "2026-08", { gross: 50000, health: 0, pension: 0, residentTax: 0 }), pay("a", "2026-08")], {}, KK); eq([r.rows.a.health > 0, r.rows.a.pension > 0, r.rows.x.health], [true, true, 0]); });
+    it("同じ月の 2 件めを 0 で確定したあと、1 件めを自動計算に戻しても、1 件めで引く", () => { const r = run([pay("x", "2026-08", { gross: 50000, health: 0, pension: 0, residentTax: 0, others: ["health", "residentTax", "yearEnd"] }), pay("a", "2026-08")], {}, KK); eq([r.rows.a.health > 0, r.rows.a.pension > 0, r.rows.x.health], [true, true, 0]); });
+    it("1 件めを 0 のまま確定しても（国民健康保険）・0 と書いても、2 件めの額は変わらない", () => {
+      const rows = [pay("a", "2026-12"), pay("x", "2026-12", { gross: 150000 })], NH = { healthKind: "国民健康保険・国民年金" }, before = run(rows, {}, NH);
+      ps.confirmAsActual(rows[0], before.rows.a); const after = run(rows, {}, NH); eq([after.rows.x.net, after.rows.a.net, "others" in rows[0]], [before.rows.x.net, before.rows.a.net, false]);
+      const zero = run([...full({}).slice(0, 11), pay("a", "2026-12", { yearEnd: 0, residentTax: 0 }), pay("x", "2026-12", { gross: 50000 })], { 2025: { salary: 5000000 } }, KK); eq([zero.rows.x.yearEnd, zero.rows.x.residentTax], [0, 0]);
+      ps.confirmAsActual(rows[1], after.rows.x); eq(rows[1].others, ["health", "residentTax", "yearEnd"]); ps.clearActual(rows[1]); eq("others" in rows[1], false);
+    });
     it("✓ で、分からない年末調整を 0 で固めない", () => { const row = {}; ps.confirmAsActual(row, run(rows).rows.p12); eq("yearEnd" in row, false); });
     it("12月の給与がまだ無い年は、これまでどおり明細の合計で固定", () => eq(run(rows.slice(0, 2)).inputs[2026].from.salary.locked, true));
   });

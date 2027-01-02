@@ -23,9 +23,9 @@ export function computeAll(D) {
   const pay = {};
   rows.forEach(r => { if (r.kind !== BONUS) pay[r.ym] = (pay[r.ym] || 0) + pick(r.gross, 0) + pick(r.commute, 0); });
   // 同じ月に給与が 2 件以上あるとき、月に 1 回だけ引くもの（保険料・住民税・年末調整）は 1 件だけで引く。控除の額が入っている明細を優先する
-  //   （確定した 0 は、もう 1 件のほうで引いた印。額の入っている明細 → まだ空の明細 → 確定した 0 の順に選ぶ）
+  //   （もう 1 件のほうで引くものとして確定した明細（others）は、後回しにする）
   const monthly = rows.filter(r => r.kind !== BONUS);
-  const rank = (r, keys) => keys.some(k => nz(r[k])) ? 2 : keys.every(k => nz(r[k]) === null) ? 1 : 0;
+  const rank = (r, keys) => keys.some(k => nz(r[k])) ? 2 : r.others?.includes(keys[0]) ? 0 : 1;
   const ownerOf = (keys, first = {}) => { const o = {...first}; monthly.forEach(r => { if (!o[r.ym] || rank(r, keys) > rank(o[r.ym], keys)) o[r.ym] = r; }); return o; };
   const main = ownerOf(["health", "pension"]), resident = ownerOf(["residentTax"], main), settle = ownerOf(["yearEnd"], main);
   const teiji = {};
@@ -50,6 +50,7 @@ export function computeAll(D) {
     const more = bonus ? { healthLeft: left } : isMain(r) ? {} : { before: { taxable: prevTaxable[r.ym], tax: prevTax[r.ym] } };
     const std = bonus ? null : stdOf(m >= 10 ? y : y - 1) ?? stdMonthly(stdTable(ref, r.ym), pay[r.ym]);
     const c = salaryRow(r, {...ratesFor(S, r.ym, bonus), dependents: depOf(y).n}, ref, std, bonus ? prevTaxable[addMonths(r.ym, -1)] : null, more); calc[r.id] = c;
+    if (!bonus) c.others = [["health", main], ["residentTax", resident], ["yearEnd", settle]].filter(([, o]) => o[r.ym] !== r).map(([k]) => k);
     if (bonus) capUsed[capYear] = (capUsed[capYear] || 0) + Math.min(c.std, left);
     else { prevTaxable[r.ym] = (prevTaxable[r.ym] || 0) + c.taxable; prevTax[r.ym] = (prevTax[r.ym] || 0) + c.incomeTax; }
     auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0, insured: 0 };

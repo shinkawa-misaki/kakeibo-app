@@ -149,7 +149,13 @@ def load():
 
 
 def version_of(text):
-    """家計簿の版（ETag）。中身が変われば変わる"""
+    """家計簿の版（ETag）。中身が変われば変わる。見ている年（overview.year）だけの違いは数えない"""
+    try:
+        doc = json.loads(text)
+        doc.get("overview", {}).pop("year", None)
+        text = json.dumps(doc, sort_keys=True)
+    except (ValueError, AttributeError, TypeError):
+        pass
     return '"' + hashlib.sha256(text.encode("utf-8")).hexdigest()[:32] + '"'
 
 

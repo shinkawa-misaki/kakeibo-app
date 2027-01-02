@@ -51,13 +51,15 @@ export function salaryRow(row, S, ref, stdAuto, prevTaxable, { healthLeft = BONU
 const FIXED_FIELDS = ["std", "health", "pension", "employ", "child", "incomeTax", "residentTax"];
 export function confirmAsActual(row, calc) {
   for (const k of [...FIXED_FIELDS, ...(calc.auto.yearEnd ? ["yearEnd"] : [])]) if (!(k === "residentTax" && calc.residentUnknown) && !(k === "yearEnd" && calc.yearEndUnknown)) row[k] = calc[k]; // 分からない住民税・年末調整は 0 で固めない
+  // 同じ月のもう 1 件のほうで引いているもの（calc.others）を覚えておく（ここに入れた 0 が、引かない印だと分かるように）
+  if (calc.others?.length) row.others = calc.others; else delete row.others;
   row.note = ACTUAL;
 }
 
 // 控除の額が 1 つでも入っていれば実績のある行。calc を渡すと、計算で出せずに入力した住民税だけの行は数えない
 export const hasActual = (row, calc) => [...FIXED_FIELDS, "yearEnd"].some(k => nz(row[k]) !== null && !(k === "residentTax" && calc?.residentInput));
 export function clearActual(row) {
-  for (const k of [...FIXED_FIELDS, "yearEnd"]) delete row[k];
+  for (const k of [...FIXED_FIELDS, "yearEnd", "others"]) delete row[k];
   if (row.note === ACTUAL) row.note = PLAN;
 }
 

@@ -58,6 +58,10 @@ class StaleSave(unittest.TestCase):
         server.REPO.save(b'{"n": 9}')  # シートの取り込みなど、ほかからの変更のあとは断る
         self.assertEqual(self.put(3, v0, "A")[0], 409)
 
+    def test_only_the_viewed_year_is_not_a_change(self):
+        v = [server.version_of(json.dumps({"overview": {"year": y, "incomes": [n]}})) for y, n in ((2026, 1), (2027, 1), (2027, 2))]
+        self.assertEqual((v[0] == v[1], v[1] == v[2]), (True, False))
+
     def test_without_a_version_is_not_checked(self):
         self.assertEqual(self.put(5)[0], 200)
 

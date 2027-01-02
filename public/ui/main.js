@@ -87,7 +87,10 @@ document.addEventListener("pointerdown", e => {
   choosing = select || null;
   pressing = !select && !t.matches?.("input:not([type=checkbox]),textarea") && !!e.target.closest?.("button:not(.grip),a,summary,label,[data-m]");
 }, true); // つまみのドラッグは、描き直したら止める（parts/dragRows.js）
-for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!choosing) setTimeout(released); }, true); // click のあとに
+for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => {
+  if (k === "pointercancel" && document.activeElement !== choosing) choosing = null; // 選択欄の上から画面を送っただけ（一覧は開いていない）
+  if (!choosing) setTimeout(released);
+}, true); // click のあとに
 document.addEventListener("change", e => { if (e.target === choosing) { choosing = null; setTimeout(released); } }, true);
 document.addEventListener("focusout", e => { if (e.target === choosing && document.activeElement !== choosing) { choosing = null; setTimeout(released); } }, true);
 window.addEventListener("blur", () => { if (!choosing) released(); });

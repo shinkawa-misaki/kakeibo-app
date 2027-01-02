@@ -12,7 +12,7 @@ function worker(fetch, { putFails = false } = {}) {
   const caches = {
     open: async n => { if (!stores.has(n)) stores.set(n, new Map()); const s = stores.get(n);
       return { put: async (k, r) => { if (putFails) throw new Error("QuotaExceededError"); s.set(key(k), await r.text()); }, match: async k => s.has(key(k)) ? new Response(s.get(key(k))) : undefined }; },
-    keys: async () => [...stores.keys()], delete: async n => stores.delete(n),
+    keys: async () => [...stores.keys()], delete: async n => stores.delete(n), has: async n => stores.has(n),
   };
   const self = { addEventListener: (t, f) => { on[t] = f; }, registration: { scope: "https://x.test/app/" }, clients: { claim() {} }, skipWaiting() {} };
   runInNewContext(CODE, { self, caches, fetch, URL, Response, Promise, Error, setTimeout: (f, ms, ...a) => { timers.push(() => f(...a)); } });
@@ -29,6 +29,8 @@ describe("インストール", () => {
   it("1 つでも取れなければ、新しい版にせず、途中まで入れたものも残さない", async () => {
     const w = worker(async u => new Response("", { status: u.startsWith("ui") ? 404 : 200 }));
     await rejects(w.install(), "ui/main.js を取れません（404）"); eq(w.stores.has("kakeibo-app-v2"), false);
+    const used = worker(async () => new Response("", { status: 500 })); used.stores.set("kakeibo-app-v2", new Map([["./", "x"]])); // 前の版に戻すとき: 使っているものは消さない
+    await rejects(used.install(), "./ を取れません（500）"); eq(used.stores.has("kakeibo-app-v2"), true);
   });
 });
 describe("税率（rates.json）", () => {

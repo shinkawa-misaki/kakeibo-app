@@ -981,10 +981,17 @@ await phone(false);
     await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }); await sleep(150); const kept = await js(`return __sel.tagName === "SELECT" && __sel.isConnected`);
     await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }); await js(`__sel.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
     eq("欄を書いてすぐ選択欄を押しても、選び終わるまで描き直さず、そのあとに描き直す", [kept, await js(`return __sel.isConnected`)], [true, false]);
+    await js(`document.activeElement?.blur(); window.__sel = document.querySelector("#ovp select"); __sel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true })); __sel.dispatchEvent(new PointerEvent("pointercancel", { bubbles: true })); return 1;`);
+    await write("333"); await js(`document.activeElement.blur(); return 1;`); await sleep(200); eq("選択欄の上から画面を送っただけなら、描き直しを待たせない", await js(`return __sel.isConnected`), false);
     await js(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return 1;`); }
   await tab(2); eq("明細の追加: 前の月の明細しか無くても、日付の初めの値は今日", await js(`const d = new Date(); return document.querySelector("#txAdd").date.value === [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")`), true);
   eq("明細の追加: 自分で選んだラベルは、内容を書いても変わらない", await js(`const f = document.querySelector("#txAdd"), type = v => { f.description.value = v; f.description.dispatchEvent(new Event("input", { bubbles: true })); }, own = [...f.label.options].map(o => o.value).find(v => v && v !== "食費");
     type("AMAZON"); const g = f.label.value; f.label.value = own; f.label.dispatchEvent(new Event("change", { bubbles: true })); type("AMAZON 2"); const kept = f.label.value === own; f.reset(); f.dispatchEvent(new Event("input", { bubbles: true })); return [g, kept];`), ["食費", true]);
+  { const R0 = (await serverDoc()).tax.resident, asked = ok => js(`window.__ask = 0; window.confirm = () => { __ask++; return ${ok}; }; return 1;`), set = (sel, v) => js(`const e = document.querySelector("${sel}"); e.value = "${v}"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`).then(() => sleep(400));
+    const S2 = await serverDoc(); S2.tax.resident = [{ from: 2024, pref: "大阪府", city: "堺市", cityRate: 6, prefRate: 4, flatCity: 3000, flatPref: 2300 }]; await put(S2); await tab(5); await js(`document.querySelectorAll("#view details").forEach(d => d.open = true); return 1;`); await asked(true);
+    await set("#rsPref", "神奈川県"); await set("#rsCity", "横浜市"); await waitSaved(); const list = (await serverDoc()).tax.resident.map(r => [r.from, r.city]);
+    eq("自治体: 初期設定のあとに変えると、引っ越しかを 1 回だけ聞き、前の年度の設定を残す", [await js(`return __ask`), list.length, list[0], list[1][1]], [1, 2, [2024, "堺市"], "横浜市"]);
+    S2.tax.resident = R0; await put(S2); await js(`window.confirm = () => true; return 1;`); await tab(2); }
   const D = '#txt [data-path="transactions|0|date"]', days = async () => (await serverDoc()).transactions.map(t => t.date);
   await js(`document.querySelector('${D}').focus(); return 1;`); for (const k of "12252024") await key(k); const during = await js(`return document.activeElement.type`);
   await js(`document.activeElement.blur(); return 1;`); await waitSaved(); eq("明細の日付: キーボードで打っている間は書かず、欄を離れたときに書く", [during, await days()], ["date", ["2024-12-25"]]);
