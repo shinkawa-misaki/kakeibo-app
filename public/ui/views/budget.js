@@ -54,7 +54,7 @@ export function renderBudget(){
       <tr><td class="t muted">通常との差</td><td></td><td class="muted">${yen(sumP("normal") - sumP("saving"))}</td><td class="muted">${yen(sumP("normal") - sumP("super"))}</td><td></td></tr>
       </tbody></table></div>
     <p class="hint">節約・超節約の薄い数字は「通常」から自動で計算した額です。書き込むとその額になり、消すと自動に戻ります。超節約は、生きるのに要る最低限の目安です。</p>
-    <details class="fold" data-fold="budget-rates"><summary>📐 計算に使う率</summary><div class="body"><div class="scroll"><table class="frames boxed">
+    <details class="fold" data-fold="budget-rates"><summary>📐 計算に使う率</summary><div class="body"><div class="scroll"><table class="frames boxed rates">
       <thead><tr><th class="t">費目</th><th>節約</th><th>超節約</th></tr></thead>
       <tbody>${RATES.map(r => `<tr><td class="t">${esc(r.name)}</td><td>${pct(r.saving)}</td><td>${pct(r.super)}</td></tr>`).join("")}</tbody></table></div>
       <p class="hint">率はこのアプリで決めた目安です。超節約は、単身世帯の平均に掛けたとき、住居・医療・教育を除いた額が生活保護の生活扶助（都市部の 50代単身で月 77,240円、令和7年10月〜）とほぼ同じになるように決めています。住居・医療・教育と、どの費目か分からない項目は減らしません。必要な額は、住む所・体調・家族で変わります。</p></div></details>

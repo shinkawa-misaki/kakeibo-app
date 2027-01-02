@@ -88,9 +88,10 @@ export async function renderAll(doc) {
     viewState.setup = null; viewState.tab = tab;
     capture(tab, () => m[fn]());
   }
-  // 給与タブはスマホだけ別の画面
-  { const pc = globalThis.matchMedia, m = await import(join(PUBLIC, "ui/views/salary.js")); viewState.tab = "salary";
-    globalThis.matchMedia = () => ({ ...pc(), matches: true }); capture("salaryPhone", () => m.renderSalary()); globalThis.matchMedia = pc; }
+  // スマホの画面
+  { const pc = globalThis.matchMedia; globalThis.matchMedia = () => ({ ...pc(), matches: true });
+    for (const [tab, file, fn] of views) { const m = await import(join(PUBLIC, `ui/views/${file}.js`)); viewState.tab = tab; capture(`${tab}Phone`, () => m[fn]()); }
+    globalThis.matchMedia = pc; }
   const setup = await import(join(PUBLIC, "ui/views/setup.js"));
   for (let i = 0; i < 20; i++) {
     viewState.setup = i; viewState.tab = "overview";

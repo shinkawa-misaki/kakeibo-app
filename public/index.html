@@ -41,7 +41,7 @@ main{max-width:1400px;margin:0 auto;padding:8px 16px 32px}
 .period select.f{font-weight:700;font-size:16px;padding:6px 12px;border-radius:999px}
 .period .ic{width:38px;height:38px;padding:0;border-radius:50%;font-size:20px;line-height:1}
 .paydays{margin:0 0 14px;gap:8px 14px;flex-wrap:wrap}
-#ovt th small,#ovt .colhead small{font-size:10px;font-weight:400;display:block;white-space:normal;word-break:keep-all}
+#ovt th small,#ovt .colhead small,#ovp th small,#ovp .colhead small{font-size:10px;font-weight:400;display:block;white-space:normal;word-break:keep-all}
 .period .ic:disabled{opacity:.35;cursor:default}
 /* 税金タブ: セクションの枠を横に並べる（広い画面 3 列・中くらい 2 列・スマホ 1 列） */
 .tgrid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 20px;align-items:start}
@@ -76,6 +76,8 @@ tr.sum td{font-weight:700;background:var(--soft);border-bottom:0}
 .sticky{position:sticky;left:0;background:var(--panel);z-index:1}
 th.sticky{z-index:3;background:var(--soft)}
 tr.sum .sticky{background:var(--soft)} tr.sec .sticky{background:var(--panel)}
+.sticky2{position:sticky;left:var(--c1w,110px);background:var(--panel);z-index:1} th.sticky2{z-index:3;background:var(--soft)} tr.sum .sticky2{background:var(--soft)}
+.sticky3{position:sticky;left:var(--c12w,260px);background:var(--panel);z-index:1} th.sticky3{z-index:3;background:var(--soft)} tr.sum .sticky3{background:var(--soft)}
 input,select,textarea,button.b{font:inherit;color:inherit}
 /* スマホの入力欄は 16px 以上にする。iPhone は、それより小さい欄を押すと画面を拡大し、そのまま戻らないことがある（拡大中は左右に払ってもタブを移れない） */
 @media (max-width:600px),(max-height:500px){input,select,textarea{font-size:16px}}
@@ -113,7 +115,7 @@ button.grip{border:0;background:none;color:var(--muted);cursor:grab;padding:0;ma
 /* 長押しで文字が選ばれたりメニューが出たりすると、指の動きを取られて並べ替えが止まる */
 button.grip{position:relative;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none}
 /* 指で使う画面では、見た目の幅は変えずに、触れる範囲を行の高さと左右へ広げる（右どなりが入力欄の予算などは、欄に掛からない所まで） */
-@media (pointer:coarse){button.grip::after{content:"";position:absolute;inset:-9px -4px -9px -14px} #ovt button.grip::after{right:-12px}}
+@media (pointer:coarse){button.grip::after{content:"";position:absolute;inset:-9px -4px -9px -14px} #ovt button.grip::after{right:-11px}}
 button.grip:hover,button.grip:focus-visible{color:var(--accent-strong);background:var(--soft)}
 tr.dragging td{opacity:.5}
 tr.drop-before td{box-shadow:inset 0 3px 0 var(--accent)}
@@ -193,6 +195,11 @@ dialog.wide{max-width:960px}
 #ovt .gname{font-weight:700}
 #ovt tr.grp .add{padding:0 9px;line-height:22px;font-size:14px;background:var(--panel);margin-left:2px;vertical-align:middle}
 #salp td.amt:empty::after,#ovt td.amt:empty::after,#ovt td.tot:empty::after{content:"—";color:var(--line)}
+/* PC: 列の少ない表は、枠いっぱいに広げず中身の幅にする（広げると、左の名前の列に余白ばかりが付く） */
+@media (min-width:601px){#ast,#rst,.rates,table.setting{width:auto}}
+/* 収支・予算の表は、左の名前の列を中身の幅にし、余った幅はほかの列に回す */
+#ovp thead .sticky,#bt thead th:first-child{width:1px}
+@media (min-width:1101px){.tgrid{grid-template-columns:repeat(3,minmax(0,390px));justify-content:space-between}}
 .ovbox{max-height:none}
 /* 給与明細の表（スマホ）: 見るだけの表（横にはみ出さない）。PC の表は #salt */
 #salp{table-layout:fixed;width:100%} #salp th.nm{width:21%} #salp th:nth-child(2){width:20%} #salp th:nth-child(4){width:18%} #salp th:nth-child(5){width:22%}
@@ -218,13 +225,19 @@ dialog.wide{max-width:960px}
 @media (max-width:600px){
   #ovt col.c-bud{width:0} #ovt .bud{font-size:0;padding:0!important;border:0!important} /* スマホ: 予算の列は畳み、行を押した画面で見る */
   #ovt col.c-amt{width:68px} #ovt col.c-tot{width:74px}
-  #ovt td,#ovt th{padding:5px 4px} #ovt tr.ex td.nm{padding-left:12px}
+  /* 名前の列は、つまみと字下げを詰めて名前に幅を使う。入りきらない名前は折り返す */
+  #ovt td,#ovt th{padding:5px 4px} #ovt td.nm{padding-left:3px;white-space:normal} #ovt tr.ex td.nm{padding-left:8px}
+  #ovt button.grip{text-align:left} #ovt .nmb{max-width:calc(100% - 26px);white-space:normal;padding:4px 0;line-height:1.35}
   #ovt td.amt,#ovt td.tot{font-size:13px}
   #ovt tr.grp .add{padding:0 5px;line-height:18px;font-size:12px;margin-left:0} #ovt .gname{max-width:calc(100% - 46px);padding:4px 1px}
   #ovt .pc{display:none} /* スマホ: 見出しの「固定費最終」は省いて「引き落とし日」だけにする */
 }
-#ovt,.frames{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
+/* 収支の PC の表: セルに直接入力する。幅の狭いウィンドウでは、固定するのは項目名（支出は小分類）の列だけにして、月の列が見えるようにする */
+#ovp select.c{width:150px}
+@media (max-width:600px){#ovp select.c{width:116px} #ovp .sticky2,#ovp .sticky3,#ovp .exrow .sticky{left:auto;z-index:0} #ovp th.sticky2,#ovp th.sticky3{z-index:2} #ovp .exrow .sticky2{left:0;z-index:1}}
+#ovt,#ovp,.frames{--frame:color-mix(in srgb,var(--accent) 35%,var(--line))}
 .frames th+th,.frames td+td{border-left:1px solid var(--line)}
+.frames .sticky3{border-right:2px solid var(--frame)} .frames .sticky3+th,.frames .sticky3+td{border-left:0}
 .frames th.mb,.frames td.mb{border-left:2px solid var(--frame)}
 .frames tr:not(.gap)>:first-child{border-left:2px solid var(--frame)}
 .frames tr:not(.gap)>:last-child{border-right:2px solid var(--frame)}

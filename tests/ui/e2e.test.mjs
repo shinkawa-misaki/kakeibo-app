@@ -86,10 +86,16 @@ const serverDoc = async () => (await fetch(BASE + "/api/data")).json();
 // 収支表は見るだけで、欄は行を押して開く画面にある。path（overview|expenses|1|values|…）の欄がある画面を開く（開いていれば何もしない）
 async function ovOpen(path) {
   const [, list, i] = path.split("|"), id = (await serverDoc()).overview[list][Number(i)].id;
-  await js(`const d = document.querySelector("#dlg"); if (d.open && d.querySelector('[data-path="${path}"]')) return 1;
+  // PC は表の中に欄がある
+  await js(`const d = document.querySelector("#dlg"); if (document.querySelector("#ovp") || d.open && d.querySelector('[data-path="${path}"]')) return 1;
     if (d.open) d.close(); document.querySelector('#ovt tr[data-id="${id}"] .nmb').click(); return 1;`);
   await sleep(100);
 }
+// スマホ（指で触る、小さい画面）にする・PC に戻す。画面は切り替わったときに描き直される
+const phone = async on => {
+  if (on) await cdp("Emulation.setDeviceMetricsOverride", { width: 390, height: 812, deviceScaleFactor: 1, mobile: true }); else await cdp("Emulation.clearDeviceMetricsOverride");
+  await cdp("Emulation.setTouchEmulationEnabled", on ? { enabled: true, maxTouchPoints: 5 } : { enabled: false }); await sleep(250);
+};
 const ovClose = () => js(`const d = document.querySelector("#dlg"); if (d.open) d.close(); return 1;`);
 const waitSaved = () => sleep(900); // 画面は変更から 500ms 後に保存する
 const tab = async i => { await js(`document.querySelector("nav button:nth-child(${i})").click(); return true;`); await sleep(150); };
@@ -189,9 +195,9 @@ await load();
   eq("使い方の案内: ❓ でいつでも開け、Esc で閉じる", [h1?.[0].startsWith("1 / "), await tour()], [true, null]);
   await load(); const again = await step(); await tab(2); await press("#setupBtn"); const open = await step(), navOpen = await q(`[document.querySelector("#tabs").hidden, document.querySelector(".card h2").textContent.startsWith("⚙️ 設定"), document.querySelectorAll(".steps [data-step]").length, document.querySelector("#tabs button.on")?.dataset.t]`);
   await press('[data-step="6"]'); const jump = await step(); await press('[data-step="1"]'); await choose('[data-day="payday"]', "27"); await press("#suSkip");
-  const assetIn = async p => { await ovOpen(p); return q(`document.querySelector("#dlg [data-row-asset]")?.value`); };
-  eq("収支タブ: 行を押した画面に、選んだ資産が出る", [await assetIn("overview|incomes|0|name"), await assetIn("overview|expenses|0|name")], ["as2", "as2"]); await ovClose();
-  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（明細タブからでも収支タブに移って色を付け、段を並べてどこへでも飛べる）。「閉じる」で収支タブへ戻る", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovt")`)], ["", "資産", [false, true, 7, "overview"], "住民税", "", true]);
+  const assetIn = async p => { await ovOpen(p); return q(`document.querySelector('[data-path="${p}"]').closest("tr").querySelector("[data-row-asset]")?.value`); };
+  eq("収支タブ: 選んだ資産が出る", [await assetIn("overview|incomes|0|name"), await assetIn("overview|expenses|0|name")], ["as2", "as2"]); await ovClose();
+  eq("初期設定: 次からは出ず、⚙️ で開くと設定の画面（明細タブからでも収支タブに移って色を付け、段を並べてどこへでも飛べる）。「閉じる」で収支タブへ戻る", [again, open, navOpen, jump, await step(), await q(`!!document.querySelector("#ovp")`)], ["", "資産", [false, true, 7, "overview"], "住民税", "", true]);
   await waitSaved(); }
 
 // はじめにやること: 収支タブの上に出し、済んだものには ✅。「やってみる」でそのタブへ。「もう出さない」で消える
@@ -223,7 +229,7 @@ await tab(1);
 const D0 = await serverDoc();
 eq("空の家計簿に収支の項目が最初から入っている", [D0.overview.incomes.map(r => r.name).slice(0, 2), D0.overview.expenses.some(r => r.name === "食費"), D0.overview.expenses.every(r => r.group && !Object.keys(r.values).length)], [["給与", "ボーナス"], true, true]);
 await load();
-eq("既定の項目が収支表に出る", await js(`return [...document.querySelectorAll("#ovt .nmb")].filter(e => ["給与", "家賃・住宅ローン", "食費"].includes(e.textContent)).length`), 3);
+eq("既定の項目が収支表に出る", await js(`return [...document.querySelectorAll('#ovp [data-path$="|name"]')].filter(e => ["給与", "家賃・住宅ローン", "食費"].includes(e.value)).length`), 3);
 const dates = payDates(Y);
 D0.overview.year = Y;
 const newAssets = D0.assets; delete D0.assets; // 資産を作る前からある家計簿と同じ形で始める
@@ -252,22 +258,24 @@ const tabs = await js(`
 eq("5 つのタブが表示でき、undefined・NaN が出ない", tabs, [true, true, true, true, true]);
 eq("固定費のタブは無い", await js(`return [...document.querySelectorAll("#tabs button")].map(b => b.dataset.t)`), ["overview", "tx", "budget", "salary", "tax"]);
 { await js(`localStorage.setItem("kakeibo.tab", "fixed"); return 1;`); await load();
-  eq("前に固定費のタブを開いていても、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovt")]`), ["overview", true]);
+  eq("前に固定費のタブを開いていても、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovp")]`), ["overview", true]);
   await js(`localStorage.setItem("kakeibo.tab", "setup"); return 1;`); await load();
-  eq("覚えていたタブが setup でも、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovt")]`), ["overview", true]); }
+  eq("覚えていたタブが setup でも、収支のタブが開く", await js(`return [document.querySelector("#tabs button.on")?.dataset.t, !!document.querySelector("#ovp")]`), ["overview", true]); }
 
 /* ---------- 2. 収支: 年月の選択 ---------- */
 await tab(1);
 const nowM = now.getDate() > 10 ? now.getMonth() + 1 : now.getMonth(); // 最終引き落とし日（10日）まではその月。0 は前の年の 12 月
 const pv = () => js(`return { y: +document.querySelector("#pvYear").value, m: +document.querySelector("#pvMonth").value,
-  th: document.querySelector("#ovt thead th.cur")?.firstChild.textContent, n: document.querySelectorAll("#ovt thead th.cur").length, kpi: document.querySelector(".kpi .l").textContent,
-  // 表は横にはみ出さず、選んだ月の 2 列が枠の中に見えているか
-  shown: (() => { const sc = document.querySelector("#ovt").closest(".scroll"), view = sc.getBoundingClientRect();
-    return sc.scrollWidth <= sc.clientWidth + 1 && [...document.querySelectorAll("#ovt thead th.cur")].every(th => th.getBoundingClientRect().right <= view.right + 1); })() }`);
+  th: document.querySelector("#ovp thead th.cur")?.firstChild.textContent, n: document.querySelectorAll("#ovp thead th.cur").length, kpi: document.querySelector(".kpi .l").textContent,
+  // 選んだ月の列が、予算の列のすぐ右（横に送れる限り）に見えているか
+  shown: (() => { const th = document.querySelector("#ovp thead th.cur").getBoundingClientRect(), left = document.querySelector("#ovp thead th.sticky3").getBoundingClientRect(),
+    sc = document.querySelector("#ovp").closest(".scroll"), view = sc.getBoundingClientRect();
+    const atMax = sc.scrollLeft >= sc.scrollWidth - sc.clientWidth - 1;
+    return th.left >= left.right - 1 && th.right <= view.right + 1 && (Math.abs(th.left - left.right) < 1 || atMax); })() }`);
 let p = await pv();
 if (nowM) eq("開いたときは今の期間の月", [p.y, p.m, p.th, p.kpi], [Y, nowM, `${nowM}/27`, `${nowM}月の収入`]);
 await js(`const s = document.querySelector("#pvMonth"); s.value = "5"; s.dispatchEvent(new Event("change")); return 1;`); await sleep(200);
-p = await pv(); eq("月を選ぶと KPI・表の列が変わり、横に送らずに見える", [p.m, p.th, p.kpi, p.shown], [5, "5/27", "5月の収入", true]);
+p = await pv(); eq("月を選ぶと KPI・表の列が変わり、その列が予算の右に来る", [p.m, p.th, p.kpi, p.shown], [5, "5/27", "5月の収入", true]);
 await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(200);
 p = await pv(); eq("› で次の月", [p.m, p.shown], [6, true]);
 await tab(2); await tab(1);
@@ -285,7 +293,7 @@ eq("選んだ月の収入・支出・収支差", kpi3, ["300,000", "80,000", "22
 
 eq("表に出るのは選んだ月の 2 つの日だけ", p.n, 2);
 await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
-{ const O = (await serverDoc()).overview, th = () => js(`return [...document.querySelectorAll("#ovt thead th.cur")].map(e => e.firstChild.textContent)`);
+{ const O = (await serverDoc()).overview, th = () => js(`return [...document.querySelectorAll("#ovp thead th.cur")].map(e => e.firstChild.textContent)`);
   eq("給料日と固定費最終引き落とし日を変えられ、入れた金額は残る", [O.paydays, O.lastDebits, await th(), await js(`return document.querySelector(".kpi .v").textContent`)], [{ [`${Y}-03`]: 25 }, { [`${Y}-03`]: 31 }, ["3/25", "3/31"], "300,000"]);
   await js(`document.querySelector("#pvNext").click(); return 1;`); await sleep(150); eq("給料日は次の月にも効き、引き落とし日は効かない", await th(), ["4/25", "5/10"]);
   await js(`document.querySelector("#pvPrev").click(); return 1;`); await sleep(150);
@@ -306,7 +314,7 @@ await bset("#ovPayday", 25); await bset("#ovLastDebit", 31); await waitSaved();
   const msgs = await js(`return window.__msgs`), E = (await serverDoc()).overview.expenses;
   eq("前月をコピー: 確かめてから空いている欄に写し、式も写る", [msgs.map(m => m[0]), /7月の金額を8月にコピー/.test(msgs[0]?.[1]) && /空いている 1 欄/.test(msgs[0]?.[1]), E[1].values[`${Y}-08-27`], E[1].values.formulas?.[`${Y}-08-27`], E[0].values[`${Y}-08-27`]],
     [["confirm"], true, 1500, "=1000+500", 80000]);
-  eq("前月をコピー: 表にも出る", await js(`return document.querySelector('#ovt tr[data-id="${E[1].id}"] td.amt').textContent`), "1,500");
+  eq("前月をコピー: 表にも出る", await js(`return document.querySelector('[data-path="${at("08", "27")}"]').value`), "1,500");
   for (const m of ["08", "07"]) { await bset("#pvMonth", Number(m)); await sleep(150); await ovOpen(at(m, "27"));
     await js(`const e = document.querySelector('[data-path="${at(m, "27")}"]'); e.focus(); e.select(); return 1;`);
     for (const k of [["Backspace", 8], ["Enter", 13]]) for (const type of ["keyDown", "keyUp"]) await cdp("Input.dispatchKeyEvent", { type, key: k[0], code: k[0], windowsVirtualKeyCode: k[1] }); await waitSaved(); }
@@ -343,7 +351,25 @@ await waitSaved();
 eq("全角・万も読める", (await serverDoc()).overview.expenses[1].values[`${Y}-03-27`], 35000);
 await ovClose();
 
-/* ---------- 4. 収支表の形: 横にはみ出さない・収入と支出は別の枠・支出は分類ごとにまとまる ---------- */
+/* ---------- 4. 収支表（PC）: セルに直接入力する・収入と支出は別の枠・予算までの列は横に送っても動かない ---------- */
+{ const frame = await js(`const sc = document.querySelector("#ovp").closest(".scroll"); sc.scrollLeft = 500; await new Promise(r => setTimeout(r, 50));
+  const b = document.querySelector("#ovp thead th.sticky3").getBoundingClientRect().left, s2 = document.querySelector("#ovp thead th.sticky2").getBoundingClientRect().right;
+  return { fixed: Math.abs(b - s2) < 1, gaps: document.querySelectorAll("#ovp tr.gap").length, labels: [...document.querySelectorAll(".ovlabel")].map(e => e.textContent),
+           colhead: document.querySelector("#ovp tr.colhead")?.textContent.slice(0, 7), phone: !!document.querySelector("#ovt") };`);
+  eq("収支表（PC）: 予算の列は横に送っても動かない・収入と支出は別の枠・見出し", frame, { fixed: true, gaps: 1, labels: ["収入", "支出"], colhead: "分類小分類予算", phone: false });
+  const D = await serverDoc(), P = "overview|expenses|1|";
+  await typeInto(`[data-path="${P}group"]`, "手で書いた分類"); await typeInto(`[data-path="${P}budget"]`, "4000"); await waitSaved();
+  const E = (await serverDoc()).overview.expenses;
+  eq("収支表（PC）: 分類・予算をその場で直せる", [E[1].group, E[1].budget], ["手で書いた分類", 4000]);
+  await js(`window.confirm = () => true; document.querySelector("#addEx").click(); return 1;`); await waitSaved();
+  const added = (await serverDoc()).overview.expenses, last = added.at(-1).id;
+  eq("収支表（PC）: 支出を足すと、画面は開かずに表の最後に出る", [added.length - E.length, await js(`return document.querySelector("#dlg").open`), await js(`return [...document.querySelectorAll('#ovp [data-del="ex"]')].at(-1).dataset.id`)], [1, false, last]);
+  await js(`[...document.querySelectorAll('#ovp [data-del="ex"]')].at(-1).click(); return 1;`); await waitSaved();
+  eq("収支表（PC）: ✕ で行を消せる", (await serverDoc()).overview.expenses.map(r => r.id), E.map(r => r.id));
+  await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D) }); await load(); await bset("#pvMonth", 3); await sleep(150); }
+await phone(true);
+
+/* ---------- 4b. 収支表（スマホ）の形: 横にはみ出さない・収入と支出は別の枠・支出は分類ごとにまとまる ---------- */
 { const frame = await js(`const sc = document.querySelector("#ovt").closest(".scroll");
   return { fits: sc.scrollWidth <= sc.clientWidth + 1, inputs: document.querySelectorAll("#ovt input, #ovt select").length, gaps: document.querySelectorAll("#ovt tr.gap").length,
            labels: [...document.querySelectorAll(".ovlabel")].map(e => e.textContent), colhead: document.querySelector("#ovt tr.colhead .nm")?.textContent,
@@ -404,6 +430,8 @@ await ovClose();
     eq("収支表: 金額を入れて欄を離れても、閉じるボタンはそのまま。入れた欄は計算した値を出し、閉じると開いた行にフォーカスが戻る",
       [kept, await js(`const a = document.activeElement; return [a?.classList.contains("nmb"), a?.dataset.id]`)], [[true, "1,234"], [true, r1.id]]); }
   await ovClose(); await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D) }); await load(); await bset("#pvMonth", 3); await sleep(150); }
+await phone(false);
+eq("スマホの画面から PC の画面へ切り替わると、PC の表に描き直す", await js(`return [!!document.querySelector("#ovp"), !!document.querySelector("#ovt")]`), [true, false]);
 
 /* ---------- 5. 明細: ラベルの反映・自動ラベル・二重の明細 ---------- */
 await tab(2);
@@ -734,14 +762,14 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
   // 収支表の枠（縦 70vh）が画面の下にはみ出していても、画面の下の端で止めると送られる
   { const D3 = structuredClone(await serverDoc()); D3.overview.expenses = Array.from({ length: 25 }, (_, k) => ({ id: "fx" + k, group: "生活", name: "支出" + k, values: {} }));
     await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D3) }); await load(); await tab(1);
-    const info = await js(`const b0 = document.querySelector("#ovt").closest(".scroll"); scrollTo(0, scrollY + b0.getBoundingClientRect().top - innerHeight * 0.45); await new Promise(r => setTimeout(r, 100)); // 枠の上を画面の半ばに置き、下を画面の外へはみ出させる
+    const info = await js(`const b0 = document.querySelector("#ovp").closest(".scroll"); scrollTo(0, scrollY + b0.getBoundingClientRect().top - innerHeight * 0.45); await new Promise(r => setTimeout(r, 100)); // 枠の上を画面の半ばに置き、下を画面の外へはみ出させる
       const b = b0, g = document.querySelector('.grip[data-grip="ex"][data-i="0"]'), r = g.getBoundingClientRect();
       return { boxBottom: b.getBoundingClientRect().bottom, H: innerHeight, x: r.left + r.width / 2, y: r.top + r.height / 2, visible: r.bottom <= innerHeight };`);
     if (info.visible) {
-      const before = await js(`return [scrollY, document.querySelector("#ovt").closest(".scroll").scrollTop]`);
+      const before = await js(`return [scrollY, document.querySelector("#ovp").closest(".scroll").scrollTop]`);
       await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x: info.x, y: info.y, button: "left", buttons: 1, clickCount: 1 });
       for (let k = 1; k <= 4; k++) { await cdp("Input.dispatchMouseEvent", { type: "mouseMoved", x: info.x, y: info.y + (info.H - 2 - info.y) * k / 4, button: "left", buttons: 1 }); await sleep(20); }
-      await sleep(500); const after = await js(`return [scrollY, document.querySelector("#ovt").closest(".scroll").scrollTop]`);
+      await sleep(500); const after = await js(`return [scrollY, document.querySelector("#ovp").closest(".scroll").scrollTop]`);
       await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x: info.x, y: info.H - 2, button: "left", buttons: 0, clickCount: 1 }); await waitSaved();
       eq("収支: 枠が画面の下にはみ出していても、画面の下の端で止めると枠かページが送られる", [info.boxBottom > info.H, after[0] + after[1] > before[0] + before[1]], [true, true]);
     } else eq("収支: 支出の先頭のつまみが、開いたときの画面に見える（テストの前提）", info.visible, true); }
@@ -749,6 +777,7 @@ const rsInfo = () => js(`const f = document.querySelector('[data-fold="tax-resid
 
 /* ---------- 7a. スマホの幅: どのタブも画面からはみ出さず、タブは 1 行に収まる ---------- */
 await cdp("Emulation.setDeviceMetricsOverride", { width: 375, height: 812, deviceScaleFactor: 1, mobile: true });
+await cdp("Emulation.setTouchEmulationEnabled", { enabled: true, maxTouchPoints: 5 });
 await sleep(200);
 { const phone = {};
   for (let i = 1; i <= 5; i++) {

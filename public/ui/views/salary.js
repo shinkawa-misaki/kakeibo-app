@@ -7,7 +7,8 @@ import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual, ACTUAL, PLAN } from "../../domain/payroll/payslip.js";
 import { ratesFor, dependentsFor, fetchedYears } from "../../domain/payroll/payrollTables.js";
 import { insuranceRows } from "../parts/insurance.js";
-import { isPhone, watchPhone, salaryPhoneHtml, bindSalaryPhone } from "../parts/salaryPhone.js";
+import { isPhone } from "../parts/phone.js";
+import { salaryPhoneHtml, bindSalaryPhone } from "../parts/salaryPhone.js";
 import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
@@ -36,7 +37,7 @@ export function renderSalary(){
     return `📄 ${head}。標準報酬月額の表・健康保険料率（協会けんぽ）: ${ys("insurance", "年度")} ／ 源泉徴収税額表（国税庁）: ${ys("withholding", "年分")} ／ 賞与の算出率（国税庁）: ${ys("bonus", "年分")} ／ 雇用保険料率（厚生労働省）: ${ys("employment", "年度")}<br>
       年に 1 回、自動で取ります（保険の表と料率は 4月、税額表は翌年分を 12月）。 <button class="b" id="payNow">今すぐ取得</button>${(I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった資料は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : ""}`;
   };
-  const phone = isPhone(); watchPhone();
+  const phone = isPhone();
   $("#view").innerHTML = `${phone ? salaryPhoneHtml({ years, rows, cs, tot, max }) : `
   <div class="kpis">
     <div class="kpi"><div class="l">${V.salYear}年 総支給（賞与込み）</div><div class="v">${yen(tot("gross"))}</div></div>

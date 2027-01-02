@@ -18,6 +18,7 @@ import { renderTax } from "./views/tax.js";
 import { renderSetup } from "./views/setup.js";
 import { startTour } from "./parts/tour.js";
 import { swipeTabs } from "./parts/swipeTabs.js";
+import { onPhoneChange } from "./parts/phone.js";
 import { needsSetup } from "../domain/ledger/document.js";
 
 const VIEWS = {overview: renderOverview, tx: renderTx, budget: renderBudget, salary: renderSalary, tax: renderTax, setup: renderSetup};
@@ -35,6 +36,7 @@ $("#tabs").addEventListener("click", e => {
   viewState.setup = null; viewState.tab = b.dataset.t; try { localStorage.setItem("kakeibo.tab", viewState.tab); } catch {}
   render();
 });
+onPhoneChange(() => whenIdle(() => {})); // スマホの画面と PC の画面が切り替わったら、描き直す
 swipeTabs(); // スマホでは、画面を左右に払ってもとなりのタブへ移る
 // ⚙️ の設定は、収支タブの中で開く（収支タブに色が付き、「閉じる」で収支タブへ戻る）
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
@@ -47,6 +49,7 @@ function render(){
   // ⚙️ の設定を開いている間は、収支タブに色を付ける（押すと収支タブへ戻る）
   document.querySelectorAll("#tabs button").forEach(b => b.classList.toggle("on", b.dataset.t === viewState.tab));
   const keepScroll = render.last === tab ? [...document.querySelectorAll(".scroll")].map(s => [s.scrollLeft, s.scrollTop]) : [];
+  if (render.last !== tab && tab === "overview") viewState.ovScroll = true; // 収支タブを開くたびに、選んでいる月の列を見せる
   render.last = tab;
   VIEWS[tab]();
   document.querySelectorAll(".scroll").forEach((s, i) => { if (keepScroll[i]) [s.scrollLeft, s.scrollTop] = keepScroll[i]; });

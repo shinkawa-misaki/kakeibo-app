@@ -2,6 +2,8 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc, dLabel } from "../format.js";
 import { cell } from "../cells.js";
+import { isPhone } from "../parts/phone.js";
+import { overviewTableHtml, bindOverviewTable } from "../parts/overviewTable.js";
 import { rowAssetSelect } from "../parts/rowAsset.js";
 import { groupOptions } from "../parts/groupSelect.js";
 import { gripButton, bindDragRows } from "../parts/dragRows.js";
@@ -16,7 +18,7 @@ export function renderOverview(){
   const D = app.store.doc, S = app.services, O = D.overview, C = summarizeCashflow(O);
   const now = currentPeriodMonth(new Date(), O.year, O); // 今の月（固定費最終引き落とし日までは、その月のまま）
   // 選んでいる月（年は O.year）。未選択なら今の月、今年でなければ 1月
-  if (!V.ovMonth) V.ovMonth = now || 1;
+  if (!V.ovMonth) { V.ovMonth = now || 1; V.ovScroll = true; }
   const cur = V.ovMonth, cm = C.months[cur - 1];
   const per = C.perDate.slice((cur - 1) * 2, cur * 2), slots = per.map(p => p.d); // この月の 2 つの欄
   const ym = `${O.year}-${String(cur).padStart(2, "0")}`, P = periodOf(O, ym);
@@ -26,7 +28,8 @@ export function renderOverview(){
     return `<label>${cur}月${key === "payday" ? "から" : ""}の${name} <select class="f" id="${id}">${dayOptions(v)}</select></label>${v === usual ? "" : `<button class="b" data-all="${key}" title="ふだんは${dayName(usual)}。押すと、すべての月の${name}を${dayName(v)}にします">${name}をすべての月で${dayName(v)}にする</button>`}`; };
   const yearInc = C.months.reduce((a, m) => a + m.inc, 0), yearExp = C.months.reduce((a, m) => a + m.exp, 0);
   const max = Math.max(1, ...C.months.map(m => Math.abs(m.diff)));
-  // 表は見るだけ（名前 | 予算 | 給料日 | 固定費最終引き落とし日 | 合計）。行を押すと、その行を直す画面が開く
+  const phone = isPhone(); // PC の表は parts/overviewTable.js（セルに直接入力する）
+  // スマホの表は見るだけ（名前 | 予算 | 給料日 | 固定費最終引き落とし日 | 合計）。行を押すと、その行を直す画面が開く
   //   支出は分類ごとの見出し行（小計と「＋」）の下に小分類を並べる
   const total = r => slots.reduce((a, d) => a + (Number(r.values[d]) || 0), 0);
   const amt = v => yen(v || "");
@@ -71,7 +74,7 @@ export function renderOverview(){
     <h2>収支表 <span class="hint">${O.year}年${cur}月</span><span class="sp"></span>
       <button class="b" id="copyPrev" title="${prevName}の金額を、${cur}月の空いている欄にコピーします">⤵ 前月をコピー</button><button class="b" id="addIn">＋ 収入を追加</button><button class="b" id="addEx">＋ 支出を追加</button></h2>
     <div class="ovlabel">収入</div>
-    <div class="scroll ovbox"><table id="ovt" class="frames">
+    ${phone ? `<div class="scroll ovbox"><table id="ovt" class="frames">
       <colgroup><col class="c-nm"><col class="c-bud"><col class="c-amt"><col class="c-amt"><col class="c-tot"></colgroup>
       <thead><tr>${heads("th", "項目")}</tr></thead>
       <tbody>
@@ -82,7 +85,7 @@ export function renderOverview(){
       ${expenseGroups(O.expenses).map(groupRow).join("")}
       <tr class="sum top end"><td class="t nm">支出合計</td><td class="bud">${yen(C.budgetExp)}</td>${cols(per.map(p => amt(p.exp)), amt(cm.exp))}</tr>
       </tbody></table></div>
-    <p class="hint">行を押すと、金額・名前・予算・口座を直せます。金額には 1200+800 のような式も入れられます。左の ⠿ をつまむと並べ替えられます。</p>
+    <p class="hint">行を押すと、金額・名前・予算・口座を直せます。金額には 1200+800 のような式も入れられます。左の ⠿ をつまむと並べ替えられます。</p>` : overviewTableHtml({ O, C, cm, per, days })}
   </div>
   <details class="fold" data-fold="ov-year"><summary>📊 ${O.year}年の月別の収支差</summary><div class="body">
     <p class="hint">${O.year}年の収支差 <b class="${sgn(yearInc - yearExp)}">${yen(yearInc - yearExp)}</b>（収入 ${yen(yearInc)} ／ 支出 ${yen(yearExp)}）。棒を押すとその月を選びます
@@ -93,7 +96,7 @@ export function renderOverview(){
       <div class="lb">${m.m}月</div></div>`).join("")}</div>
   </div></details>`;
   // 年月の切り替え（年は保存する設定、月は画面の状態）
-  const go = (y, m) => { V.ovMonth = m; if (y !== O.year) S.setOverviewYear(y); else app.render(); };
+  const go = (y, m) => { V.ovMonth = m; V.ovScroll = true; if (y !== O.year) S.setOverviewYear(y); else app.render(); };
   $("#pvYear").onchange = e => go(Number(e.target.value), cur);
   $("#pvMonth").onchange = e => go(O.year, Number(e.target.value));
   $("#ovPayday").onchange = e => S.setDay("payday", ym, Number(e.target.value));
@@ -115,6 +118,7 @@ export function renderOverview(){
     if (!n) { alert(`${prevName}の金額のうち、${cur}月の空いている欄にコピーできるものがありません。\n${cur}月にもう入っている金額は、上書きしません。`); return; }
     if (confirm(`${prevName}の金額を${cur}月にコピーしますか？\n空いている ${n} 欄に入れます。${cur}月にもう入っている金額はそのままです。`)) S.copyPrevMonth(ym);
   };
+  if (!phone) return bindOverviewTable();
   const rowOf = (kind, id) => (kind === "in" ? O.incomes : O.expenses).find(r => r.id === id);
   $("#addIn").onclick = () => openRow("in", S.addIncome(), days, slots);
   $("#addEx").onclick = () => openRow("ex", S.addExpense(""), days, slots);
