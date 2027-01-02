@@ -42,7 +42,7 @@ export function payslipBody(r, ed) {
       ${auto("所得税", "incomeTax", r.kind === BONUS ? `算出率 ${c.bonusSpecial ? "なし（月額表で計算）" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算では ${yen(c.bonusTaxCalc)}` : ""}` : "")}
       ${r.kind === BONUS ? "" : c.residentInput ? line("住民税", acell(p("residentTax"), r.residentTax, c.residentUnknown ? "入力" : c.residentTax))
         + `<p class="hint">前の年の所得から計算できないので、給与明細の額を入れてください。${r.ym.endsWith("-06") ? "6月の額は、この月だけに使います" : "同じ年度（6月〜翌5月）のほかの月にも入ります。6月だけは別に入れます"}</p>` : auto("住民税", "residentTax")}
-      ${r.kind !== BONUS && r.ym.endsWith("-12") ? auto("年末調整（＋還付／−徴収）", "yearEnd", r.yearEnd != null && ye != null && ye !== r.yearEnd ? `税金タブの計算では ${yen(ye)}` : c.yearEndUnknown ? "年額（給与収入・社会保険料・源泉徴収された所得税）を税金タブに入れると精算します" : "") : ""}
+      ${r.kind !== BONUS && r.ym.endsWith("-12") ? auto("年末調整（＋還付／−徴収）", "yearEnd", r.yearEnd != null && ye != null && ye !== r.yearEnd ? `税金タブの計算では ${yen(ye)}` : c.yearEndUnknown ? "明細が 12 か月分そろっていないので、給与明細の額を「直す」で入れてください" : "") : ""}
     </div>`;
 }
 

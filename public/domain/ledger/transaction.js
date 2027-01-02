@@ -143,12 +143,20 @@ export function sameTransaction(t, p) {
 export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p) || isOtherLeg(t, p)); }
 
 // まとめて取り込む明細 list のうち、もう入っているものの集まり（Set）
-//   振替 1 件に対する相手側の明細は 1 件だけ（日付の近いものから）。同じ額のほかの入金・出金まで、もうあるとみなさない
+//   振替 1 件に対する相手側の明細は 1 件だけ。同じ額のほかの入金・出金まで、もうあるとみなさない
+//   日付の近いものから組にし、あぶれた明細は、先に組んだ振替を別の明細へ譲ってもらえないか試す（同じ額の振替が続くときに、片方の相手側が残らないように）
 export function importDuplicates(transactions, list) {
-  const out = new Set(list.filter(p => transactions.some(t => sameTransaction(t, p)))), used = new Set();
+  const out = new Set(list.filter(p => transactions.some(t => sameTransaction(t, p)))), owner = new Map();
   const transfers = transactions.filter(isTransfer), gap = (t, p) => Math.abs(Date.parse(t.date) - Date.parse(p.date));
-  const pairs = list.filter(p => !out.has(p)).flatMap(p => transfers.filter(t => isOtherLeg(t, p)).map(t => [t, p, gap(t, p)])).sort((a, b) => a[2] - b[2]);
-  for (const [t, p] of pairs) if (!used.has(t) && !out.has(p)) { used.add(t); out.add(p); }
+  const near = new Map(list.filter(p => !out.has(p)).map(p => [p, transfers.filter(t => isOtherLeg(t, p)).sort((a, b) => gap(a, p) - gap(b, p))]));
+  const pair = (p, seen) => near.get(p).some(t => {
+    if (seen.has(t)) return false;
+    seen.add(t);
+    if (owner.has(t) && !pair(owner.get(t), seen)) return false;
+    owner.set(t, p); return true;
+  });
+  [...near.keys()].filter(p => near.get(p).length).sort((a, b) => gap(near.get(a)[0], a) - gap(near.get(b)[0], b)).forEach(p => pair(p, new Set()));
+  owner.forEach(p => out.add(p));
   return out;
 }
 

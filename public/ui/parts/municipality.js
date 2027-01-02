@@ -19,8 +19,11 @@ export function bindPlace(ri, fy){
   const S = app.services;
   // 都道府県・市区町村を選ぶと、その自治体の値を入れる（市区町村が一覧に無ければ一般の市町村）
   const place = async () => {
-    const city = $("#rsCity").value;
-    if (!S.applyMunicipality(ri, $("#rsPref").value, city, fy)) return;
+    const city = $("#rsCity").value, rs = app.store.doc.tax.resident[ri];
+    // 前の年度からの設定を別の自治体に変えるときは、引っ越しか、選び間違いかを聞く（最初の初期設定の間は、選び直しとして書き換える）
+    const move = !!app.store.doc.setup && !!rs.city && rs.from < fy
+      && confirm(`${fy}年度から自治体を変えますか？（引っ越したとき）\n\n「キャンセル」を押すと、${rs.from}年度からの設定をまとめて書き換えます（選び間違いを直すとき）。`);
+    if (!S.applyMunicipality(ri, $("#rsPref").value, city, fy, move)) return;
     app.setStatus(`${city}の税率を入れました。今年の税率を確かめています…`);
     try { await app.rates.ensureThisYear(); app.setStatus(`${city}の税率を入れました。${fetchedMessage()}`); }
     catch (err) { app.setStatus(`${city}の税率を入れました（今年の税率は取れなかったので、組み込みの値で計算します: ${err.message}）`); }

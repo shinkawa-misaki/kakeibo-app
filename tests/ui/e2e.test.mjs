@@ -974,6 +974,14 @@ await phone(false);
   const rows = () => js(`return document.querySelectorAll("#ovp [data-del=in]").length`), n = await rows();
   await js(`const e = document.querySelector('[data-path="overview|incomes|0|name"]'); e.focus(); e.select(); return 1;`); await cdp("Input.insertText", { text: "給料" }); await mouse("#addIn"); await waitSaved();
   eq("欄を書いてすぐボタンを押しても、欄もボタンも効く", [(await serverDoc()).overview.incomes[0].name, await rows() - n], ["給料", 1]);
+  { const amt = '#ovp input[data-path^="overview|expenses|0|values"]', write = async v => { await js(`const e = document.querySelector('${amt}'); e.focus(); e.select(); return 1;`); await cdp("Input.insertText", { text: v }); };
+    const fold = "#view details.fold > summary", was = await js(`return document.querySelector('${fold}').parentElement.open`); await write("111"); await mouse(fold); await sleep(150);
+    eq("欄を書いてすぐ畳んだ欄を押しても、1 回で開閉する", await js(`return document.querySelector('${fold}').parentElement.open`), !was);
+    await write("222"); const [x, y] = await at("#ovp tbody tr:not(.sum) select[data-row-asset]"); await js(`window.__sel = document.elementFromPoint(${x}, ${y}); return 1;`);
+    await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }); await sleep(150); const kept = await js(`return __sel.tagName === "SELECT" && __sel.isConnected`);
+    await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }); await js(`__sel.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150);
+    eq("欄を書いてすぐ選択欄を押しても、選び終わるまで描き直さず、そのあとに描き直す", [kept, await js(`return __sel.isConnected`)], [true, false]);
+    await js(`document.activeElement?.blur(); document.body.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape" })); return 1;`); }
   await tab(2); eq("明細の追加: 前の月の明細しか無くても、日付の初めの値は今日", await js(`const d = new Date(); return document.querySelector("#txAdd").date.value === [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")`), true);
   eq("明細の追加: 自分で選んだラベルは、内容を書いても変わらない", await js(`const f = document.querySelector("#txAdd"), type = v => { f.description.value = v; f.description.dispatchEvent(new Event("input", { bubbles: true })); }, own = [...f.label.options].map(o => o.value).find(v => v && v !== "食費");
     type("AMAZON"); const g = f.label.value; f.label.value = own; f.label.dispatchEvent(new Event("change", { bubbles: true })); type("AMAZON 2"); const kept = f.label.value === own; f.reset(); f.dispatchEvent(new Event("input", { bubbles: true })); return [g, kept];`), ["食費", true]);

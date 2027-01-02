@@ -237,7 +237,8 @@ describe("年の計算の例外（payrollYear・annualInputs）", () => {
   describe("10〜12月の明細だけの年", () => {
     const rows = [10, 11, 12].map(m => pay("p" + m, ymOf(m)));
     it("明細の合計を年額とみなした年末調整を、手取りに入れない。年額は手でも入れられる", () => { const r = run(rows), f = r.inputs[2026].from; eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, f.salary.locked, f.salary.auto, r.tax[2026].salary], [0, true, false, 1200000, 1200000]); });
-    it("給与収入・社会保険料・源泉徴収税額を入れると精算する", () => { const r = run(rows, { 2026: { salary: 4800000, social: 700000, withheld: 130000 } }); eq([r.rows.p12.yearEnd === r.tax[2026].yearEnd, r.rows.p12.yearEndUnknown], [true, undefined]); });
+    it("源泉徴収票の年額を入れても精算しない（票の税額は年末調整のあとの額）。給与明細の額を入れれば使う", () => { const r = run(rows, { 2026: { salary: 4800000, social: 700000, withheld: 130000 } }); const r2 = run([...rows.slice(0, 2), pay("p12", "2026-12", { yearEnd: 5000 })]); eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, r2.rows.p12.yearEnd, r2.rows.p12.yearEndUnknown], [0, true, 5000, undefined]); });
+    it("同じ月の 2 件めを 0 で確定したあと、1 件めを自動計算に戻しても、1 件めで引く", () => { const r = run([pay("x", "2026-08", { gross: 50000, health: 0, pension: 0, residentTax: 0 }), pay("a", "2026-08")], {}, KK); eq([r.rows.a.health > 0, r.rows.a.pension > 0, r.rows.x.health], [true, true, 0]); });
     it("✓ で、分からない年末調整を 0 で固めない", () => { const row = {}; ps.confirmAsActual(row, run(rows).rows.p12); eq("yearEnd" in row, false); });
     it("12月の給与がまだ無い年は、これまでどおり明細の合計で固定", () => eq(run(rows.slice(0, 2)).inputs[2026].from.salary.locked, true));
   });
@@ -255,7 +256,7 @@ describe("年の計算の例外（payrollYear・annualInputs）", () => {
   });
   describe("国民健康保険・国民年金", () => {
     const NH = { healthKind: "国民健康保険・国民年金" }, s = (rows, inp) => { const r = run(rows, { 2026: inp }, NH); return [r.tax[2026].social, r.inputs[2026].from.social]; };
-    it("自分で納めた額を入れられ、給与から引いた雇用保険に足す", () => { const a = run(full(), {}, NH).auto[2026].social; eq([s(full(), { social: 400000 }), s(full(), {})], [[400000 + a, { auto: a, locked: false, add: true }], [a, { auto: a, locked: false, add: true }]]); });
+    it("社会保険料の年額を入れられる。空なら給与から引いた雇用保険の額", () => { const a = run(full(), {}, NH).auto[2026].social; eq([s(full(), { social: 400000 }), s(full(), {})], [[400000, { auto: a, locked: false, own: true }], [a, { auto: a, locked: false, own: true }]]); });
     it("会社の保険料を引いた明細のある年は、給与タブの額のまま", () => eq(s(full({ health: 20000, pension: 30000 }), { social: 400000 })[1].locked, true));
   });
 });

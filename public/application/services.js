@@ -162,9 +162,9 @@ export function createServices(store) {
     unlockResident(i) { D().tax.resident[i].auto = false; commit(); },
     // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
     // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
-    // 前の年度から使っている設定に、もう別の自治体が入っていれば、引っ越しとみなして fiscal 年度からの設定を足す（前の年度の税額は変えない）
-    applyMunicipality(i, pref, city, fiscal) {
-      const list = D().tax.resident, name = (city || "").trim(), old = list[i], moved = old.city && old.from < fiscal && residentSetting(list, fiscal) === old && (old.pref !== pref || old.city !== name);
+    // move（引っ越したとき）は、前の年度から使っている設定なら fiscal 年度からの設定を足す（前の年度の税額は変えない）。選び間違いを直すときは、そのまま書き換える
+    applyMunicipality(i, pref, city, fiscal, move = false) {
+      const list = D().tax.resident, name = (city || "").trim(), old = list[i], moved = move && old.city && old.from < fiscal && residentSetting(list, fiscal) === old && (old.pref !== pref || old.city !== name);
       const rs = moved ? list[addResidentSettingFrom(list, fiscal)] : old, v = name && municipalityPreset(pref, name, fiscal);
       if (!v) { rs.pref = pref || ""; rs.city = name; rs.auto = false; commit(); return false; }
       Object.assign(rs, v, { auto: true }); commit(); return true;

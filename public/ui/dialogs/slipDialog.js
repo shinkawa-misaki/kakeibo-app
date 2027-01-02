@@ -39,7 +39,6 @@ export function openSlip(){
   const plan = () => {
     const D = app.store.doc, cur = D.tax.years[year] || {}, from = computeAll(D).inputs[year]?.from || {};
     rows = Object.entries(slipToInputs(slip, cur)).map(([k, v]) => {
-      if (k === "social" && from.social?.add && typeof v === "number") v = Math.max(0, v - (from.social.auto ?? 0)); // 給与から引かれた分は、税金タブで自動で足す
       const locked = !!from[k]?.locked && from[k].auto !== null, before = locked ? from[k].auto : cur[k], same = sameInput(before, v);
       const erases = (v === "" || v === 0) && !same; // 入っている値を空にすることになるもの・足し合わせが要るものは、選ばれるまで変えない
       return { k, v, before, locked, same, on: !locked && !same && !erases };

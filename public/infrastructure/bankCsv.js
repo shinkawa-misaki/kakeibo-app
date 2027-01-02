@@ -50,7 +50,7 @@ function guessSep(text) {
   var lines = text.split(/\r\n|\r|\n/, 60).filter(function (l) { return l.trim() !== ""; }).slice(0, 30);
   var score = function (sep) {
     var n = {}, best = { lines: 0, cols: 0 };
-    lines.forEach(function (l) { var k = l.split(sep).length - 1; if (k) n[k] = (n[k] || 0) + 1; });
+    lines.forEach(function (l) { var k = l.replace(/"[^"]*"/g, "").split(sep).length - 1; if (k) n[k] = (n[k] || 0) + 1; });
     Object.keys(n).forEach(function (k) { if (n[k] > best.lines || (n[k] === best.lines && +k > best.cols)) best = { lines: n[k], cols: +k }; });
     return best;
   };
@@ -197,7 +197,8 @@ export function guessMapping(rows) {
     }
     map.balance = byHead("balance", amountCol);
     map.signed = byHead("signed", function (i) { return amountCol(i) && filled(i) > 0; }); // 「入出金」は「出金」より先に見る
-    if (map.signed < 0) { map.out = byHead("out", amountCol); map.in = byHead("in", amountCol); }
+    var amountFilled = function (i) { return amountCol(i) && filled(i) > 0; };
+    if (map.signed < 0) { map.out = byHead("out", amountFilled); map.in = byHead("in", amountFilled); }
     // 区分の列: ほとんどの値が入金／出金などと読める列。カードの「状態」「ステータス」（確定・取消）は、
     // 取消・返品の行が 1 つでもあれば区分の列とみなす（確定は向きなしで、金額の向きのまま）
     map.dir = byHead("dir", function (i) {
@@ -208,6 +209,8 @@ export function guessMapping(rows) {
       var a = byHead("amount", amountCol);
       if (a >= 0) { if (map.dir < 0 && mostlyNeg(a)) map.signed = a; else map.out = a; }
     }
+    // 1 件も入っていない出金・入金の列は、ほかに金額の列が無いときと、片方だけのときに使う
+    if (map.signed < 0) { if (map.out < 0) map.out = byHead("out", amountCol); if (map.in < 0) map.in = byHead("in", amountCol); }
     // 内容: 見出しが内容らしい文字の列を 2 つまで（摘要＋摘要内容、詳細１＋詳細２ など）
     map.desc = byHead("desc", function (i) { return !isNum(i); });
     map.desc2 = byHead("desc", function (i) { return !isNum(i) && filled(i) > 0; });
@@ -239,9 +242,12 @@ export function guessMapping(rows) {
         if (rest.length) map.balance = rest[rest.length - 1];
       }
     } else if (nums.length) {
-      if (mostlyNeg(nums[0])) map.signed = nums[0]; else map.out = nums[0];
+      // 「-」の混じらない列を先に使う（ほとんどが「-」の列は、手数料などのことが多い）
+      var one = nums.filter(function (k) { return !data.some(function (r) { return blank(r[k]) && nfkc(r[k] == null ? "" : r[k]) !== ""; }); })[0];
+      if (one === undefined) one = nums[0];
+      if (mostlyNeg(one)) map.signed = one; else map.out = one;
       // 金額 1 列の後ろの、毎行埋まった数字の列は残高（銀行の貼り付けで出金の列だけのとき）
-      if (map.balance < 0 && nums.length >= 2 && filled(nums[nums.length - 1]) >= 0.8 && !headerless_card(nums)) map.balance = nums[nums.length - 1];
+      if (map.balance < 0 && one !== nums[nums.length - 1] && filled(nums[nums.length - 1]) >= 0.8 && !headerless_card(nums)) map.balance = nums[nums.length - 1];
     }
     nums.forEach(function (k) { used[k] = 1; });
   }
@@ -270,7 +276,7 @@ export function toTransactions(rows, map) {
   var split = map.dateY >= 0 && map.dateM >= 0 && map.dateD >= 0;
   // 出金の列の額がほとんどマイナスなら、マイナスは向きの印（銀行）。そうでなければ返品・返金（カード）
   var neg = 0, pos = 0;
-  rows.slice(start).forEach(function (r) { var v = parseAmount(get(r, map.out)); if (v < 0) neg++; else if (v > 0) pos++; });
+  rows.slice(start).forEach(function (r) { if (map.dir < 0 || !USAGE.test(nfkc(get(r, map.dir)))) return; var v = parseAmount(get(r, map.out)); if (v < 0) neg++; else if (v > 0) pos++; });
   for (var n = start; n < rows.length; n++) {
     var r = rows[n];
     var date = split ? ymd(+nfkc(get(r, map.dateY)), +nfkc(get(r, map.dateM)), +nfkc(get(r, map.dateD))) : parseDate(get(r, map.date));

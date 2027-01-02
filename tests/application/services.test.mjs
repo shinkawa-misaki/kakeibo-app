@@ -295,11 +295,12 @@ describe("税金", () => {
       const { s, D } = setup({ tax: { years: {}, resident: [{ from: 2026 }] } });
       eq([s.applyMunicipality(0, "東京都", " 新宿区 ", 2026), D.tax.resident[0]], [true, { from: 2026, ...municipalityPreset("東京都", "新宿区", 2026), auto: true }]);
     });
-    it("前の年度からの設定に別の自治体が入っていれば、その年度からの設定を足す（前の年度は変えない）", () => {
+    it("引っ越しなら、その年度からの設定を足す（前の年度は変えない）", () => {
       const old = { from: 2024, ...municipalityPreset("大阪府", "大阪市", 2024), auto: true }, { s, D } = setup({ tax: { years: {}, resident: [{ ...old }] } });
-      s.applyMunicipality(0, "神奈川県", "", 2027); s.applyMunicipality(1, "神奈川県", "横浜市", 2027);
+      s.applyMunicipality(0, "神奈川県", "", 2027, true); s.applyMunicipality(1, "神奈川県", "横浜市", 2027);
       eq(D.tax.resident, [old, { from: 2027, ...municipalityPreset("神奈川県", "横浜市", 2027), auto: true }]);
     });
+    it("選び間違いを直すときは、行を足さずに書き換える", () => { const { s, D } = setup(); s.applyMunicipality(0, "大阪府", "大阪市", 2027); s.applyMunicipality(0, "大阪府", "堺市", 2027); eq(D.tax.resident.map(r => [r.from, r.city]), [[2024, "堺市"]]); });
     it("まだ自治体を選んでいない設定・同じ自治体の選び直しは、行を足さない", () => {
       const { s, D } = setup(); s.applyMunicipality(0, "大阪府", "大阪市", 2027); s.applyMunicipality(0, "大阪府", "大阪市", 2027); eq(D.tax.resident.map(r => [r.from, r.city]), [[2024, "大阪市"]]);
     });

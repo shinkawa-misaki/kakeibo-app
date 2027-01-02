@@ -200,6 +200,10 @@ describe("資産と振替（assets）", () => {
     it("振替: 予算の実績に入らない", () => eq(bu.budgetReport({ pattern: "normal", items: [{ name: "食費", normal: 1, labels: ["食費"] }] }, L(), "2026-12", ["食費"]).actT, 3800));
     it("振替: 相手側の口座の明細は、もう入っているとみなす（3 日まで・違う口座や違う額は別）", () => { const l = L(); eq([tx.isDuplicate(l, leg), tx.isDuplicate(l, { ...leg, date: "2026-12-05" }), tx.isDuplicate(l, { ...leg, asset: "c" }), tx.isDuplicate(l, { ...leg, deposit: 9999 }), tx.isDuplicate(l, { ...leg, asset: undefined })], [true, false, false, false, false]); });
     it("振替: 相手側も同じ振替なら、もう入っているとみなす", () => { const l = L(); eq([tx.isDuplicate(l, { ...leg, transfer: "a" }), tx.isDuplicate(l, { ...leg, transfer: "c" })], [true, false]); });
+    it("同じ額の振替が続いても、相手側はどれも取り込まない", () => {
+      const t = d => ({ ...L()[0], date: d, amount: 50000, deposit: 0, asset: "a", transfer: "b", description: "振込" }), p = d => ({ date: d, amount: 0, deposit: 50000, description: "入金", asset: "b" });
+      eq([tx.importDuplicates([t("2026-05-01"), t("2026-05-03")], [p("2026-05-03"), p("2026-05-05")]).size, tx.importDuplicates([t("2026-05-01")], [p("2026-05-03"), p("2026-05-01")]).size], [2, 1]);
+    });
     it("まとめて取り込むとき、振替 1 件の相手側は日付の近い 1 件だけ（同じ額のほかの入金は別）", () => { const sale = { ...leg, date: "2026-12-04", description: "フリマ売上" }, near = { ...leg, date: "2026-12-01" }; eq([[...tx.importDuplicates(L(), [sale, near])], [...tx.importDuplicates([...L(), sale], [near, { ...sale }])].length], [[near], 2]); });
     it("振替: もう入っている相手側の明細を見つける", () => { const src = T("2026-12-04", 10000, 0, { asset: "a" }); eq([as.findOtherLeg([src, leg], src, "w") === leg, as.findOtherLeg([src, leg], src, "c"), as.findOtherLeg([leg, src], leg, "a") === src], [true, null, true]); });
     it("相手側の明細が 2 件あれば、日付の近いほう", () => {

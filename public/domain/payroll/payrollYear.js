@@ -9,7 +9,7 @@ import { addMonths } from "../shared/calendar.js";
 import { stdMonthly } from "./socialInsurance.js";
 import { salaryRow, BONUS, BONUS_HEALTH_CAP } from "./payslip.js";
 import { stdTable, ratesFor, dependentsFor, healthKindOf, NHI } from "./payrollTables.js";
-import { annualInput, resolveInputs, FROM_PAYROLL } from "./annualInputs.js";
+import { annualInput, resolveInputs } from "./annualInputs.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
 import { standardResidentSetting } from "../tax/municipalities.js";
@@ -23,10 +23,11 @@ export function computeAll(D) {
   const pay = {};
   rows.forEach(r => { if (r.kind !== BONUS) pay[r.ym] = (pay[r.ym] || 0) + pick(r.gross, 0) + pick(r.commute, 0); });
   // 同じ月に給与が 2 件以上あるとき、月に 1 回だけ引くもの（保険料・住民税・年末調整）は 1 件だけで引く。控除の額が入っている明細を優先する
-  //   （確定した 0 は、もう 1 件のほうで引いた印なので、額が入っているうちに数えない）
+  //   （確定した 0 は、もう 1 件のほうで引いた印。額の入っている明細 → まだ空の明細 → 確定した 0 の順に選ぶ）
   const monthly = rows.filter(r => r.kind !== BONUS);
-  const ownerOf = (has, first = {}) => { const o = {...first}; monthly.forEach(r => { if (!o[r.ym] || (has(r) && !has(o[r.ym]))) o[r.ym] = r; }); return o; };
-  const main = ownerOf(r => nz(r.health) > 0 || nz(r.pension) > 0), resident = ownerOf(r => nz(r.residentTax) > 0, main), settle = ownerOf(r => !!nz(r.yearEnd), main);
+  const rank = (r, keys) => keys.some(k => nz(r[k])) ? 2 : keys.every(k => nz(r[k]) === null) ? 1 : 0;
+  const ownerOf = (keys, first = {}) => { const o = {...first}; monthly.forEach(r => { if (!o[r.ym] || rank(r, keys) > rank(o[r.ym], keys)) o[r.ym] = r; }); return o; };
+  const main = ownerOf(["health", "pension"]), resident = ownerOf(["residentTax"], main), settle = ownerOf(["yearEnd"], main);
   const teiji = {};
   const stdOf = y => {
     if (!(y in teiji)) {
@@ -97,8 +98,9 @@ export function computeAll(D) {
     c.yearEnd = 0;
     if (r.kind !== BONUS && m === 12) {
       const ye = nz(r.yearEnd), ty = tax[y];
-      // 明細が 12 か月分そろわない年は、明細の合計を年額とみなすと、還付や徴収が大きくずれる。年額を入れるまでは精算しない
-      const unknown = auto[y].short && FROM_PAYROLL.some(k => nz(D.tax.years[y]?.[k]) === null), mine = settle[r.ym] === r;
+      // 明細が 12 か月分そろわない年は、明細の合計を年額とみなすと、還付や徴収が大きくずれる。給与明細の額を入れるまでは 0 にする
+      //   （年額を源泉徴収票から入れても、票の税額は年末調整のあとの額なので、還付の額は出せない）
+      const unknown = auto[y].short, mine = settle[r.ym] === r;
       c.yearEnd = ye !== null ? ye : mine && ty && !unknown ? ty.yearEnd : 0;
       if (ye === null) { c.auto.yearEnd = true; if (mine && unknown) c.yearEndUnknown = true; }
     }

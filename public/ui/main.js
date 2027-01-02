@@ -42,6 +42,7 @@ swipeTabs(); // スマホでは、画面を左右に払ってもとなりのタ�
 $("#setupBtn").onclick = () => { app.services.fixAssetKinds(); viewState.tab = "overview"; try { localStorage.setItem("kakeibo.tab", "overview"); } catch {} viewState.setup = 0; render(); scrollTo(0, 0); };
 $("#helpBtn").onclick = () => startTour();
 function render(){
+  document.querySelectorAll("details[data-fold]").forEach(d => { if (d.open) openFolds.add(d.dataset.fold); else openFolds.delete(d.dataset.fold); }); // 開いた知らせ（toggle）より先に描き直すことがある
   if (!store.doc) return; // 読み込む前・入れ方の案内を出しているときは、タブを押しても向きを変えても何も描かない
   app.services.repairLedger(); // 中身の足りない家計簿（手で直した data.json・取り込んだデータ）でも描けるように
   const tab = viewState.setup === null ? viewState.tab : "setup";
@@ -78,12 +79,18 @@ function refresh(){
 // 描き直しは setTimeout で 1 回あとに回す。parts/dragRows.js は、そのあとに積んだ setTimeout で描き直した表のつまみを選ぶので、遅らせ方を変えるときはそちらも直す
 store.subscribe(() => setTimeout(redraw));
 // 欄を書いてすぐボタンを押すと、欄が確定して描き直しになる。押している間に描き直すとボタンごと入れ替わって押したことにならないので、指を離すまで待つ
-let pressing = false, waiting = false;
-function redraw(){ if (pressing) waiting = true; else refresh(); }
-const released = () => { if (!pressing) return; pressing = false; if (waiting) { waiting = false; refresh(); } };
-document.addEventListener("pointerdown", e => { pressing = !!e.target.closest?.("button:not(.grip),a,summary,label,input[type=checkbox]"); }, true); // つまみのドラッグは、描き直したら止める（parts/dragRows.js）
-for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => setTimeout(released), true); // click のあとに
-window.addEventListener("blur", released);
+let pressing = false, choosing = null, waiting = false; // choosing は、選ぶ一覧を開いた選択欄（選ぶか離れるまで待つ。一覧が出ている間は、指を離した知らせが来ないブラウザがある）
+function redraw(){ if (pressing || choosing?.isConnected) waiting = true; else refresh(); }
+const released = () => { pressing = false; if (waiting) { waiting = false; refresh(); } };
+document.addEventListener("pointerdown", e => {
+  const t = e.target, select = t.closest?.("select:not([disabled])");
+  choosing = select || null;
+  pressing = !select && !t.matches?.("input:not([type=checkbox]),textarea") && !!e.target.closest?.("button:not(.grip),a,summary,label,[data-m]");
+}, true); // つまみのドラッグは、描き直したら止める（parts/dragRows.js）
+for (const k of ["pointerup", "pointercancel"]) document.addEventListener(k, () => { if (!choosing) setTimeout(released); }, true); // click のあとに
+document.addEventListener("change", e => { if (e.target === choosing) { choosing = null; setTimeout(released); } }, true);
+document.addEventListener("focusout", e => { if (e.target === choosing && document.activeElement !== choosing) { choosing = null; setTimeout(released); } }, true);
+window.addEventListener("blur", () => { if (!choosing) released(); });
 // 書きかけの欄があるか（書き換えたあと、まだ確定していない欄。カーソルがあるだけの欄は数えない）
 const typed = new Set();
 document.addEventListener("input", e => { if (e.target.matches("#view input:not([type=checkbox]),#view textarea")) typed.add(e.target); });
@@ -174,8 +181,10 @@ const offerUpdate = go => { const b = $("#updateBtn"); b.hidden = false; b.oncli
   go(); }; };
 
 // 家計簿を読み込んだとき・別のファイルに入れ替えたときの支度
-app.prepare = () => {
-  store.doc.overview.year = currentPeriod(new Date(), store.doc.overview).y; // 開いたときは、前に見ていた年ではなく今の月を見せる
+// keepYear は、1 年分のバックアップに戻すとき（その年を見せる）
+app.prepare = (keepYear = false) => {
+  viewState.ovMonth = null;
+  if (!keepYear) store.doc.overview.year = currentPeriod(new Date(), store.doc.overview).y; // 開いたときは、前に見ていた年ではなく今の月を見せる
   app.services.initBudget();
   app.services.renameAlreadyCounted(); // 前の名前「計上済」のラベルを「振替」にそろえる
   const year = new Date().getFullYear();

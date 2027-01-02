@@ -27,7 +27,7 @@ export function renderTax(){
   // 給与タブか計算から出る額。出たら文字で見せ、出ない年だけ入力できる
   const arow = (label, k, how) => {
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
-    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.add ? 0 : f?.auto ?? "")}${f?.add ? `<div class="hint" style="white-space:normal">自分で納めた額。給与から引かれた ${yen(f.auto ?? 0)} は自動で足します</div>` : ""}</td></tr>`;
+    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}${f?.own ? `<div class="hint" style="white-space:normal">年額（自分で納めた額${f.auto ? ` ＋ 給与から引かれた ${yen(f.auto)}` : ""}）</div>` : ""}</td></tr>`;
   };
   // 住民税を過去の所得や明細から出せないときに、入力してほしいことと、自動で出す方法を添える
   const residentHint = () => {

@@ -3,7 +3,7 @@
 //   - 給与の明細がその年の 12 か月分そろっていなくて、年額を手で入れてあるときは、手入力を使う
 //     （途中までの明細の合計で、入れてある年額を置きかえないため）
 //   - 12月の給与まであるのに 12 か月分そろっていない年（途中から付けはじめた年・途中で入社した年）は、明細の合計を見せながら、手でも入れられる
-//   - 国民健康保険・国民年金は給与から引かれないので、社会保険料の欄には自分で納めた額を入れ、給与から引かれた額（雇用保険）に足す
+//   - 国民健康保険・国民年金は給与から引かれないので、社会保険料の年額（自分で納めた額と、給与から引かれた雇用保険の合計）を手で入れられる
 //   - 額が出ないとき（明細の無い年の給与収入など）は、手入力
 import { nz } from "../shared/rounding.js";
 
@@ -21,12 +21,9 @@ export function resolveInputs(inp, auto) {
   const out = {...inp}, from = {};
   for (const k of FROM_PAYROLL) {
     from[k] = annualInput(inp[k], auto?.[k], auto?.months === 12);
+    if (k === "social" && auto?.ownSocial) from[k] = { auto: from[k].auto, locked: false, own: true };
     if (from[k].locked || (from[k].auto !== null && nz(inp[k]) === null)) delete out[k];
     if (auto?.short) from[k].locked = false;
-    if (k === "social" && auto?.ownSocial) {
-      from[k] = { auto: from[k].auto, locked: false, add: true };
-      if (nz(inp[k]) !== null) out[k] = nz(inp[k]) + (from[k].auto ?? 0);
-    }
   }
   return { inp: out, from };
 }

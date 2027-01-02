@@ -4,12 +4,15 @@ const VERSION = "__VERSION__", FILES = ["__FILES__"];
 const APP = "kakeibo-app-" + VERSION, RATES = "kakeibo-rates";
 
 self.addEventListener("install", e => e.waitUntil(
-  caches.open(APP).then(c => Promise.all(FILES.map(async f => {
+  caches.open(APP).then(c => Promise.allSettled(FILES.map(async f => {
     // ?v= は、配信のキャッシュに残っている 1 つ前の版のファイルを受け取らないため。入れるときの名前には付けない
     const r = await fetch(`${f}?v=${VERSION}`, { cache: "reload" });
     if (!r.ok) throw new Error(`${f} を取れません（${r.status}）`);
     await c.put(f, r);
-  })))));
+  }))).then(async all => {
+    const bad = all.find(x => x.status === "rejected");
+    if (bad) { await caches.delete(APP); throw bad.reason; } // 途中まで入れたものを残さない（端末の空きを使い続けないように）
+  })));
 self.addEventListener("activate", e => e.waitUntil((async () => {
   for (const k of await caches.keys()) if (k.startsWith("kakeibo-app-") && k !== APP) await caches.delete(k);
   await self.clients.claim();

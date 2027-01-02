@@ -207,6 +207,11 @@ class Update(unittest.TestCase):
         r = up(self.fail, 40)
         self.assertEqual((r["errors"], r["fetchedAt"][:10]), ([], "2026-01-03"))
         self.assertEqual(up(self.get, 47)["fetchedAt"][:10], "2026-02-19")
+        # 年の途中で変わった住民税の標準の率は来年度の分なので、今年の分は入れ替えない。年が変われば取り直す
+        new = lambda no: RESIDENT.replace("税（国税）が1,000円", "税（国税）が1,500円") if no == "resident" else PAGES[no]  # noqa: E731
+        self.assertEqual(up(new, 300)["items"]["resident"]["forest"], 1000)
+        r = up(new, 370)["items"]["resident"]
+        self.assertEqual([(p["from"], p["forest"]) for p in [*r["past"], r]], [(2026, 1000), (2027, 1500)])
 
     def test_older_file_is_fetched_again(self):
         t = datetime.datetime(2026, 1, 10)

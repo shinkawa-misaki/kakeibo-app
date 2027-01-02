@@ -26,7 +26,10 @@ describe("インストール", () => {
     const urls = [], w = worker(async u => { urls.push(u); return new Response("code " + u); }); await w.install();
     eq([urls, [...w.stores.get("kakeibo-app-v2").keys()]], [["./?v=v2", "ui/main.js?v=v2"], ["./", "ui/main.js"]]);
   });
-  it("1 つでも取れなければ、新しい版にしない", () => rejects(worker(async u => new Response("", { status: u.startsWith("ui") ? 404 : 200 })).install(), "ui/main.js を取れません（404）"));
+  it("1 つでも取れなければ、新しい版にせず、途中まで入れたものも残さない", async () => {
+    const w = worker(async u => new Response("", { status: u.startsWith("ui") ? 404 : 200 }));
+    await rejects(w.install(), "ui/main.js を取れません（404）"); eq(w.stores.has("kakeibo-app-v2"), false);
+  });
 });
 describe("税率（rates.json）", () => {
   it("新しいものを取って使い、残す", async () => { const w = await cached(worker(async () => new Response("new"))); eq([await w.rates(), w.stores.get("kakeibo-rates").get("rates.json")], ["new", "new"]); });

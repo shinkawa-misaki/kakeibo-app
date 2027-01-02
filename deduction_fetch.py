@@ -417,6 +417,10 @@ def update(path, get=download, force=False, today=None, this_year=False, monthly
     if payroll:
         pay = payroll_fetch.refresh(pay, today, force)
     out = fetch_taxes(saved, get, today) if taxes else dict(saved)
+    # 住民税の標準の率のページには年度が書いていない。年の途中で変わるのは来年度の分なので、今年の分が取れていれば次の年まで入れ替えない
+    had = (saved or {}).get("items", {}).get("resident")
+    if taxes and monthly and not force and had and not saved.get("errors") and (saved.get("fetchedAt") or "")[:4] == str(today.year):
+        out["items"]["resident"] = had
     if taxes and out["errors"] and not force and not due(saved, today, this_year):
         out = dict(saved)  # ひと月ごとの確かめ直しで読めなかっただけなら、そろっている前のものを使い続ける
     out["payroll"] = pay
