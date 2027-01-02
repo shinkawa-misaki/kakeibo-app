@@ -97,5 +97,8 @@ export async function renderAll(doc) {
   viewState.setup = null;
   const dlg = await import(join(PUBLIC, "ui/dialogs/importDialogs.js"));
   for (const name of ["openPaste", "openCsv", "openLabels", "openDuplicates"]) capture(name, () => dlg[name]());
+  // 給与明細の画面（行ごと。控除を直しているときも）。中身は偽の要素を通さず、HTML をそのまま受け取る
+  const slip = await import(join(PUBLIC, "ui/dialogs/payslipDialog.js"));
+  for (const ed of [false, true]) { const key = ed ? "payslipEdit" : "payslip"; try { out[key] = doc.salary.rows.map(r => slip.payslipBody(r, ed)).join("\n"); } catch (e) { errors[key] = e.message; } }
   return { html: out, errors };
 }

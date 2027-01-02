@@ -506,28 +506,37 @@ eq("取り込むとラベル付きで 4 件増える（もう入っているも�
   eq("振替だけに絞れる", await q(`document.querySelectorAll("#txt tbody tr").length`), 4);
   await js(`const s = document.querySelector("#txFilter"); s.value = ""; s.dispatchEvent(new Event("change")); return 1;`); await sleep(150); }
 
-/* ---------- 給与: 自動で計算する欄は直せない・✎ で実績を直す・✓ と ↺ ---------- */
+/* ---------- 給与: 表は見るだけ。行を押した画面で直す・確定する・自動計算に戻す・翌月へコピーする ---------- */
 await tab(4);
-const slipCell = k => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value, e.title.startsWith("実績")];`);
-eq("給与: 控除は自動計算で文字、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
-{ const net = () => js(`return +[...document.querySelectorAll(".kpi .v")][1].textContent.replaceAll(",", "")`), before = await net();
-  await typeInto('#salt [data-path="salary|rows|0|reimburse"]', "3000+240"); await waitSaved();
-  eq("給与: 立替費を入れると手取りにだけ足され、式も残る", [await net() - before, (await serverDoc()).salary.rows[0].reimburse, await js(`return document.querySelector('#salt [data-path="salary|rows|0|reimburse"]').dataset.formula`)], [3240, 3240, "=3000+240"]);
-  await typeInto('#salt [data-path="salary|rows|0|reimburse"]', ""); await waitSaved(); eq("給与: 立替費を消すと元の手取りに戻る", await net(), before); }
-await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
-await typeInto('#salt [data-path="salary|rows|0|health"]', "14000"); await waitSaved();
-await js(`document.querySelector("#salt [data-edit]").click(); return 1;`); await sleep(150);
-eq("給与: ✎ の行だけ額を直せて、終えると実績の額として文字に戻る", [await slipCell("health"), (await serverDoc()).salary.rows[0].health], [[true, "14,000", true], 14000]);
-await js(`window.confirm = () => true; document.querySelector("#salt [data-auto]").click(); return 1;`); await waitSaved();
-{ const note = () => js(`const e = document.querySelector('#salt [data-path="salary|rows|0|note"]'); return [e.tagName, e.value, [...e.options].map(o => o.value)];`);
-  const a = await note(); await js(`const e = document.querySelector('#salt [data-path="salary|rows|0|note"]'); e.value = "実績"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved();
-  const r0 = (await serverDoc()).salary.rows[0]; eq("給与: 実績か見込みかを選べて、額は変わらない", [a, (await note())[1], r0.note, "health" in r0], [["SELECT", "見込み", ["実績", "見込み"]], "実績", "実績", false]);
-  await js(`const e = document.querySelector('#salt [data-path="salary|rows|0|note"]'); e.value = "見込み"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved(); }
-eq("給与: ↺ で自動計算に戻る", [(await slipCell("health"))[2], "health" in (await serverDoc()).salary.rows[0]], [false, false]);
-{ const copy = i => js(`document.querySelectorAll("#salt [data-copy]")[${i}].click(); return 1;`), rows = async () => (await serverDoc()).salary.rows.map(r => [r.ym, r.kind, r.gross]);
-  await copy(0); await waitSaved(); eq("給与: コピーで翌月の行ができる", [await rows(), await js(`return document.querySelectorAll("#salt [data-copy]").length`)], [[[`${Y}-01`, "給与", 300000], [`${Y}-02`, "給与", 300000]], 2]);
-  await copy(0); await waitSaved(); eq("給与: 翌月の行がもうあれば作らず、知らせる", [(await rows()).length, await js(`return document.querySelector("#status").textContent.includes("もうある")`)], [2, true]);
-  await js(`window.confirm = () => true; document.querySelectorAll("#salt [data-del]")[1].click(); return 1;`); await waitSaved(); }
+{ const press = sel => js(`window.confirm = () => true; document.querySelector('${sel}').click(); return 1;`), text = sel => js(`return document.querySelector('${sel}').textContent`), row0 = async () => (await serverDoc()).salary.rows[0];
+  const P = k => `#dlg [data-path="salary|rows|0|${k}"]`, num = async sel => Number((await text(sel)).replaceAll(",", ""));
+  const slipCell = k => js(`const e = document.querySelector('${P(k)}'); return [e.tagName === "SPAN", e.textContent || e.value, e.title.startsWith("実績")];`), set = (k, v) => js(`const e = document.querySelector('${P(k)}'); e.value = "${v}"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
+  eq("給与: 表は見るだけで、横にはみ出さない", await js(`const t = document.querySelector("#salt"), s = t.closest(".scroll"); return [t.querySelectorAll("input,select").length, s.scrollWidth <= s.clientWidth + 1]`), [0, true]);
+  await press("#salt tbody tr.edit td.net"); await sleep(150);
+  eq("給与: 行のどこを押しても、その明細が開く", [await js(`return document.querySelector("#dlg").open`), await text("#slTitle")], [true, `${Y}年1月の給与`]);
+  eq("給与: 控除は自動計算で文字、総支給は入力できる", [await slipCell("std"), await slipCell("pension"), (await slipCell("employ"))[0], (await slipCell("gross"))[0]], [[true, "300,000", false], [true, "27,450", false], true, false]);
+  const before = await num("#dlg [data-out=net]");
+  await js(`document.querySelector('${P("gross")}').dataset.mark = "1"; document.querySelector("#slCopy").dataset.mark = "1"; return 1;`);
+  await typeInto(P("reimburse"), "3000+240"); await waitSaved();
+  eq("給与: 立替費を入れると、開いたまま手取りにだけ足され、式も残る", [await num("#dlg [data-out=net]") - before, (await row0()).reimburse, await js(`return document.querySelector('${P("reimburse")}').dataset.formula`), await js(`return +document.querySelector("#salt tr.edit td.net").textContent.replaceAll(",", "")`) - before], [3240, 3240, "=3000+240", 3240]);
+  eq("給与: 欄を直しても、ほかの欄とボタンは差し替わらない", await js(`return [document.querySelector('${P("gross")}').dataset.mark, document.querySelector("#slCopy").dataset.mark]`), ["1", "1"]);
+  await typeInto(P("reimburse"), ""); await waitSaved(); eq("給与: 立替費を消すと元の手取りに戻る", await num("#dlg [data-out=net]"), before);
+  await press("#slEdit"); await typeInto(P("health"), "14000"); await waitSaved(); await press("#slEdit");
+  eq("給与: 控除の額を直せて、終えると実績の額として文字に戻る", [await slipCell("health"), (await row0()).health], [[true, "14,000", true], 14000]);
+  eq("給与: 実績があるときは「自動計算に戻す」だけを出す", await js(`return [document.querySelector("#slAuto").hidden, document.querySelector("#slFix").hidden]`), [false, true]);
+  await press("#slAuto"); await waitSaved(); eq("給与: 自動計算に戻る", [(await slipCell("health"))[2], "health" in await row0()], [false, false]);
+  const note = () => js(`const e = document.querySelector('${P("note")}'); return [e.tagName, e.value, [...e.options].map(o => o.value)];`), a = await note();
+  await set("note", "実績"); await waitSaved(); const r0 = await row0();
+  eq("給与: 実績か見込みかを選べて、額は変わらず、表の印も変わる", [a, (await note())[1], r0.note, "health" in r0, await text("#salt .st")], [["SELECT", "見込み", ["実績", "見込み"]], "実績", "実績", false, "実績"]);
+  await set("note", "見込み"); await waitSaved();
+  await set("ym", ""); await sleep(150); eq("給与: 年月は空にできない", [(await row0()).ym, await js(`return document.querySelector('${P("ym")}').value`), (await text("#slMsg")).includes("空に")], [`${Y}-01`, `${Y}-01`, true]);
+  const rows = async () => (await serverDoc()).salary.rows.map(r => [r.ym, r.kind, r.gross]);
+  await press("#slCopy"); await waitSaved(); eq("給与: コピーで翌月の明細ができて、それが開く", [await rows(), await text("#slTitle")], [[[`${Y}-01`, "給与", 300000], [`${Y}-02`, "給与", 300000]], `${Y}年2月の給与`]);
+  await press("#slPrev"); eq("給与: 前後の明細へ移れる", [await text("#slTitle"), await js(`return [document.querySelector("#slPrev").disabled, document.querySelector("#slNext").disabled]`)], [`${Y}年1月の給与`, [true, false]]);
+  await press("#slCopy"); await sleep(150); eq("給与: 翌月の明細がもうあれば作らず、知らせる", [(await rows()).length, (await text("#slMsg")).includes("もうある")], [2, true]);
+  await press("#slNext"); await press("#slDel"); await waitSaved(); eq("給与: 削除すると閉じて、表から消える", [(await rows()).length, await js(`return document.querySelector("#dlg").open`), await js(`return document.querySelectorAll("#salt tr.edit").length`)], [1, false, 1]);
+  await press("#addBonus"); await sleep(150); eq("給与: 足した明細は、総支給を入れられるように開く", [(await text("#slTitle")).endsWith("賞与"), await js(`return document.activeElement.dataset.path`)], [true, "salary|rows|1|gross"]);
+  await press("#slDel"); await waitSaved(); }
 const rateCell = k => js(`const e = document.querySelector('[data-path="salary|settings|${k}"]'); return [e.tagName === "SPAN", e.textContent || e.value];`);
 eq("給与の設定: 厚生年金は自動、健康保険組合などの料率は手入力", [await rateCell("pensionRate"), await rateCell("healthRate")], [[true, "9.15"], [false, "5"]]);
 const setSel = (k, v) => js(`const s = document.querySelector('[data-path="salary|settings|${k}"]'); s.value = "${v}"; s.dispatchEvent(new Event("change", { bubbles: true })); return 1;`);
@@ -598,10 +607,14 @@ eq("税金タブ: 一番上で年を選び、選んだ 1 年分をセクショ�
   // 住民税: 過去の所得から出せない月は入力欄。1 か月入れると、同じ年度の月は文字になる
   { const rows = D1.salary.rows, years = D1.tax.years;
     D1.salary.rows = Array.from({ length: 12 }, (_, i) => ({ id: "w" + i, ym: `${Y}-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 })); D1.tax.years = {}; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(4);
-    const kinds = () => js(`return [...document.querySelectorAll('#salt [data-path$="|residentTax"]')].map(e => e.tagName[0]).join("")`), put = async (i, v) => { await js(`const e = document.querySelectorAll('#salt [data-path$="|residentTax"]')[${i}]; e.value = "${v}"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(200); };
+    // 12 か月ぶんの住民税の欄の種類（I は入力欄、S は文字）を、明細の画面を順に送って調べる
+    const openAt = i => js(`document.querySelectorAll("#salt tr.edit")[${i}].click(); return 1;`), shut = async () => { await js(`document.querySelector("#dlg").close(); return 1;`); await sleep(120); };
+    const kinds = async () => { await openAt(0); const r = await js(`let o = ""; for (let i = 0; i < 12; i++) { o += document.querySelector('#dlg [data-path$="|residentTax"]').tagName[0]; document.querySelector("#slNext").click(); } return o;`); await shut(); return r; };
+    const need = () => js(`return [...document.querySelectorAll("#salt tr.edit")].map(e => e.querySelector(".need") ? "x" : "-").join("")`);
+    const put = async (i, v) => { await openAt(i); await js(`const e = document.querySelector('#dlg [data-path$="|residentTax"]'); e.value = "${v}"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await sleep(150); await shut(); };
     const paid = () => js(`const e = document.querySelector('#taxt [data-path$="|residentPaid"]'); return [e.tagName, e.value || e.textContent, e.closest("tr").querySelector(".hint")?.textContent.includes("給与収入が分からない") ?? false];`);
-    eq("住民税: 出せない月は入力欄", await kinds(), "IIIIIIIIIIII"); await tab(5); eq("税金タブ: 住民税を出せない年は入力欄と理由", await paid(), ["INPUT", "", true]); await tab(4);
-    await put(0, 9000); await put(5, 12500); await put(6, 12000); eq("住民税: 入れた月と同じ年度の月は文字になる", await kinds(), "ISSSSIISSSSS");
+    eq("住民税: 出せない月は入力欄", [await kinds(), await need()], ["IIIIIIIIIIII", "xxxxxxxxxxxx"]); await tab(5); eq("税金タブ: 住民税を出せない年は入力欄と理由", await paid(), ["INPUT", "", true]); await tab(4);
+    await put(0, 9000); await put(5, 12500); await put(6, 12000); eq("住民税: 入れた月と同じ年度の月は文字になる", [await kinds(), await need()], ["ISSSSIISSSSS", "------------"]);
     await tab(5); eq("税金タブ: 住民税がそろえば合計を文字で出す", await paid(), ["SPAN", "129,500", false]); await waitSaved(); await load();
     D1.salary.rows = rows; D1.tax.years = years; }
   delete D1.tax.years["2024"]; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D1) }); await load(); await tab(5); }
@@ -829,7 +842,9 @@ await sleep(200);
     eq("スマホ: 入力欄はどれも 16px 以上（iPhone が画面を拡大しないように）", small, { 1: 0, 2: 0, 3: 0, 4: 0, 5: 0 }); await tab(1); await js(`scrollTo(0, 0); return 1;`);
     eq("スマホ: 縦の動き・画面の端からの動きでは移らない", [await swipe(250, 170, 600, 300), await swipe(370, 150, 130)], ["overview", "overview"]);
     await tab(5); eq("スマホ: 右の端のタブでは止まる", await swipe(300, 100, 130), "tax");
-    await tab(4); const at = await js(`const s = document.querySelector("#salt").closest(".scroll"); s.scrollIntoView({ block: "center" }); s.scrollLeft = 0; const r = s.getBoundingClientRect(); return [s.scrollWidth > s.clientWidth + 1, r.top + 20];`);
+    await tab(4); eq("スマホ: 給与の表は横にはみ出さない", await js(`const s = document.querySelector("#salt").closest(".scroll"); return s.scrollWidth <= s.clientWidth + 1`), true);
+    // 横に送れる表の動きは、表をわざと広げて確かめる
+    const at = await js(`document.querySelector("#salt").style.width = "900px"; const s = document.querySelector("#salt").closest(".scroll"); s.scrollIntoView({ block: "center" }); s.scrollLeft = 0; const r = s.getBoundingClientRect(); return [s.scrollWidth > s.clientWidth + 1, r.top + 20];`);
     const stay = await swipe(300, 100, at[1]), moved = await js(`return document.querySelector("#salt").closest(".scroll").scrollLeft > 0`);
     await js(`const s = document.querySelector("#salt").closest(".scroll"); s.scrollLeft = s.scrollWidth; return 1;`); await sleep(100);
     eq("スマホ: 横に送れる表の上では表を送り、端まで送ってあればタブへ移る", [at[0], stay, moved, await swipe(300, 100, at[1])], [true, "salary", true, "tax"]);

@@ -184,16 +184,37 @@ dialog.wide{max-width:960px}
 #ovt td{height:40px}
 #ovt td.nm{overflow:hidden;white-space:nowrap}
 #ovt .nmb,#ovt .gname,#ovt td.nm .grip{display:inline-block;vertical-align:middle} #ovt .nmb{max-width:calc(100% - 30px)} #ovt .gname{max-width:calc(100% - 60px)}
-#ovt .nmb,#ovt .gname{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-#ovt tr.edit{cursor:pointer}
-#ovt tr.edit:hover td{background:var(--accent-soft)}
-#ovt tr.edit:hover .nmb{text-decoration:underline}
+#ovt .nmb,#ovt .gname,#salt .nmb{border:0;background:none;font:inherit;color:inherit;padding:4px 2px;text-align:left;cursor:pointer;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#ovt tr.edit,#salt tr.edit{cursor:pointer}
+#ovt tr.edit:hover td,#salt tr.edit:hover td{background:var(--accent-soft)}
+#ovt tr.edit:hover .nmb,#salt tr.edit:hover .nmb{text-decoration:underline}
 #ovt tr.ex td.nm{padding-left:20px} /* 小分類は分類の見出しより一段下げる */
 #ovt tr.grp td{background:var(--soft);font-weight:700;border-top:1px solid var(--frame)}
 #ovt .gname{font-weight:700}
 #ovt tr.grp .add{padding:0 9px;line-height:22px;font-size:14px;background:var(--panel);margin-left:2px;vertical-align:middle}
-#ovt td.amt:empty::after,#ovt td.tot:empty::after{content:"—";color:var(--line)}
+#salt td.amt:empty::after,#ovt td.amt:empty::after,#ovt td.tot:empty::after{content:"—";color:var(--line)}
 .ovbox{max-height:none}
+/* 給与明細の表: 見るだけの表（横にはみ出さない）。pc・mob は、それぞれの幅だけに出す列 */
+#salt{table-layout:fixed;width:100%} #salt td{height:42px} #salt th.nm{width:110px} #salt td.nm{white-space:nowrap}
+#salt .net{font-weight:700} #salt tr.now td{background:var(--accent-soft)} #salt .bo{color:var(--accent-strong);font-size:12px}
+.st{display:inline-block;padding:0 9px;border-radius:999px;font-size:11px;line-height:20px;color:var(--muted);border:1px dashed var(--field)} .st.done{border:1px solid transparent;background:color-mix(in srgb,var(--pos) 18%,transparent);color:var(--ink)}
+.need{display:inline-block;padding:0 8px;border-radius:999px;font-size:11px;line-height:20px;font-weight:700;background:var(--soft);color:var(--neg);border:1px solid var(--neg);white-space:nowrap}
+.mob{display:none}
+@media (max-width:760px){
+  #salt .pc{display:none} #salt tr>:nth-last-child(2){border-right:2px solid var(--frame)} #salt thead th:nth-last-child(2){border-top-right-radius:12px} #salt tr.sum td:nth-last-child(2){border-bottom-right-radius:12px}
+  th.mob,td.mob{display:table-cell} span.mob{display:inline}
+  #salt th.nm{width:21%} #salt th:nth-child(4){width:20%} #salt th:nth-child(9){width:18%} #salt th:nth-child(10){width:22%} #salt td,#salt th{padding:5px 3px} #salt .bo{font-size:11px;margin-left:-3px} #salt td.amt{font-size:13px} #salt tr.sum td.amt{font-size:11px} #salt td{height:50px}
+  #salt td.nm .nmb{display:block;padding:0 2px} #salt .st{font-size:10px;line-height:16px;padding:0 6px} #salt .need{font-size:10px;padding:0 5px}
+}
+/* 給与明細 1 件の画面 */
+.slhead{display:flex;align-items:center;justify-content:space-between;gap:10px;margin-bottom:10px} .slhead h3{margin:0;outline:none} .slhead button:disabled{opacity:.35;cursor:default}
+.slnet{display:flex;justify-content:space-between;align-items:baseline;padding:10px 14px;margin-bottom:12px;border-radius:14px;background:var(--accent-soft)} .slnet b{font-size:22px;font-variant-numeric:tabular-nums}
+.slip h4{margin:14px 0 2px;font-size:13px;color:var(--accent-strong)} .slip p.hint{margin:2px 0 6px}
+.slip .ln{display:flex;justify-content:space-between;align-items:center;gap:10px;min-height:34px;border-bottom:1px solid var(--line)} .slip .ln.sum{font-weight:700} .slip .ln.sub{font-size:12px;color:var(--muted)}
+.ovedit input[type=month].c{width:100%!important} .slip .val>*{padding-right:0;margin-right:0} .slip .val>input{padding-right:8px}
+.slip .val{font-variant-numeric:tabular-nums} .slip input.c{width:130px;height:36px;font-size:16px;margin:3px 0}
+.slact{margin-top:12px} #slMsg:empty{display:none}
+.slclose{position:sticky;bottom:-16px;margin:12px -16px -16px;padding:10px 16px;background:var(--panel);border-top:1px solid var(--line)} .slclose .sp{flex:1}
 .ovedit{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 14px;min-width:min(440px,80vw)}
 .ovedit label{display:flex;flex-direction:column;gap:4px;font-size:12px;color:var(--muted)} .ovedit label.wide{grid-column:1/-1}
 .ovedit label>span{white-space:nowrap;overflow:hidden;text-overflow:ellipsis;line-height:18px}
