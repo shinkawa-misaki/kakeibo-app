@@ -53,6 +53,8 @@ export function bindDragRows(table, onMove, announce = () => {}) {
     move(g.dataset.grip, from, from + (e.key === "ArrowUp" ? -1 : 1), g.dataset.name);
   });
 
+  // 指で触れたら、ブラウザの送り・長押しの文字選択を始めさせない（始まると pointercancel が来て、並べ替えが途中で止まる。touch-action だけでは、iPhone の長押しを止められない）
+  table.addEventListener("touchstart", e => { if (e.target.closest?.(".grip") && e.cancelable) e.preventDefault(); }, { passive: false });
   table.addEventListener("pointerdown", e => {
     const g = e.target.closest?.(".grip"); if (!g || e.button > 0 || !e.isPrimary || dragging || stale) return; // 2 本目の指は無視する
     e.preventDefault();
