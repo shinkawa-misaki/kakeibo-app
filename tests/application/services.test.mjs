@@ -100,6 +100,11 @@ describe("明細の取り込み（importTransactions）", () => {
     const r = s.importTransactions([{ date: "2026-11-04", amount: 30000, deposit: 0, description: "ATM", asset: "as2", transfer: "as1" }]);
     eq([r.add.length, r.merged, D.transactions.length, D.transactions[0].transfer], [0, 1, 1, "as2"]);
   });
+  it("振替の相手側とみなすのは 1 件だけ。同じ額のほかの入金は取り込む", () => {
+    const { s, D } = setup({ transactions: [{ id: "t0", ...tx("2026-05-01", 50000, "振込", { asset: "as1", transfer: "as2" }) }] });
+    const p = (date, description) => ({ date, amount: 0, deposit: 50000, description, asset: "as2" }), list = [p("2026-05-03", "フリマ売上"), p("2026-05-01", "振込 本人")];
+    eq([s.importDuplicates(list).size, s.importTransactions(list).add.map(t => t.description), D.transactions.length], [1, ["フリマ売上"], 2]);
+  });
   it("何も足さなくても確定する（取り込みの結果を画面に出すため）", () => { const { s, store } = setup(); s.importTransactions([]); eq(store.commits.length, 1); });
 });
 
@@ -132,6 +137,10 @@ describe("明細", () => {
       const { s, D } = setup({ transactions: [tx("2026-11-01", 100, "A", { label: "", memo: "" }), tx("2026-11-01", 100, "A", { label: "食費", memo: "おやつ", asset: "as1", transfer: "as2" })] });
       s.removeDuplicateTransactions(s.findDuplicateTransactions());
       eq(D.transactions.map(t => [t.label, t.memo, t.asset, t.transfer]), [["食費", "おやつ", "as1", "as2"]]);
+    });
+    it("同じ資産で、消すほうだけが振替なら、振替を引き継ぐ。違う資産の振替は引き継がない", () => {
+      const run = asset => { const { s, D } = setup({ transactions: [tx("2026-11-01", 100, "A", { asset: "as1" }), tx("2026-11-01", 100, "A", { asset, transfer: "as2" })] }); s.removeDuplicateTransactions([{ keep: D.transactions[0], drop: D.transactions[1] }]); return D.transactions.map(t => t.transfer); };
+      eq([run("as1"), run("as3")], [["as2"], [undefined]]);
     });
     it("残すほうにラベル・メモがあれば、そのまま", () => {
       const { s, D } = setup({ transactions: [tx("2026-11-01", 100, "A", { label: "日用品", memo: "x" }), tx("2026-11-01", 100, "A", { label: "食費", memo: "y" })] });
@@ -285,6 +294,14 @@ describe("税金", () => {
     it("市区町村まで選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）", () => {
       const { s, D } = setup({ tax: { years: {}, resident: [{ from: 2026 }] } });
       eq([s.applyMunicipality(0, "東京都", " 新宿区 ", 2026), D.tax.resident[0]], [true, { from: 2026, ...municipalityPreset("東京都", "新宿区", 2026), auto: true }]);
+    });
+    it("前の年度からの設定に別の自治体が入っていれば、その年度からの設定を足す（前の年度は変えない）", () => {
+      const old = { from: 2024, ...municipalityPreset("大阪府", "大阪市", 2024), auto: true }, { s, D } = setup({ tax: { years: {}, resident: [{ ...old }] } });
+      s.applyMunicipality(0, "神奈川県", "", 2027); s.applyMunicipality(1, "神奈川県", "横浜市", 2027);
+      eq(D.tax.resident, [old, { from: 2027, ...municipalityPreset("神奈川県", "横浜市", 2027), auto: true }]);
+    });
+    it("まだ自治体を選んでいない設定・同じ自治体の選び直しは、行を足さない", () => {
+      const { s, D } = setup(); s.applyMunicipality(0, "大阪府", "大阪市", 2027); s.applyMunicipality(0, "大阪府", "大阪市", 2027); eq(D.tax.resident.map(r => [r.from, r.city]), [[2024, "大阪市"]]);
     });
     it("都道府県だけなら税率は変えず、自動更新の対象にしない", () => {
       const { s, D } = setup({ tax: { years: {}, resident: [{ from: 2026, cityRate: 6, auto: true }] } });

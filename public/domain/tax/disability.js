@@ -2,6 +2,7 @@
 //   一般の障害者: 所得税 27万円 / 住民税 26万円
 //   特別障害者:   所得税 40万円 / 住民税 30万円
 // 住民税の調整控除では、所得税との人的控除の差（一般 1万円・特別 10万円）を基礎控除の差 5万円に足す。
+import { allValues, valueAt } from "../shared/fetchedValues.js";
 export const DISABILITY_KINDS = ["", "一般", "特別"];
 
 const TABLE = {
@@ -11,11 +12,12 @@ const TABLE = {
 
 // 国税庁から取った所得税の額（from の年分から使う。null なら組み込みの値だけ）
 let F = null;
-export function setFetchedDisability(v) { F = v?.from >= 2000 && v.general > 0 && v.special > 0 ? v : null; }
+export function setFetchedDisability(v) { F = allValues(v).filter(x => x.from >= 2000 && x.general > 0 && x.special > 0); }
 
 // kind: "" / "一般" / "特別"（それ以外は控除なし）
 export function disabilityDeduction(kind, year = 0) {
   const t = TABLE[kind];
   if (!t) return { it: 0, rt: 0, diff: 0 };
-  return F && year >= F.from ? { ...t, it: kind === "特別" ? F.special : F.general } : t;
+  const f = valueAt(F, year);
+  return f ? { ...t, it: kind === "特別" ? f.special : f.general } : t;
 }

@@ -17,7 +17,7 @@ const TRANSFER = "*transfer"; // 絞り込みの「振替」（同じ名前の�
 export function renderTx(){
   const D = app.store.doc, S = app.services, V = viewState;
   const months = transactionMonths(D.transactions);
-  if (!V.txMonth || (!months.includes(V.txMonth) && V.txMonth !== "all")) V.txMonth = months[0] || ym(today());
+  if (!V.txMonth || (!months.includes(V.txMonth) && V.txMonth !== "all")) { V.txMonth = months[0] || ym(today()); V.txPicked = false; }
   const inMonth = D.transactions.filter(t => V.txMonth === "all" || ym(t.date) === V.txMonth);
   // 資産が 2 件そろうまでは、「どこから」「どこへ」と資産での絞り込みを出さない
   const assets = D.assets || [], hasAssets = canRoute(assets);
@@ -61,7 +61,7 @@ export function renderTx(){
   <div class="card">
     <h2>明細を追加</h2>
     <form id="txAdd" class="row ${phone ? "pform" : ""}">
-      <input class="f" type="date" name="date" aria-label="日付" value="${esc(V.txMonth !== "all" && ym(today()) !== V.txMonth ? V.txMonth + "-01" : today())}" required>
+      <input class="f" type="date" name="date" aria-label="日付" value="${esc(V.txPicked && V.txMonth !== "all" && ym(today()) !== V.txMonth ? V.txMonth + "-01" : today())}" required>
       <input class="f" name="amount" placeholder="出金" title="式も使えます（例: 1200+800）" style="width:100px">
       <input class="f" name="deposit" placeholder="入金" title="式も使えます（例: 1200+800）" style="width:90px">
       <input class="f" name="description" aria-label="内容" placeholder="内容（例: AMAZON CO JP）" style="flex:1;min-width:160px">
@@ -104,10 +104,10 @@ export function renderTx(){
   ${assetCard(assets, D.transactions)}
   <div class="grid2">${addCard}${labelCard}
   </div>${listCard}`;
-  $("#txMonth").onchange = e => { V.txMonth = e.target.value; app.render(); };
+  $("#txMonth").onchange = e => { V.txMonth = e.target.value; V.txPicked = true; app.render(); };
   $("#txAssetFilter") && ($("#txAssetFilter").onchange = e => { V.txAsset = e.target.value; app.render(); });
-  $("#txPrev") && ($("#txPrev").onclick = () => { V.txMonth = months[mi + 1]; app.render(); });
-  $("#txNext") && ($("#txNext").onclick = () => { V.txMonth = months[mi - 1]; app.render(); });
+  $("#txPrev") && ($("#txPrev").onclick = () => { V.txMonth = months[mi + 1]; V.txPicked = true; app.render(); });
+  $("#txNext") && ($("#txNext").onclick = () => { V.txMonth = months[mi - 1]; V.txPicked = true; app.render(); });
   $("#asAdd").onclick = () => { S.addAsset(yesterday()); if (phone) openAsset(D.assets.at(-1), true); }; // 今の残高を入れれば、今日からの明細で増減する
   bindAssetDelete();
   $("#txFilter").onchange = e => { V.txFilter = e.target.value; app.render(); };
@@ -130,7 +130,10 @@ export function renderTx(){
     p.textContent = !own ? (other ? "振替は、左の欄で資産も選んでください" : "") : `${from} → ${to}${other ? "（振替）" : ""}`;
   };
   form.addEventListener("input", showRoute); form.addEventListener("change", showRoute); showRoute();
-  form.description.oninput = () => { const g = S.guessLabel(form.description.value); if (g) form.label.value = g; };
+  // 内容からラベルを推測して選ぶ。自分で選んだあとは、上書きしない
+  if (!Object.keys(V.txDraft).length) V.txOwnLabel = false;
+  form.label.addEventListener("change", () => { V.txOwnLabel = true; });
+  form.description.oninput = () => { const g = !V.txOwnLabel && S.guessLabel(form.description.value); if (g) form.label.value = g; };
   form.onsubmit = e => {
     e.preventDefault();
     const f = new FormData(form);
@@ -146,10 +149,10 @@ export function renderTx(){
     V.txAdd = asset; V.txDraft = {};
     const fx = Object.fromEntries(["amount", "deposit"].map(k => [k, formulaOf(f.get(k))]).filter(([, v]) => v)); // 式で入れたら、式も残す
     S.addTransaction({date: f.get("date"), amount, deposit, formulas: Object.keys(fx).length ? fx : undefined, description: f.get("description").trim() || (transfer ? "振替" : ""), label: transfer ? "" : f.get("label"), asset, transfer});
-    V.txMonth = ym(f.get("date"));
+    V.txMonth = ym(f.get("date")); V.txPicked = true; V.txOwnLabel = false;
     setTimeout(() => $("#txAdd [name=amount]")?.focus());
   };
-  // 明細の資産・ラベル・日付の変更を書く（表でも、1 件を直す画面でも）。say は知らせを出す先
+  // 明細の資産・ラベルの変更を書く（日付は main.js）（表でも、1 件を直す画面でも）。say は知らせを出す先
   const change = (e, say = app.setStatus) => {
     const as = e.target.closest("[data-asset]"), tr = e.target.closest("[data-transfer]");
     if (as) S.setTransactionAsset(as.dataset.asset, as.value);
@@ -159,7 +162,6 @@ export function renderTx(){
     }
     const s = e.target.closest("[data-label]");
     if (s) { const n = S.setTransactionLabel(s.dataset.label, s.value); if (n) say(`同じ内容でラベルの無い明細 ${n} 件にも「${s.value}」を付けました`); }
-    if (e.target.type === "date") { e.stopPropagation(); if (e.target.value) S.edit(e.target.dataset.path, e.target.value, true); else { e.target.value = e.target.dataset.path.split("|").reduce((o, k) => o[k], app.store.doc); app.render(); say("日付は空にできません"); } } // 空の日付の明細は、どの月にも出なくなる
   };
   if (phone) { bindTxPhone(change); bindAssetPhone(); }
   else $("#txt").onchange = e => change(e);

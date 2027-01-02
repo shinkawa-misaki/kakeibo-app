@@ -70,7 +70,7 @@ export function renderSalary(){
         <td>${yen(c.social)}</td>
         <td>${payCell(p("incomeTax"), r.incomeTax, c.incomeTax, ed)}${r.kind === "賞与" ? `<div class="hint" title="前月の給与（社会保険料控除後）で算出率の表を引いた値">${c.bonusSpecial ? "月額表で計算" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算 ${yen(c.bonusTaxCalc)}` : ""}</div>` : ""}</td>
         <td>${c.residentInput ? acell(p("residentTax"), r.residentTax, c.residentUnknown ? "入力" : c.residentTax) : payCell(p("residentTax"), r.residentTax, c.residentTax, ed)}</td>
-        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
+        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (c.yearEndUnknown ? `<div class="hint" title="給与の明細が 12 か月分そろっていないので、自動では精算しません。年額（給与収入・社会保険料・源泉徴収された所得税）を税金タブに入れると精算します">年額が要る</div>` : "") + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
         <td><b>${yen(c.net)}</b></td>
         <td class="t">${noteSelect(p("note"), r, c)}</td>
         <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r, c) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
@@ -102,7 +102,6 @@ export function renderSalary(){
   $("#addBonus").onclick = () => Svc.addBonus(V.salYear);
   $("#salt").onchange = e => {
     const k = e.target.closest("[data-kind]"); if (k) Svc.setPayslipKind(k.dataset.kind, k.value);
-    if (e.target.type === "month") { e.stopPropagation(); if (e.target.value) Svc.edit(e.target.dataset.path, e.target.value, true); else { app.render(); app.setStatus("年月は空にできません"); } } // 空の年月の行は、どの年にも出なくなる
   };
   $("#salt").onclick = e => {
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");

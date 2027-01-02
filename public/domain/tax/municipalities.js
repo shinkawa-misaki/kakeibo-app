@@ -7,13 +7,14 @@
 
 import { PREFECTURES, DESIGNATED_CITIES, OTHER_CITIES } from "./municipalityData.js";
 import { MUNICIPALITIES } from "./municipalityList.js";
+import { allValues, valueAt } from "../shared/fetchedValues.js";
 
 export const FOREST_TAX = 1000; // 国の森林環境税（均等割と一緒に課税）
 // 標準税率（組み込みの値）。自治体の税率は、ここからの上乗せ・引き下げの分を標準税率に足して出す
 const STANDARD = { city: 6, pref: 4, desCity: 8, desPref: 2, flatCity: 3000, flatPref: 1000, forest: FOREST_TAX };
 // 総務省のページから取った標準税率（from の年度から使う。null なら組み込みの値だけ）
 let F = null;
-export function setFetchedStandard(v) { F = v?.from >= 2024 && Object.keys(STANDARD).every(k => v[k] >= 0) ? v : null; }
+export function setFetchedStandard(v) { F = allValues(v).filter(x => x.from >= 2024 && Object.keys(STANDARD).every(k => x[k] >= 0)); }
 
 export const PREF_NAMES = PREFECTURES.map(p => p.name);
 
@@ -33,7 +34,7 @@ export function municipalityPreset(pref, city, fiscal = 9999) {
 
 // 税率・均等割: その年度の標準（取った値か組み込みの値）に、市町村（c）・都道府県（p）の上乗せを足す
 function residentValues(fiscal, designated, c = {}, p = {}) {
-  const fukko = fiscal <= 2023, s = F && fiscal >= F.from ? F : STANDARD;
+  const fukko = fiscal <= 2023, s = valueAt(F, fiscal) || STANDARD;
   const stdCity = designated ? "desCity" : "city";
   return {
     designated,
@@ -46,7 +47,7 @@ function residentValues(fiscal, designated, c = {}, p = {}) {
 const round3 = x => Math.round(x * 1000) / 1000;
 
 // 自治体をまだ選んでいないときに使う、一般の市町村の標準の税率・均等割
-export function standardResidentSetting(fiscal = 9999) { return residentValues(fiscal, false); }
+export function standardResidentSetting(fiscal = 9999, designated = false) { return residentValues(fiscal, designated); }
 
 // 自治体の上乗せの課税期間がその年度より前に終わる予定なら、確かめるよう知らせる文を返す
 export function presetWarnings(pref, city, fiscal) {

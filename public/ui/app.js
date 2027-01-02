@@ -10,5 +10,6 @@ export const app = {
 };
 
 // 画面の表示状態（選んでいるタブ・月・年など。データではないので保存しない）
+// txPicked は見る月を自分で選んだか、txOwnLabel は追加の欄のラベルを自分で選んだか
 export const viewState = { tab: "overview", setup: null, // setup は初期設定で開いている段（開いていなければ null）
-  txMonth: null, txFilter: "", txAsset: "", txAdd: "", txDraft: {}, bMonth: null, salYear: null, ovMonth: null, ovScroll: false, taxYear: null };
+  txMonth: null, txFilter: "", txAsset: "", txAdd: "", txDraft: {}, txPicked: false, txOwnLabel: false, bMonth: null, salYear: null, ovMonth: null, ovScroll: false, taxYear: null };

@@ -371,7 +371,6 @@ await ovClose();
   eq("収支表（PC）: ✕ で行を消せる", (await serverDoc()).overview.expenses.map(r => r.id), E.map(r => r.id));
   await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D) }); await load(); await bset("#pvMonth", 3); await sleep(150); }
 await phone(true);
-
 /* ---------- 4b. 収支表（スマホ）の形: 横にはみ出さない・収入と支出は別の枠・支出は分類ごとにまとまる ---------- */
 { const frame = await js(`const sc = document.querySelector("#ovt").closest(".scroll");
   return { fits: sc.scrollWidth <= sc.clientWidth + 1, inputs: document.querySelectorAll("#ovt input, #ovt select").length, gaps: document.querySelectorAll("#ovt tr.gap").length,
@@ -846,7 +845,7 @@ await sleep(200);
     await tab(1); await tab(2); eq("追加したあとにタブを移っても、書きかけは戻らない", await draft(), ["", ""]);
     // 見る月を変えても書きかけの日付は変わらない・桁の多い額も欄に収まる
     { const S0 = await serverDoc(), S1 = structuredClone(S0), put = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); };
-      S1.transactions.push({ ...S0.transactions[0], id: "may", date: `${Y}-05-10` }); S1.assets = [{ id: "big", name: "貯金", kind: "銀行口座", asOf: `${Y}-05-31`, balance: 12345678 }]; S1.budget.items[0].normal = 1234567; await put(S1);
+      S1.transactions.push({ ...S0.transactions[0], id: "may", date: `${Y}-05-10` }); S1.transactions[0].deposit = 12345678; S1.transactions[0].amount = 0; S1.assets = [{ id: "big", name: "貯金", kind: "銀行口座", asOf: `${Y}-05-31`, balance: 12345678 }]; S1.budget.items[0].normal = 1234567; await put(S1);
       const wide = sel => js(`const e = [...document.querySelectorAll('${sel}')].filter(e => ["12,345,678", "1,234,567"].includes(e.value)); return [e.length, e.every(x => x.scrollWidth <= x.clientWidth)];`);
       const cells = sel => js(`const t = document.querySelector("${sel}"), s = t.closest(".scroll"); return [t.querySelectorAll("input,select").length, s.scrollWidth <= s.clientWidth + 1, [...t.querySelectorAll("td.amt")].every(e => e.scrollWidth <= e.clientWidth + 1)];`);
       await tab(3); const bud = await cells("#bp"); await js(`document.querySelector("#bp .nmb").click(); return 1;`); await sleep(100); const budIn = await wide("#dlg input.c"); await ovClose();
@@ -964,6 +963,30 @@ eq("明細・予算・給与の表に外枠と縦線", frameInfo, Object.fromEnt
 const aligns = new Set();
 for (let i = 1; i <= 5; i++) { await tab(i); (await js(`return [...document.querySelectorAll("#view th, #view tr.colhead td")].filter(e => e.textContent.trim()).map(e => getComputedStyle(e).textAlign)`)).forEach(a => aligns.add(a)); }
 eq("表の見出しはどのタブも中央揃え", [...aligns], ["center"]);
+
+/* ---------- 7b-2. 操作の取りこぼし: 欄を書いてすぐのボタン・日付の手打ち・追加の欄の初めの値・読めない CSV（PC） ---------- */
+await phone(false);
+{ const S0 = await serverDoc(), S1 = structuredClone(S0), put = async d => { await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(d) }); await load(); };
+  const at = sel => js(`const e = document.querySelector('${sel}'); e.scrollIntoView({ block: "center" }); const r = e.getBoundingClientRect(); return [r.left + r.width / 2, r.top + r.height / 2];`);
+  const mouse = async sel => { const [x, y] = await at(sel); await cdp("Input.dispatchMouseEvent", { type: "mousePressed", x, y, button: "left", buttons: 1, clickCount: 1 }); await sleep(80); await cdp("Input.dispatchMouseEvent", { type: "mouseReleased", x, y, button: "left", buttons: 0, clickCount: 1 }); await sleep(150); };
+  const key = async k => { await cdp("Input.dispatchKeyEvent", { type: "keyDown", key: k, text: k, windowsVirtualKeyCode: k.charCodeAt(0) }); await cdp("Input.dispatchKeyEvent", { type: "keyUp", key: k, windowsVirtualKeyCode: k.charCodeAt(0) }); await sleep(60); };
+  S1.transactions = [{ id: "old", date: `${Y - 1}-01-15`, amount: 500, deposit: 0, description: "AMAZON", label: "食費", memo: "" }]; await put(S1); await tab(1);
+  const rows = () => js(`return document.querySelectorAll("#ovp [data-del=in]").length`), n = await rows();
+  await js(`const e = document.querySelector('[data-path="overview|incomes|0|name"]'); e.focus(); e.select(); return 1;`); await cdp("Input.insertText", { text: "給料" }); await mouse("#addIn"); await waitSaved();
+  eq("欄を書いてすぐボタンを押しても、欄もボタンも効く", [(await serverDoc()).overview.incomes[0].name, await rows() - n], ["給料", 1]);
+  await tab(2); eq("明細の追加: 前の月の明細しか無くても、日付の初めの値は今日", await js(`const d = new Date(); return document.querySelector("#txAdd").date.value === [d.getFullYear(), String(d.getMonth() + 1).padStart(2, "0"), String(d.getDate()).padStart(2, "0")].join("-")`), true);
+  eq("明細の追加: 自分で選んだラベルは、内容を書いても変わらない", await js(`const f = document.querySelector("#txAdd"), type = v => { f.description.value = v; f.description.dispatchEvent(new Event("input", { bubbles: true })); }, own = [...f.label.options].map(o => o.value).find(v => v && v !== "食費");
+    type("AMAZON"); const g = f.label.value; f.label.value = own; f.label.dispatchEvent(new Event("change", { bubbles: true })); type("AMAZON 2"); const kept = f.label.value === own; f.reset(); f.dispatchEvent(new Event("input", { bubbles: true })); return [g, kept];`), ["食費", true]);
+  const D = '#txt [data-path="transactions|0|date"]', days = async () => (await serverDoc()).transactions.map(t => t.date);
+  await js(`document.querySelector('${D}').focus(); return 1;`); for (const k of "12252024") await key(k); const during = await js(`return document.activeElement.type`);
+  await js(`document.activeElement.blur(); return 1;`); await waitSaved(); eq("明細の日付: キーボードで打っている間は書かず、欄を離れたときに書く", [during, await days()], ["date", ["2024-12-25"]]);
+  await js(`const e = document.querySelector('${D}'); e.value = "0002-01-02"; e.dispatchEvent(new Event("change", { bubbles: true })); return 1;`); await waitSaved();
+  eq("明細の日付: ありえない年は、元の値のまま", [await days(), await js(`return document.querySelector('${D}').value`), (await js(`return document.querySelector("#status").textContent`)).includes("読めない")], [["2024-12-25"], "2024-12-25", true]);
+  await js(`document.querySelector("#csvBtn").click(); return 1;`); await sleep(100);
+  const pick = (name, body) => js(`const dt = new DataTransfer(), file = new File([${JSON.stringify(body)}], "${name}", { type: "text/csv" }); dt.items.add(file); const i = document.querySelector("#csvFile"); i.files = dt.files;
+    if ("${name}" === "b.csv") i.files[0].arrayBuffer = () => Promise.reject(new Error("無い")); i.dispatchEvent(new Event("change", { bubbles: true })); await new Promise(r => setTimeout(r, 150)); return document.querySelector("#csvGo").disabled;`);
+  eq("CSV: 2 つ目のファイルが読めなければ、前のファイルは取り込めない", [await pick("a.csv", "日付,出金,内容\n2026-01-02,100,店"), await pick("b.csv", "x")], [false, true]); await ovClose();
+  await tab(1); await put(S0); }
 
 /* ---------- 7c. 前に別の年を見ていても、開いたときは今の期間 ---------- */
 { const D3 = await serverDoc(); D3.overview.year = Y - 2; await fetch(BASE + "/api/data", { method: "PUT", headers: JH, body: JSON.stringify(D3) });

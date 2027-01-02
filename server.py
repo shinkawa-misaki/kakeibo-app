@@ -8,6 +8,7 @@
 HTTP の受け口だけを持つ。データの読み書きは data_repository.py、シートの取り込みは import_sheet.py。
 """
 import datetime
+import hashlib
 import json
 import os
 import subprocess
@@ -147,15 +148,40 @@ def load():
     return REPO.read_text()
 
 
+def version_of(text):
+    """家計簿の版（ETag）。中身が変われば変わる"""
+    return '"' + hashlib.sha256(text.encode("utf-8")).hexdigest()[:32] + '"'
+
+
+LAST_SAVE = (None, None)  # 最後に保存したタブの印と、そのときの版
+
+
+def save_document(body, base=None, client=None):
+    """家計簿を保存して新しい版を返す。base（もとにした版）が今の版と違えば、別のタブが書いているので保存せずに None。
+    最後に書いたのが同じタブなら、自分の保存が重なっただけなので保存する。base が無ければ確かめない"""
+    global LAST_SAVE
+    with REPO.lock:
+        if base and REPO.exists():
+            now = version_of(REPO.read_text())
+            if base != now and (not client or LAST_SAVE != (client, now)):
+                return None
+        REPO.save(body)
+        saved = version_of(REPO.read_text())
+        LAST_SAVE = (client, saved)
+        return saved
+
+
 class Handler(SimpleHTTPRequestHandler):
     def __init__(self, *a, **kw):
         super().__init__(*a, directory=os.path.join(HERE, "public"), **kw)
 
-    def _json(self, code, text):
+    def _json(self, code, text, etag=None):
         b = text.encode("utf-8")
         self.send_response(code)
         self.send_header("Content-Type", "application/json; charset=utf-8")
         self.send_header("Cache-Control", "no-store")
+        if etag:
+            self.send_header("ETag", etag)
         self.send_header("Content-Length", str(len(b)))
         self.end_headers()
         self.wfile.write(b)
@@ -186,7 +212,8 @@ class Handler(SimpleHTTPRequestHandler):
         if self._foreign():
             return None
         if self.path == "/api/data":
-            return self._json(200, load())
+            text = load()
+            return self._json(200, text, version_of(text))
         if self.path == "/api/deduction-rates":
             return self._json(200, read_rates())
         return super().do_GET()
@@ -198,15 +225,17 @@ class Handler(SimpleHTTPRequestHandler):
             return self._json(404, '{"error":"not found"}')
         n = int(self.headers.get("Content-Length", 0))
         try:
-            REPO.save(self.rfile.read(n))
+            saved = save_document(self.rfile.read(n), self.headers.get("If-Match"), self.headers.get("X-Kakeibo-Client"))
         except ValueError as e:
             return self._json(400, json.dumps({"error": str(e)}))
         except OSError as e:  # ディスクがいっぱいなど。data.json は前の版のまま残っている
             return self._json(500, json.dumps({"error": str(e)}, ensure_ascii=False))
+        if saved is None:
+            return self._json(409, '{"error":"別のタブで家計簿が変わっています"}')
         today = datetime.date.today()
         if (today.month, today.day) == (12, 31):  # 大みそかの入力も 1 年分のバックアップに入れる
             backup_year()
-        return self._json(200, '{"ok":true}')
+        return self._json(200, '{"ok":true}', saved)
 
     def do_POST(self):
         if self._foreign():

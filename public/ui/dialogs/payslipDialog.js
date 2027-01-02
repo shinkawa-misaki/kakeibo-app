@@ -42,7 +42,7 @@ export function payslipBody(r, ed) {
       ${auto("所得税", "incomeTax", r.kind === BONUS ? `算出率 ${c.bonusSpecial ? "なし（月額表で計算）" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算では ${yen(c.bonusTaxCalc)}` : ""}` : "")}
       ${r.kind === BONUS ? "" : c.residentInput ? line("住民税", acell(p("residentTax"), r.residentTax, c.residentUnknown ? "入力" : c.residentTax))
         + `<p class="hint">前の年の所得から計算できないので、給与明細の額を入れてください。${r.ym.endsWith("-06") ? "6月の額は、この月だけに使います" : "同じ年度（6月〜翌5月）のほかの月にも入ります。6月だけは別に入れます"}</p>` : auto("住民税", "residentTax")}
-      ${r.kind !== BONUS && r.ym.endsWith("-12") ? auto("年末調整（＋還付／−徴収）", "yearEnd", r.yearEnd != null && ye != null && ye !== r.yearEnd ? `税金タブの計算では ${yen(ye)}` : "") : ""}
+      ${r.kind !== BONUS && r.ym.endsWith("-12") ? auto("年末調整（＋還付／−徴収）", "yearEnd", r.yearEnd != null && ye != null && ye !== r.yearEnd ? `税金タブの計算では ${yen(ye)}` : c.yearEndUnknown ? "年額（給与収入・社会保険料・源泉徴収された所得税）を税金タブに入れると精算します" : "") : ""}
     </div>`;
 }
 
@@ -87,10 +87,6 @@ export function openPayslip(r, { isNew = false, focus = "" } = {}) {
   // 欄の変更。data-path の欄は main.js が家計簿に書くので、そのあとに動くよう後から積む
   f.onchange = e => {
     const t = e.target;
-    if (t.type === "month") { // 空の年月の行は、どの年にも出なくなるので受け付けない
-      e.stopPropagation();
-      if (t.value) S.edit(t.dataset.path, t.value, true); else { t.value = r.ym; msg("年月は空にできません"); }
-    }
     if (t.matches("[data-slip-kind]")) S.setPayslipKind(at(), t.value);
     const raw = t.value, text = !t.matches("input.c[data-path]:not(.w)");
     setTimeout(() => {

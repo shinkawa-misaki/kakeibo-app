@@ -7,9 +7,9 @@
 import { nz, pick } from "../shared/rounding.js";
 import { addMonths } from "../shared/calendar.js";
 import { stdMonthly } from "./socialInsurance.js";
-import { salaryRow, BONUS } from "./payslip.js";
-import { stdTable, ratesFor, dependentsFor } from "./payrollTables.js";
-import { annualInput, resolveInputs } from "./annualInputs.js";
+import { salaryRow, BONUS, BONUS_HEALTH_CAP } from "./payslip.js";
+import { stdTable, ratesFor, dependentsFor, healthKindOf, NHI } from "./payrollTables.js";
+import { annualInput, resolveInputs, FROM_PAYROLL } from "./annualInputs.js";
 import { taxYear } from "../tax/annualTax.js";
 import { residentSetting } from "../tax/residentTax.js";
 import { standardResidentSetting } from "../tax/municipalities.js";
@@ -21,7 +21,12 @@ export function computeAll(D) {
   // 定時決定: その年の 4〜6月の報酬の平均で標準報酬月額を決め、10月支給分（9月分の保険料）から翌年9月支給分まで使う。
   // 4〜6月の給与が無い年は、その月の報酬で決める（随時改定は扱わない）
   const pay = {};
-  rows.forEach(r => { if (r.kind !== BONUS) pay[r.ym] = pick(r.gross, 0) + pick(r.commute, 0); });
+  rows.forEach(r => { if (r.kind !== BONUS) pay[r.ym] = (pay[r.ym] || 0) + pick(r.gross, 0) + pick(r.commute, 0); });
+  // 同じ月に給与が 2 件以上あるとき、月に 1 回だけ引くもの（保険料・住民税・年末調整）は 1 件だけで引く。控除の額が入っている明細を優先する
+  //   （確定した 0 は、もう 1 件のほうで引いた印なので、額が入っているうちに数えない）
+  const monthly = rows.filter(r => r.kind !== BONUS);
+  const ownerOf = (has, first = {}) => { const o = {...first}; monthly.forEach(r => { if (!o[r.ym] || (has(r) && !has(o[r.ym]))) o[r.ym] = r; }); return o; };
+  const main = ownerOf(r => nz(r.health) > 0 || nz(r.pension) > 0), resident = ownerOf(r => nz(r.residentTax) > 0, main), settle = ownerOf(r => !!nz(r.yearEnd), main);
   const teiji = {};
   const stdOf = y => {
     if (!(y in teiji)) {
@@ -35,17 +40,27 @@ export function computeAll(D) {
   rows.forEach(r => { const y = r.ym.slice(0, 4); gross[y] = (gross[y] || 0) + pick(r.gross, 0); });
   const depOf = y => deps[y] ??= dependentsFor(S, D.tax.years[y], y, gross[y]);
   // 給与を先に計算し、賞与はその前月の給与（社会保険料控除後）で算出率を引く
-  const prevTaxable = {};
-  const ordered = rows.filter(r => r.kind !== BONUS).concat(rows.filter(r => r.kind === BONUS));
+  const prevTaxable = {}, prevTax = {}, capUsed = {};
+  const isMain = r => main[r.ym] === r;
+  const ordered = [...monthly.filter(isMain), ...monthly.filter(r => !isMain(r)), ...rows.filter(r => r.kind === BONUS).sort((a, b) => a.ym < b.ym ? -1 : a.ym > b.ym ? 1 : 0)];
   ordered.forEach(r => {
     const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), bonus = r.kind === BONUS;
-    const c = salaryRow(r, {...ratesFor(S, r.ym), dependents: depOf(y).n}, ref, bonus ? null : stdOf(m >= 10 ? y : y - 1), bonus ? prevTaxable[addMonths(r.ym, -1)] : null); calc[r.id] = c;
-    if (!bonus) prevTaxable[r.ym] = c.taxable;
-    auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0 };
+    const capYear = m >= 4 ? y : y - 1, left = Math.max(0, BONUS_HEALTH_CAP - (capUsed[capYear] || 0)); // 健康保険の標準賞与額の上限は、4月〜翌3月の累計
+    const more = bonus ? { healthLeft: left } : isMain(r) ? {} : { before: { taxable: prevTaxable[r.ym], tax: prevTax[r.ym] } };
+    const std = bonus ? null : stdOf(m >= 10 ? y : y - 1) ?? stdMonthly(stdTable(ref, r.ym), pay[r.ym]);
+    const c = salaryRow(r, {...ratesFor(S, r.ym, bonus), dependents: depOf(y).n}, ref, std, bonus ? prevTaxable[addMonths(r.ym, -1)] : null, more); calc[r.id] = c;
+    if (bonus) capUsed[capYear] = (capUsed[capYear] || 0) + Math.min(c.std, left);
+    else { prevTaxable[r.ym] = (prevTaxable[r.ym] || 0) + c.taxable; prevTax[r.ym] = (prevTax[r.ym] || 0) + c.incomeTax; }
+    auto[y] = auto[y] || { salary: 0, social: 0, withheld: 0, months: 0, insured: 0 };
+    auto[y].insured += c.health + c.pension;
     auto[y].salary += c.gross; auto[y].social += c.social; auto[y].withheld += c.incomeTax; if (!bonus) seen.add(r.ym);
   });
   // 給与の明細がある月の数（賞与は数えない）
-  Object.keys(auto).forEach(y => { auto[y].months = [...seen].filter(k => k.startsWith(y + "-")).length; });
+  Object.keys(auto).forEach(y => {
+    auto[y].months = [...seen].filter(k => k.startsWith(y + "-")).length;
+    auto[y].short = auto[y].months < 12 && seen.has(y + "-12");
+    auto[y].ownSocial = healthKindOf(S) === NHI && !auto[y].insured; // 会社の保険に入っていた年（保険料を引いた明細がある年）は、そのまま
+  });
   const ys = {};
   Object.keys(D.tax.years).forEach(y => { ys[y] = 1; });
   Object.keys(auto).forEach(y => { ys[y] = 1; });
@@ -59,7 +74,7 @@ export function computeAll(D) {
   // 同じ年度の 7月以降に実額（手入力）があれば、その年度の残りの月もその額にする（決定通知の額が正）
   const known = {}, source = {}; // source: その実額を入れた明細
   // 給与の明細が 12 か月分そろわず、年額も入れていない年。そこから計算した翌年度の住民税は目安なので、直せるようにする
-  const partial = new Set(years.filter(y => auto[y] && auto[y].months < 12 && inputs[y].from.salary.locked));
+  const partial = new Set(years.filter(y => auto[y] && auto[y].months < 12 && nz(D.tax.years[y]?.salary) === null));
   rows.slice().sort((a, b) => a.ym < b.ym ? -1 : 1).forEach(r => {
     const y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5)), n = nz(r.residentTax);
     if (r.kind !== BONUS && m !== 6 && n !== null && n > 0) { const f = m >= 6 ? y : y - 1; known[f] = n; (source[f] ??= []).push(r.id); }
@@ -67,7 +82,7 @@ export function computeAll(D) {
   rows.forEach(r => {
     const c = calc[r.id], y = Number(r.ym.slice(0, 4)), m = Number(r.ym.slice(5));
     let v = 0;
-    if (r.kind !== BONUS) {
+    if (r.kind !== BONUS && resident[r.ym] === r) {
       const fiscal = m >= 6 ? y : y - 1, t = tax[fiscal - 1];
       if (fiscal in known && m !== 6) v = known[fiscal];
       else if (t) v = m === 6 ? t.residentFirst : t.residentMonthly;
@@ -82,8 +97,10 @@ export function computeAll(D) {
     c.yearEnd = 0;
     if (r.kind !== BONUS && m === 12) {
       const ye = nz(r.yearEnd), ty = tax[y];
-      c.yearEnd = ye !== null ? ye : (ty ? ty.yearEnd : 0);
-      if (ye === null) c.auto.yearEnd = true;
+      // 明細が 12 か月分そろわない年は、明細の合計を年額とみなすと、還付や徴収が大きくずれる。年額を入れるまでは精算しない
+      const unknown = auto[y].short && FROM_PAYROLL.some(k => nz(D.tax.years[y]?.[k]) === null), mine = settle[r.ym] === r;
+      c.yearEnd = ye !== null ? ye : mine && ty && !unknown ? ty.yearEnd : 0;
+      if (ye === null) { c.auto.yearEnd = true; if (mine && unknown) c.yearEndUnknown = true; }
     }
     c.net = c.gross + c.commute + c.reimburse - c.social - c.incomeTax - c.residentTax + c.yearEnd;
   });
@@ -93,7 +110,7 @@ export function computeAll(D) {
   rows.forEach(r => {
     if (r.kind === BONUS) return;
     const c = calc[r.id];
-    paid[r.ym] = c.residentUnknown ? null : c.residentTax;
+    paid[r.ym] = c.residentUnknown || paid[r.ym] === null ? null : (paid[r.ym] || 0) + c.residentTax;
     if (c.residentInput && c.auto.residentTax && !c.residentUnknown) rough.add(r.ym);
   });
   years.forEach(y => {

@@ -3,6 +3,7 @@
 import { spec } from "../lib/spec.mjs";
 import { deductionRatesApi } from "../../public/infrastructure/deductionRatesApi.js";
 import { deductionRatesFile } from "../../public/infrastructure/deductionRatesFile.js";
+import { personalDeductions, setFetchedRates } from "../../public/domain/tax/personalDeductions.js";
 
 const { describe, it, eq, rejects, done } = spec("infrastructure/deductionRates");
 
@@ -26,6 +27,14 @@ describe("アプリといっしょに置いたファイルから読む（deducti
     eq([got, c.map(([u, o]) => [u, o.cache])], [[{ v: 3 }, { v: 3 }, { v: 3 }], [["rates.json", "no-store"], ["rates.json", "no-store"], ["rates.json", "no-store"]]]);
   });
   it("ファイルを読めなければ失敗を返す", async () => { serve(404, {}); await rejects(deductionRatesFile.load(), "税率のファイルを読めません"); });
+});
+
+describe("値が変わったとき", () => {
+  it("前の年分には、変わる前に取った値（past）を使う", () => {
+    setFetchedRates({ singleParent: { from: 2028, value: 500000, past: [{ from: 2027, value: 400000 }] } });
+    const it = y => personalDeductions(y, { single: "ひとり親（母）" }, 2000000, 2000000).it.single, got = [2025, 2026, 2027, 2028].map(it);
+    setFetchedRates(null); eq(got, [350000, 350000, 400000, 500000]);
+  });
 });
 
 await done();

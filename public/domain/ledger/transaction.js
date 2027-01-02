@@ -142,6 +142,16 @@ export function sameTransaction(t, p) {
 // 同じ明細がもうあるか。振替は 1 件で両方の資産を動かすので、相手側の明細も「もうある」とみなす
 export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p) || isOtherLeg(t, p)); }
 
+// まとめて取り込む明細 list のうち、もう入っているものの集まり（Set）
+//   振替 1 件に対する相手側の明細は 1 件だけ（日付の近いものから）。同じ額のほかの入金・出金まで、もうあるとみなさない
+export function importDuplicates(transactions, list) {
+  const out = new Set(list.filter(p => transactions.some(t => sameTransaction(t, p)))), used = new Set();
+  const transfers = transactions.filter(isTransfer), gap = (t, p) => Math.abs(Date.parse(t.date) - Date.parse(p.date));
+  const pairs = list.filter(p => !out.has(p)).flatMap(p => transfers.filter(t => isOtherLeg(t, p)).map(t => [t, p, gap(t, p)])).sort((a, b) => a[2] - b[2]);
+  for (const [t, p] of pairs) if (!used.has(t) && !out.has(p)) { used.add(t); out.add(p); }
+  return out;
+}
+
 // 取り込み済みの明細のうち、二重に入っている組（前に入れたほうを残す）。[{ keep, drop }] を返す
 //   同じ明細は日付も同じなので、日付ごとに前の明細を覚えておき、その中だけを比べる
 export function findDuplicates(transactions) {

@@ -58,7 +58,7 @@ async function swap(doc, what) {
   if (!confirm(`${what}します（明細 ${n} 件）。今の家計簿は入れ替わります。よろしいですか？\n今の内容は自動バックアップに残ります。`)) return;
   await app.store.flush();
   await app.device.replace(doc);
-  app.store.replace(structuredClone(doc));
+  app.store.replace(structuredClone(doc)); app.prepare();
   await home(); say("入れ替えました", true);
 }
 

@@ -34,6 +34,7 @@ SOURCES = sorted(set(PAGES.values())) + [RESIDENT]
 VERSION = 2  # 取る項目を増やしたら上げる（前の版で取ったファイルは、1 年を待たずに取り直す）
 FILE = "deduction_rates.json"
 REFETCH_DAYS = 365  # 前に取ってからこれだけたったら取り直す
+MONTHLY_DAYS = 28   # GitHub Pages に置くものは、年の途中でもこれだけたったら取り直す
 RETRY_DAYS = 1      # 取れなかったときは翌日にもう一度
 RETRY_CHOICE_MINUTES = 10  # 自治体を選んだときも、試してからこれだけは取り直さない（選ぶたびに待たせない）
 FETCH_SECONDS = 60  # 全ページでこれだけかかったら、残りはあきらめる（答えないサイトを待ち続けない）
@@ -361,9 +362,10 @@ def now():
     return datetime.datetime.now().replace(microsecond=0)
 
 
-def due(saved, today=None, this_year=False):
+def due(saved, today=None, this_year=False, monthly=False):
     """取り直す時期か。前に取れた日から 1 年、失敗した日から 1 日（一部だけの失敗なら 1 週間）。
-    this_year（自治体を選んだとき）は、今年まだ取れていないか、読めなかった項目があれば取り直す（試した直後は除く）"""
+    this_year（自治体を選んだとき）は、今年まだ取れていないか、読めなかった項目があれば取り直す（試した直後は除く）。
+    monthly（GitHub Pages に置くとき）は、それに加えて、前に取ってからひと月たっていれば取り直す（年の途中で載った税率を、次の年まで待たせない）"""
     today = today or now()
     if not saved or saved.get("version") != VERSION:
         return True
@@ -371,7 +373,9 @@ def due(saved, today=None, this_year=False):
         tried = saved.get("triedAt")
         if tried and datetime.timedelta(0) <= today - datetime.datetime.fromisoformat(tried) < datetime.timedelta(minutes=RETRY_CHOICE_MINUTES):
             return False
-        return (saved.get("fetchedAt") or "")[:4] != str(today.year) or bool(saved.get("errors"))
+        got = saved.get("fetchedAt")
+        old = monthly and got and today - datetime.datetime.fromisoformat(got) >= datetime.timedelta(days=MONTHLY_DAYS)
+        return (got or "")[:4] != str(today.year) or bool(saved.get("errors")) or bool(old)
     def age(k):
         v = saved.get(k)
         return (today - datetime.datetime.fromisoformat(v)).days if v else None
@@ -385,14 +389,19 @@ def due(saved, today=None, this_year=False):
 
 def keep_since(old, new):
     """前に取った値と同じなら、その値が使われ始めた年（from）は前のままにする。
-    取り直すたびに from が新しくなって、間の年分が組み込みの値に戻るのを防ぐ"""
-    if old and {**old, "from": 0} == {**new, "from": 0} and old.get("from", 9999) < new["from"]:
+    取り直すたびに from が新しくなって、間の年分が組み込みの値に戻るのを防ぐ。
+    値が変わったら、前の値は past に残す（前の年分の計算に使う）"""
+    if not old:
+        return new
+    bare = {k: v for k, v in old.items() if k != "past"}
+    if {**bare, "from": 0} == {**new, "from": 0} and old.get("from", 9999) < new["from"]:
         return old
-    return new
+    past = [p for p in [*old.get("past", []), bare] if p.get("from", 9999) < new["from"]]
+    return {**new, "past": past} if past else new
 
 
-def update(path, get=download, force=False, today=None, this_year=False):
-    """必要なら取り直して path に書く。前に取れた項目は、今回読めなかったぶんだけ残す。書いた内容を返す"""
+def update(path, get=download, force=False, today=None, this_year=False, monthly=False):
+    """必要なら取り直して path に書く（monthly は due を参照）。前に取れた項目は、今回読めなかったぶんだけ残す。書いた内容を返す"""
     saved = None
     if os.path.exists(path):
         try:
@@ -402,12 +411,14 @@ def update(path, get=download, force=False, today=None, this_year=False):
             saved = None
     today = today or now()
     pay = (saved or {}).get("payroll")
-    taxes, payroll = force or due(saved, today, this_year), force or payroll_fetch.due(pay, today, this_year)
+    taxes, payroll = force or due(saved, today, this_year, monthly), force or payroll_fetch.due(pay, today, this_year)
     if not taxes and not payroll:
         return saved
     if payroll:
         pay = payroll_fetch.refresh(pay, today, force)
     out = fetch_taxes(saved, get, today) if taxes else dict(saved)
+    if taxes and out["errors"] and not force and not due(saved, today, this_year):
+        out = dict(saved)  # ひと月ごとの確かめ直しで読めなかっただけなら、そろっている前のものを使い続ける
     out["payroll"] = pay
     os.makedirs(os.path.dirname(os.path.abspath(path)), exist_ok=True)  # 起動中にフォルダが移されていても書けるように
     tmp = path + ".tmp"

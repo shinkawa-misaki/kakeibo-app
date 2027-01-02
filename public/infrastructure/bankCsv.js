@@ -45,10 +45,21 @@ export function decode(buf, enc) {
 }
 
 /* ---------- CSV の分割 ---------- */
-// sep を省くと、1 行目にタブがあってカンマが無ければタブ区切り、それ以外はカンマ区切り
+// 区切りの文字を決める。先頭の 30 行で、同じ数の区切りがそろっている行の多い方（1 行目が題名だけのことがあるので、1 行目だけでは決めない）
+function guessSep(text) {
+  var lines = text.split(/\r\n|\r|\n/, 60).filter(function (l) { return l.trim() !== ""; }).slice(0, 30);
+  var score = function (sep) {
+    var n = {}, best = { lines: 0, cols: 0 };
+    lines.forEach(function (l) { var k = l.split(sep).length - 1; if (k) n[k] = (n[k] || 0) + 1; });
+    Object.keys(n).forEach(function (k) { if (n[k] > best.lines || (n[k] === best.lines && +k > best.cols)) best = { lines: n[k], cols: +k }; });
+    return best;
+  };
+  var t = score("\t"), c = score(",");
+  return t.lines > c.lines || (t.lines === c.lines && t.cols > c.cols) ? "\t" : ",";
+}
+// sep を省くと、中身からタブ区切りかカンマ区切りかを決める
 export function parseCSV(text, sep) {
-  var first = (text.split(/\r?\n/)[0] || "");
-  sep = sep || (first.indexOf("\t") >= 0 && first.indexOf(",") < 0 ? "\t" : ",");
+  sep = sep || guessSep(text);
   var rows = [], row = [], cell = "", q = false;
   for (var i = 0; i < text.length; i++) {
     var ch = text[i];
@@ -90,7 +101,7 @@ export function parseDate(s) {
 }
 // "1,234" "¥1,234" "1,234円" "-500" "¥-500" "△500" "▲500" "(500)" "500-" "＋1,000" "１，２３４" → 数値。数字でなければ null
 export function parseAmount(s) {
-  s = nfkc(s).replace(/[,¥￥$円\s]/g, ""); // 通貨の記号は、符号を見る前に外す（"¥-3,000" も負の数）
+  s = nfkc(s).replace(/[,¥￥\\$円\s]/g, ""); // Shift_JIS の ¥ は、読むと \ になる。 通貨の記号は、符号を見る前に外す（"¥-3,000" も負の数）
   if (!s) return null;
   var neg = /^[-−△▲]/.test(s) || /^\(.*\)$/.test(s) || /\d-$/.test(s);
   var t = s.replace(/^[-−△▲+]/, "").replace(/^\((.*)\)$/, "$1").replace(/-$/, "");
@@ -105,6 +116,8 @@ export function parseAmount(s) {
 //   「払戻」は、銀行では預金の払い戻し（引き出し）なので out
 var REFUND = /返金|返品|取消|取り消し|キャンセル/;
 var DIR_IN = /入金|預入|預け?入れ|お?預か?り|受入|受け入れ|^入$/;
+// お金の向きではなく、カードを使ったことを表す言葉（返品の行にも付いていることがある）
+var USAGE = /利用|売上|買物|ショッピング|決済/;
 var DIR_OUT = /出金|引出|引き出し|払出|払い出し|払戻|払い戻し|支払|引落|引き落とし|^出$|利用|売上|買物|ショッピング|決済/;
 export function parseDirection(s) {
   s = nfkc(s);
@@ -152,12 +165,13 @@ export function guessMapping(rows) {
   var head = map.header ? heads(rows[firstData - 1]) : [];
   var data = rows.slice(firstData);
   var used = {};
+  var blank = function (c) { return c == null || /^[-−‐–—―ー]*$/.test(nfkc(c)); }; // 空欄の代わりに「-」を書く明細もある
   var ratio = function (i, f) {
     var n = 0, ok = 0;
-    data.forEach(function (r) { var c = r[i]; if (c != null && c !== "") { n++; if (f(c)) ok++; } });
+    data.forEach(function (r) { var c = r[i]; if (!blank(c)) { n++; if (f(c)) ok++; } });
     return n ? ok / n : 0;
   };
-  var filled = function (i) { var n = 0; data.forEach(function (r) { if (r[i] != null && r[i] !== "") n++; }); return data.length ? n / data.length : 0; };
+  var filled = function (i) { var n = 0; data.forEach(function (r) { if (!blank(r[i])) n++; }); return data.length ? n / data.length : 0; };
   var isNum = function (i) { return ratio(i, function (c) { return parseAmount(c) !== null; }) >= 0.8; };
   // 金額の列か: 見出しが金額らしく（支払方法・利用者などではない）、中身が数字か空欄
   var amountCol = function (i) { return !NOT_AMOUNT.test(head[i].replace(/金額|残高|現在高/g, "")) && (filled(i) === 0 || isNum(i)); };
@@ -198,13 +212,14 @@ export function guessMapping(rows) {
     map.desc = byHead("desc", function (i) { return !isNum(i); });
     map.desc2 = byHead("desc", function (i) { return !isNum(i) && filled(i) > 0; });
   }
-  // 見出しで決まらなかった列は中身から推測する
+  // 見出しで決まらなかった列は中身から推測する。日付の列（利用日のほかに計上日があるときなど）は、金額にも内容にもしない
+  var isDate = function (i) { return ratio(i, parseDate) >= 0.8; };
   if (map.date < 0 && map.dateY < 0) {
-    for (var i = 0; i < width; i++) if (!used[i] && ratio(i, parseDate) >= 0.8) { map.date = i; used[i] = 1; break; }
+    for (var i = 0; i < width; i++) if (!used[i] && isDate(i)) { map.date = i; used[i] = 1; break; }
   }
   if (map.out < 0 && map.in < 0 && map.signed < 0) {
     var nums = [];
-    for (var j = 0; j < width; j++) if (!used[j] && j !== map.date && isNum(j)) nums.push(j);
+    for (var j = 0; j < width; j++) if (!used[j] && j !== map.date && isNum(j) && !isDate(j)) nums.push(j);
     // 支払区分・回数のような小さな整数だけの列は、ほかに候補があれば金額にしない
     var big = nums.filter(function (k) { return data.some(function (r) { var v = parseAmount(r[k]); return v !== null && Math.abs(v) >= 100; }); });
     if (big.length) nums = big;
@@ -239,7 +254,7 @@ export function guessMapping(rows) {
   if (map.desc < 0) {
     var best = -1, bestLen = 0;
     for (var k = 0; k < width; k++) {
-      if (used[k] || k === map.date || isNum(k)) continue;
+      if (used[k] || k === map.date || isNum(k) || isDate(k)) continue;
       var len = 0; data.forEach(function (r) { len += (r[k] || "").length; });
       if (len > bestLen) { bestLen = len; best = k; }
     }
@@ -253,6 +268,9 @@ export function toTransactions(rows, map) {
   var start = map.header ? (map.skip || 1) : 0;
   var get = function (r, i) { return i != null && i >= 0 ? (r[i] || "") : ""; };
   var split = map.dateY >= 0 && map.dateM >= 0 && map.dateD >= 0;
+  // 出金の列の額がほとんどマイナスなら、マイナスは向きの印（銀行）。そうでなければ返品・返金（カード）
+  var neg = 0, pos = 0;
+  rows.slice(start).forEach(function (r) { var v = parseAmount(get(r, map.out)); if (v < 0) neg++; else if (v > 0) pos++; });
   for (var n = start; n < rows.length; n++) {
     var r = rows[n];
     var date = split ? ymd(+nfkc(get(r, map.dateY)), +nfkc(get(r, map.dateM)), +nfkc(get(r, map.dateD))) : parseDate(get(r, map.date));
@@ -273,7 +291,7 @@ export function toTransactions(rows, map) {
       // 区分の列が「入金」「返品」「取消」なら、出金の列の額でも入金（カードの返品・取消、区分つきの銀行）
       var dir2 = map.dir >= 0 ? parseDirection(get(r, map.dir)) : null;
       if (dir2 === "in" && amount && !deposit) { deposit = amount; amount = 0; }
-      else if (dir2 === "out" && deposit && !amount) { amount = deposit; deposit = 0; }
+      else if (dir2 === "out" && deposit && !amount && !(o < 0 && neg <= pos && USAGE.test(nfkc(get(r, map.dir))))) { amount = deposit; deposit = 0; }
     }
     if (!amount && !deposit) continue;
     var bal = parseAmount(get(r, map.balance));

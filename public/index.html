@@ -210,7 +210,7 @@ dialog.wide{max-width:960px}
 /* 明細・資産・予算の表（スマホ）: 見るだけの表。名前は折り返して、横にはみ出さない */
 .vt{table-layout:fixed;width:100%} .vt td{height:44px} .vt td,.vt th{padding:5px 6px} .vt td.nm{white-space:normal} .vt .nmb{white-space:normal;overflow-wrap:anywhere;padding:2px 0;line-height:1.35} .vt td.amt{font-size:14px}
 .vt small{display:block;font-size:11px;color:var(--muted);overflow-wrap:anywhere;line-height:1.35} .vt small.neg{color:var(--neg)}
-#txp th:first-child{width:52px} #txp th:last-child{width:92px} #txp td.dt{padding-right:2px} #asp th:last-child{width:130px}
+#txp th:first-child{width:52px} #txp th:last-child{width:104px} #txp td.amt{font-size:13px} #txp td.dt{padding-right:2px} #asp th:last-child{width:130px}
 #bp th:not(:first-child){width:66px} #bp td.nm{padding-left:3px} #bp td.amt{font-size:13px;padding:5px 4px} #bp button.grip{text-align:left} #bp .nmb{max-width:calc(100% - 26px);vertical-align:middle}
 .pform{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px} .pform>*{width:100%!important;min-width:0!important;box-sizing:border-box} .pform [name=date]{order:1} .pform [name=label]{order:2} .pform [name=description]{order:3;grid-column:1/-1} .pform [name=amount]{order:4} .pform [name=deposit]{order:5} .pform [name=asset]{order:6} .pform [name=transfer]{order:7} .pform button{order:8;grid-column:1/-1;min-height:42px}
 details.fold.in{box-shadow:none;border:1px solid var(--line);margin:12px 0 0} details.fold.in>summary{padding:12px 14px;color:var(--ink)} details.fold.in>.body{padding:0 14px 14px} details.fold.tsec>summary .ovlabel{padding:0;flex:1} details.fold.tsec>summary::after{margin-left:0} details.fold.tsec>table{width:calc(100% - 16px);margin:0 8px 10px}

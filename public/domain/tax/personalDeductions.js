@@ -37,7 +37,8 @@ export function setFetchedRates(items) {
   const put = (list, from, v) => [...list.filter(e => e[0] !== from), [from, v]].sort((a, b) => a[0] - b[0]);
   const it = { ...BUILT_IN.it }, rt = { ...BUILT_IN.rt };
   const year = v => Number.isInteger(v?.from) && v.from >= 2000 && v.from <= 2100;
-  for (const [k, v] of Object.entries(items || {})) {
+  // past は、値が変わる前に取ったもの。古い方から順に入れる
+  for (const [k, v] of Object.entries(items || {}).flatMap(([k, v]) => [...(v?.past || []), v].map(x => [k, x]))) {
     if (!year(v)) continue;
     if (k === "limit" || k === "studentMax" || k === "singleParent" || k === "widow" || k === "student") {
       if (!(v.value > 0)) continue;

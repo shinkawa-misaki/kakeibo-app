@@ -27,7 +27,7 @@ export function renderTax(){
   // 給与タブか計算から出る額。出たら文字で見せ、出ない年だけ入力できる
   const arow = (label, k, how) => {
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
-    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}</td></tr>`;
+    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.add ? 0 : f?.auto ?? "")}${f?.add ? `<div class="hint" style="white-space:normal">自分で納めた額。給与から引かれた ${yen(f.auto ?? 0)} は自動で足します</div>` : ""}</td></tr>`;
   };
   // 住民税を過去の所得や明細から出せないときに、入力してほしいことと、自動で出す方法を添える
   const residentHint = () => {
@@ -38,7 +38,7 @@ export function renderTax(){
   };
   const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
   // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
-  const partial = R.auto[y] && R.auto[y].months < 12 && R.inputs[y].from.salary.locked
+  const partial = R.auto[y] && R.auto[y].months < 12 && (inp(y, "salary") ?? "") === ""
     ? `<br><span class="neg" style="font-weight:400" title="給与タブにこの年の給与の明細が ${R.auto[y].months} か月分しかないので、年額として不完全">${R.auto[y].months}か月分のみ</span>` : "";
   // セクションごとに 1 つの表。枠の外に見出し、枠の一番上に年の行を置き、行を角丸の外枠で囲む
   const section = (title, rows, full = false, sum = "") => {
@@ -116,7 +116,7 @@ ${phone ? "" : place}  <div class="kpis center">
         irow("地震保険料", "quake"),
         irow("ふるさと納税の寄附額", "furusato"),
         arow(`住民税（その年に払った額）${residentHint()}`, "residentPaid", "給与タブの住民税の合計。明細の無い月は、前の年の所得から計算した額")
-      ], true, t?.disposable == null ? `<span class="need">要入力</span>` : yen(R.inputs[y]?.from.salary?.locked ? R.inputs[y].from.salary.auto : inp(y, "salary")))}
+      ], true, t?.disposable == null ? `<span class="need">要入力</span>` : yen(R.inputs[y]?.from.salary?.locked ? R.inputs[y].from.salary.auto : inp(y, "salary") ?? R.inputs[y]?.from.salary?.auto))}
       ${section("家族・医療費などの控除（年齢は 12/31 時点）", [
         srow("配偶者（70歳以上は老人）", "spouse", SPOUSE_KINDS),
         irow("配偶者の合計所得", "spouseIncome"),

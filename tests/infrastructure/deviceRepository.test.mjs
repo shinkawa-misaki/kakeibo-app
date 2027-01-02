@@ -7,7 +7,7 @@ const { describe, it, eq, ok, rejects, done } = spec("infrastructure/deviceRepos
 
 /* ---------- IndexedDB の最小の偽物: 1 つのトランザクションの書き込みは、終わったときにまとめて反映する（abort なら捨てる） ---------- */
 function fakeIndexedDB() {
-  const dbs = new Map(), self = { failKey: null }; // failKey のキーへの put は、その場で例外（写せない値のときと同じ）
+  const dbs = new Map(), self = { failKey: null, last: null, opens: 0 }; // failKey のキーへの put は、その場で例外（写せない値のときと同じ）
   const order = (a, b) => (typeof a === typeof b ? (a < b ? -1 : a > b ? 1 : 0) : typeof a === "number" ? -1 : 1);
   const request = () => ({ onsuccess: null, onerror: null, result: undefined, error: null });
   function transaction(data) {
@@ -40,7 +40,8 @@ function fakeIndexedDB() {
       const q = request();
       setTimeout(() => {
         let data = dbs.get(name);
-        const db = { createObjectStore: s => data.set(s, new Map()), transaction: () => transaction(data) };
+        const db = { dead: false, createObjectStore: s => data.set(s, new Map()), transaction: () => { if (db.dead) throw Object.assign(new Error("InvalidStateError"), { name: "InvalidStateError" }); return transaction(data); } };
+        self.last = db; self.opens++;
         q.result = db;
         if (!data) { data = new Map(); dbs.set(name, data); q.onupgradeneeded?.(); }
         q.onsuccess?.();
@@ -168,6 +169,33 @@ describe("失敗したときは何も書かない", () => {
     await rejects(d.repo.save(withTx(2)), "DataCloneError");
     d.idb.failKey = null;
     eq([(await d.repo.load()).transactions.length, (await d.repo.backups()).recent.length], [1, 0]);
+  });
+});
+
+describe("端末の都合で失敗したとき", () => {
+  it("裏にいる間に接続が切られても、開き直して保存する（知らせがあっても無くても）", async () => {
+    const d = device(); await d.repo.save(withTx(1));
+    d.idb.last.dead = true; await d.repo.save(withTx(2));
+    d.idb.last.dead = true; d.idb.last.onclose(); await d.repo.save(withTx(3));
+    eq([(await d.repo.load()).transactions.length, d.idb.opens], [3, 3]);
+  });
+  it("開いたときの書き込みに失敗しても、保存してある家計簿は開き、理由を warning に残す", async () => {
+    const d = device(); await d.repo.save(withTx(2));
+    d.idb.failKey = "doc"; const doc = await d.repo.load();
+    eq([doc.transactions.length, d.repo.warning], [2, "DataCloneError"]);
+    d.idb.failKey = null; await d.repo.load(); eq(d.repo.warning, "");
+  });
+  it("年末の 1 年分が作れなくても、家計簿は保存する", async () => {
+    const d = device(new Date(2026, 11, 31, 10)), warn = console.warn; console.warn = () => {}; d.idb.failKey = 2026;
+    await d.repo.save(withTx(2, "2026-05-01")); d.idb.failKey = null; console.warn = warn;
+    eq([d.idb.dbs.get("kakeibo").get("main").get("doc").transactions.length, (await d.repo.backups()).yearly], [2, []]);
+  });
+  it("進んでいた時計が直ったあとも、バックアップは 10 分に 1 つまで", async () => {
+    const d = device(); d.later(60 * 24 * 30); await d.repo.save(withTx(1)); await d.repo.save(withTx(2));
+    d.later(-60 * 24 * 30);
+    for (let i = 3; i <= 8; i++) { await d.repo.save(withTx(i)); d.later(1); }
+    const a = (await d.repo.backups()).recent.length; d.later(10); await d.repo.save(withTx(20));
+    eq([a, (await d.repo.backups()).recent.length], [2, 3]);
   });
 });
 

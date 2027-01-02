@@ -13,12 +13,18 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
   const open = () => opened ??= new Promise((res, rej) => {
     const q = indexedDB.open(name, 1);
     q.onupgradeneeded = () => { for (const s of ["main", "backups", "yearly"]) q.result.createObjectStore(s); };
-    q.onsuccess = () => res(q.result);
+    q.onsuccess = () => {
+      const db = q.result;
+      db.onclose = () => { opened = null; }; // iOS などは、裏に回したアプリの接続を切ることがある。次に使うときに開き直す
+      db.onversionchange = () => { opened = null; db.close(); };
+      res(db);
+    };
     q.onerror = () => { opened = null; rej(q.error); };
   });
   // 1 つのトランザクションで読み書きする。途中で失敗したら何も書かれない
   async function tx(mode, work) {
-    const db = await open(), t = db.transaction(["main", "backups", "yearly"], mode);
+    const begin = async () => (await open()).transaction(["main", "backups", "yearly"], mode);
+    const t = await begin().catch(e => { if (e?.name !== "InvalidStateError") throw e; opened = null; return begin(); }); // 接続が切れていたら、1 度だけ開き直す
     const finished = new Promise((res, rej) => { t.oncomplete = res; t.onabort = t.onerror = () => rej(t.error || new Error("保存できませんでした")); });
     finished.catch(() => {});
     let out;
@@ -33,8 +39,11 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
     const old = await done(s("main").get("doc"));
     if (!old || sameLedger(old, next)) return; // 変わらない保存で、役に立つバックアップを押し出さない
     const keys = await done(s("backups").getAllKeys()), t = now().getTime();
-    if (!force && keys.length && t - keys.at(-1) < GAP && t >= keys.at(-1)) return;
+    // 前に残した時刻。一覧の番号は、端末の時計が戻ると時刻より先になるので、別に覚えておく
+    const last = await done(s("main").get("backupAt")) ?? keys.at(-1);
+    if (!force && keys.length && t - last < GAP && t >= last) return;
     s("backups").put(old, Math.max(t, (keys.at(-1) || 0) + 1));
+    s("main").put(t, "backupAt");
     for (const k of keys.slice(0, Math.max(0, keys.length + 1 - KEEP))) s("backups").delete(k);
   }
   // 年末の 1 年分。12月31日の間は書き直し、年が明けたら、まだ無いときだけ作る
@@ -47,22 +56,30 @@ export function createDeviceRepository({ name = "kakeibo", loadBlank, now = () =
   // stamp は、最後に直した時刻を前の値から決める関数
   async function write(doc, { force, stamp } = {}) {
     const copy = structuredClone(doc);
-    await tx("readwrite", async s => {
+    const run = yearly => tx("readwrite", async s => {
       await keepPrevious(s, copy, force);
       s("main").put(copy, "doc");
       if (stamp) { const info = await done(s("main").get("info")) || {}; s("main").put({...info, editedAt: stamp(info.editedAt || 0)}, "info"); }
-      await archive(s, copy);
+      if (yearly) await archive(s, copy);
     });
+    // 年末の 1 年分が作れなくても、家計簿そのものは保存する（丸ごとの入れ替えは、壊れた中身を受け取らないように、失敗させる）
+    try { await run(true); } catch (e) { if (force) throw e; await run(false); console.warn("年末の 1 年分を残せませんでした", e); }
   }
 
   const edit = before => Math.max(now().getTime(), before + 1); // 端末の時計が戻っても、前に直した時刻より後にする
 
+  let warning = "";
   return {
+    get warning() { return warning; }, // 開けたが、開いたときの書き込みに失敗していれば、その理由（無ければ空）
     async load() {
+      warning = "";
       // 念のため、前の版の同期の鍵（sync）と年末の下書きの印（yearlyDraft）が残っていれば消す（同期は無くなった）
-      await tx("readwrite", s => { s("main").delete("sync"); s("main").delete("yearlyDraft"); });
+      await tx("readwrite", s => { s("main").delete("sync"); s("main").delete("yearlyDraft"); }).catch(() => {}); // 消せなくても開く
       const doc = await get("main", "doc");
-      if (doc) { await write(doc); return doc; } // 開いたときにも、前の年のバックアップを確かめる
+      if (doc) { // 開いたときにも、前の年のバックアップを確かめる。書けなくても（空きが無いなど）、家計簿は開いて書き出せるようにする
+        try { await write(doc); } catch (e) { warning = e?.message || String(e); }
+        return doc;
+      }
       const blank = newLedger(await loadBlank(), now());
       await write(blank);
       return blank;
