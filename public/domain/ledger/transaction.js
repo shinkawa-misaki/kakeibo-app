@@ -142,6 +142,24 @@ export function sameTransaction(t, p) {
 // 同じ明細がもうあるか。振替は 1 件で両方の資産を動かすので、相手側の明細も「もうある」とみなす
 export function isDuplicate(transactions, p) { return transactions.some(t => sameTransaction(t, p) || isOtherLeg(t, p)); }
 
+// まとめて取り込む明細 list のうち、もう入っているものの集まり（Set）
+//   振替 1 件に対する相手側の明細は 1 件だけ。同じ額のほかの入金・出金まで、もうあるとみなさない
+//   日付の近いものから組にし、あぶれた明細は、先に組んだ振替を別の明細へ譲ってもらえないか試す（同じ額の振替が続くときに、片方の相手側が残らないように）
+export function importDuplicates(transactions, list) {
+  const out = new Set(list.filter(p => transactions.some(t => sameTransaction(t, p)))), owner = new Map();
+  const transfers = transactions.filter(isTransfer), gap = (t, p) => Math.abs(Date.parse(t.date) - Date.parse(p.date));
+  const near = new Map(list.filter(p => !out.has(p)).map(p => [p, transfers.filter(t => isOtherLeg(t, p)).sort((a, b) => gap(a, p) - gap(b, p))]));
+  const pair = (p, seen) => near.get(p).some(t => {
+    if (seen.has(t)) return false;
+    seen.add(t);
+    if (owner.has(t) && !pair(owner.get(t), seen)) return false;
+    owner.set(t, p); return true;
+  });
+  [...near.keys()].filter(p => near.get(p).length).sort((a, b) => gap(near.get(a)[0], a) - gap(near.get(b)[0], b)).forEach(p => pair(p, new Set()));
+  owner.forEach(p => out.add(p));
+  return out;
+}
+
 // 取り込み済みの明細のうち、二重に入っている組（前に入れたほうを残す）。[{ keep, drop }] を返す
 //   同じ明細は日付も同じなので、日付ごとに前の明細を覚えておき、その中だけを比べる
 export function findDuplicates(transactions) {

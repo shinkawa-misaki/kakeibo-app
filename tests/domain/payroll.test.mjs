@@ -26,7 +26,8 @@ describe("源泉徴収（withholding）", () => {
     it("源泉 R8 299,000 は 7,930", () => eq(withholding(D.ref.withholding, 299000, 0), 7930));
     it("源泉 800,000 扶養0（79万超は 81,890＋23.483%）", () => eq(withholding(D.ref.withholding, 800000, 0), 84238));
     it("R8 105,000 は 0 のまま", () => eq(withholding(D.ref.withholding, 104999, 0), 0));
-    it("扶養親族等の数は 0〜7 人に丸める", () => eq([withholding(W9, 401000, 9) === withholding(W9, 401000, 7), withholding(W9, 401000, -1) === withholding(W9, 401000, 0), withholding(W9, 401000, undefined) === withholding(W9, 401000, 0)], [true, true, true]));
+    it("7 人を超える 1 人ごとに 1,610円を引く（0 円まで）", () => eq([withholding(D.ref.withholding, 738000, 7) - withholding(D.ref.withholding, 738000, 9), withholding(W9, 200000, 9)], [3220, 0]));
+    it("扶養親族等の数が 0 未満・無いときは 0 人", () => eq([withholding(W9, 401000, -1) === withholding(W9, 401000, 0), withholding(W9, 401000, undefined) === withholding(W9, 401000, 0)], [true, true]));
     it("扶養が多いほど税額は少ない", () => eq(withholding(W9, 401000, 2) < withholding(W9, 401000, 0), true));
   });
   describe("令和9年分の月額表（2027年1月の支払分から。国税庁の表の値）", () => {
@@ -101,6 +102,7 @@ describe("料率と表（payrollTables・insuranceRates）", () => {
     it("協会けんぽ 東京 2026-03 は 2025年度", () => eq(rt("2026-03"), "4.955,9.15,0,0.55,true"));
     it("協会けんぽ 東京 2026-04 は 2026年度・支援金はまだ", () => eq(rt("2026-04"), "4.925,9.15,0,0.5,true"));
     it("協会けんぽ 東京 2026-05・40歳〜・建設など", () => eq(rt("2026-05", { care: "40〜64歳", employKind: "建設" }), "5.735,9.15,0.115,0.6,true"));
+    it("賞与は支給した月の率: 保険料は 3月、支援金は 4月に支給した賞与から変わる", () => eq(["2026-02", "2026-03", "2026-04"].map(ym => { const q = PT.ratesFor(KS, ym, true); return [q.healthRate, q.childRate]; }), [[4.955, 0], [4.925, 0], [4.925, 0.115]]));
     it("健保組合などは手入力の料率のまま", () => eq(rt("2026-05", { healthKind: "" }), "4,9.15,0.115,0.5,false"));
     it("共済組合・その他と、まだ選んでいない家計簿も手入力の料率", () => eq([rt("2026-05", { healthKind: "共済組合・その他" }), rt("2026-05", { healthKind: undefined })].join("/"), "4,9.15,0.115,0.5,false/4,9.15,0.115,0.5,false"));
     it("一覧に無い健保組合は手入力の料率", () => eq(rt("2026-05", { healthKind: "健康保険組合", healthUnion: "どこかの健保" }), "4,9.15,0.115,0.5,false"));
@@ -220,10 +222,48 @@ describe("給与明細の全体から年の計算（payrollYear）", () => {
       eq([JSON.stringify(diff.sort()), JSON.stringify(R2.tax) === JSON.stringify(R.tax)].join(), [JSON.stringify([[true, "net", 12345], [true, "reimburse", 12345]]), true].join());
     });
     it("12月の給与で年末調整を精算し、手入力があればそれを使う", () => {
-      const base = { settings: D.salary.settings, rows: [{ id: "d", ym: "2026-12", kind: "給与", gross: 300000 }] }, tax = { years: { 2026: {} }, resident: [rs] };
-      const auto = computeAll({ salary: base, ref: D.ref, tax }), manual = computeAll({ salary: { ...base, rows: [{ ...base.rows[0], yearEnd: 777 }] }, ref: D.ref, tax });
+      const base = { settings: D.salary.settings, rows: [{ id: "d", ym: "2026-12", kind: "給与", gross: 300000 }, ...Array.from({ length: 11 }, (_, i) => ({ id: "m" + i, ym: `2026-${String(i + 1).padStart(2, "0")}`, kind: "給与", gross: 300000 }))] }, tax = { years: { 2026: {} }, resident: [rs] };
+      const auto = computeAll({ salary: base, ref: D.ref, tax }), manual = computeAll({ salary: { ...base, rows: [{ ...base.rows[0], yearEnd: 777 }, ...base.rows.slice(1)] }, ref: D.ref, tax });
       eq([auto.rows.d.yearEnd === auto.tax[2026].yearEnd, auto.rows.d.auto.yearEnd, manual.rows.d.yearEnd, manual.rows.d.auto.yearEnd], [true, true, 777, undefined]);
     });
+  });
+});
+
+/* ---------- 年の計算: そろわない年・同じ月の 2 件・自分で納める保険料 ---------- */
+describe("年の計算の例外（payrollYear・annualInputs）", () => {
+  const pay = (id, ym, o) => ({ id, ym, kind: "給与", gross: 400000, ...o }), ymOf = m => `2026-${String(m).padStart(2, "0")}`;
+  const run = (rows, years = {}, settings = D.salary.settings, resident = [{ from: 2000, ...rs }]) => computeAll({ salary: { settings, rows }, ref: D.ref, tax: { years, resident } });
+  const KK = { healthKind: "協会けんぽ", healthPref: "東京都" }, full = (o = {}) => Array.from({ length: 12 }, (_, i) => pay("p" + (i + 1), ymOf(i + 1), o));
+  describe("10〜12月の明細だけの年", () => {
+    const rows = [10, 11, 12].map(m => pay("p" + m, ymOf(m)));
+    it("明細の合計を年額とみなした年末調整を、手取りに入れない。年額は手でも入れられる", () => { const r = run(rows), f = r.inputs[2026].from; eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, f.salary.locked, f.salary.auto, r.tax[2026].salary], [0, true, false, 1200000, 1200000]); });
+    it("源泉徴収票の年額を入れても精算しない（票の税額は年末調整のあとの額）。給与明細の額を入れれば使う", () => { const r = run(rows, { 2026: { salary: 4800000, social: 700000, withheld: 130000 } }); const r2 = run([...rows.slice(0, 2), pay("p12", "2026-12", { yearEnd: 5000 })]); eq([r.rows.p12.yearEnd, r.rows.p12.yearEndUnknown, r2.rows.p12.yearEnd, r2.rows.p12.yearEndUnknown], [0, true, 5000, undefined]); });
+    it("同じ月の 2 件めを 0 で確定したあと、1 件めを自動計算に戻しても、1 件めで引く", () => { const r = run([pay("x", "2026-08", { gross: 50000, health: 0, pension: 0, residentTax: 0, others: ["health", "residentTax", "yearEnd"] }), pay("a", "2026-08")], {}, KK); eq([r.rows.a.health > 0, r.rows.a.pension > 0, r.rows.x.health], [true, true, 0]); });
+    it("1 件めを 0 のまま確定しても（国民健康保険）・0 と書いても、2 件めの額は変わらない", () => {
+      const rows = [pay("a", "2026-12"), pay("x", "2026-12", { gross: 150000 })], NH = { healthKind: "国民健康保険・国民年金" }, before = run(rows, {}, NH);
+      ps.confirmAsActual(rows[0], before.rows.a); const after = run(rows, {}, NH); eq([after.rows.x.net, after.rows.a.net, "others" in rows[0]], [before.rows.x.net, before.rows.a.net, false]);
+      const zero = run([...full({}).slice(0, 11), pay("a", "2026-12", { yearEnd: 0, residentTax: 0 }), pay("x", "2026-12", { gross: 50000 })], { 2025: { salary: 5000000 } }, KK); eq([zero.rows.x.yearEnd, zero.rows.x.residentTax], [0, 0]);
+      ps.confirmAsActual(rows[1], after.rows.x); eq(rows[1].others, ["health", "residentTax", "yearEnd"]); ps.clearActual(rows[1]); eq("others" in rows[1], false);
+    });
+    it("✓ で、分からない年末調整を 0 で固めない", () => { const row = {}; ps.confirmAsActual(row, run(rows).rows.p12); eq("yearEnd" in row, false); });
+    it("12月の給与がまだ無い年は、これまでどおり明細の合計で固定", () => eq(run(rows.slice(0, 2)).inputs[2026].from.salary.locked, true));
+  });
+  describe("同じ月の給与 2 件", () => {
+    const one = run(full(), {}, KK), two = run([...full(), pay("x", "2026-12", { gross: 50000 })], {}, KK);
+    it("保険料・住民税・年末調整は 1 件だけ。所得税は月の合計にかけた額との差", () => eq([two.rows.x.health, two.rows.x.pension, two.rows.x.child, two.rows.x.residentTax, two.rows.x.yearEnd, two.rows.p12.health, two.rows.p12.yearEnd === two.tax[2026].yearEnd, two.rows.p12.incomeTax + two.rows.x.incomeTax === withholding(D.ref.withholding, two.rows.p12.taxable + two.rows.x.taxable, 0)],
+      [0, 0, 0, 0, 0, one.rows.p12.health, true, true]));
+    it("2 件めを確定しても、1 件めの控除は変わらない", () => { const rows = [...full(), pay("x", "2026-12", { gross: 50000 })]; ps.confirmAsActual(rows[12], two.rows.x); const r = run(rows, {}, KK); eq([r.rows.p12.net, r.rows.x.net], [two.rows.p12.net, two.rows.x.net]); });
+    it("住民税の実額が 2 件めにあれば、そちらで引く", () => { const r = run([...full(), pay("x", "2026-08", { gross: 50000, residentTax: 9000 })], { 2025: { salary: 5000000 } }, KK); eq([r.rows.p8.residentTax, r.rows.x.residentTax], [0, 9000]); });
+    it("定時決定・賞与の率は、月の合計から", () => { const r = run([...full({ gross: 200000 }), pay("x", "2026-04", { gross: 300000 }), { id: "b", ym: "2026-05", kind: "賞与", gross: 100000 }], {}, KK); eq([r.rows.p10.std, r.rows.b.bonusRate], [300000, bonusTax(D.ref, "2026-05", 1, r.rows.p4.taxable + r.rows.x.taxable, 0).rate]); });
+  });
+  it("健康保険の標準賞与額は、4月〜翌3月の累計 573万まで", () => {
+    const b = (id, ym, gross) => ({ id, ym, kind: "賞与", gross }), r = run([b("c", "2027-04", 1000000), b("b", "2026-12", 2000000), b("a", "2026-06", 5000000)], {}, KK);
+    eq([r.rows.a.health, r.rows.b.health, r.rows.b.child, r.rows.c.health], [246250, Math.floor(730000 * 4.925 / 100), Math.floor(730000 * 0.115 / 100), 49250]);
+  });
+  describe("国民健康保険・国民年金", () => {
+    const NH = { healthKind: "国民健康保険・国民年金" }, s = (rows, inp) => { const r = run(rows, { 2026: inp }, NH); return [r.tax[2026].social, r.inputs[2026].from.social]; };
+    it("社会保険料の年額を入れられる。空なら給与から引いた雇用保険の額", () => { const a = run(full(), {}, NH).auto[2026].social; eq([s(full(), { social: 400000 }), s(full(), {})], [[400000, { auto: a, locked: false, own: true }], [a, { auto: a, locked: false, own: true }]]); });
+    it("会社の保険料を引いた明細のある年は、給与タブの額のまま", () => eq(s(full({ health: 20000, pension: 30000 }), { social: 400000 })[1].locked, true));
   });
 });
 
@@ -246,6 +286,7 @@ describe("手取りを収支概要へ反映（netPayReflection）", () => {
   const computed = { rows: { a: { net: 300000 }, b: { net: 350000 }, c: { net: 200000 }, d: { net: 1 } } };
   it("違う所だけ・賞与は翌月10日・別の年の給与は入れない", () => eq(planNetPayReflection(O2, srows, computed), [["給与", "2026-12-27", 350000], ["ボーナス", "2027-01-10", 200000]]));
   it("前の年の 12月の賞与は、その年の 1/10 の欄に入れる", () => eq(planNetPayReflection({ year: 2026, incomes: [] }, [{ id: "c", ym: "2025-12", kind: "賞与" }], { rows: { c: { net: 9 } } }), [["ボーナス", "2026-01-10", 9]]));
+  it("同じ月の賞与 2 回・給与 2 件は、足し合わせて 1 つの欄に入れる", () => eq(planNetPayReflection({ year: 2026, incomes: [] }, [...srows.slice(0, 3), { id: "a", ym: "2026-12", kind: "給与" }, { id: "b", ym: "2026-12", kind: "賞与" }], computed), [["給与", "2026-11-27", 300000], ["給与", "2026-12-27", 650000], ["ボーナス", "2027-01-10", 550000]]));
   it("今の値: 行や欄が無ければ null", () => eq([currentValue(O2, "給与", "2026-11-27"), currentValue(O2, "給与", "2026-12-27"), currentValue(O2, "ボーナス", "2026-12-27")], [300000, null, null]));
 });
 

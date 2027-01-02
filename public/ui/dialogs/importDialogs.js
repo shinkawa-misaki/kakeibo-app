@@ -15,7 +15,7 @@ const pickedAsset = () => $("#impAsset")?.value || "";
 const withAsset = list => { const asset = pickedAsset(); return list.map(({ asset: _, transfer, ...p }) => asset ? { ...p, asset, ...(transfer && transfer !== asset ? { transfer } : {}) } : p); };
 const importList = list => {
   const { add, merged } = app.services.importTransactions(list);
-  if (add.length) { viewState.txMonth = ym(add[0].date); app.render(); }
+  if (add.length) { viewState.txMonth = ym(add[0].date); viewState.txPicked = false; app.render(); }
   app.setStatus(`${add.length} 件を取り込みました${merged ? `。${merged} 件は、もう入っている相手側の明細を振替にしました` : ""}`);
 };
 
@@ -34,7 +34,7 @@ export function openPaste(){
   ta.oninput = () => {
     const d = S.dropAdjacentDuplicates(S.withGuessedLabels(parsePastedText(ta.value)));
     parsed = withAsset(d.kept);
-    const dup = parsed.filter(S.isDuplicate).length;
+    const dup = S.importDuplicates(parsed).size;
     prev.innerHTML = parsed.length ? `${parsed.length + d.dropped.length} 件を認識（うち重複 ${dup + d.dropped.length} 件はスキップ）<br>` +
       parsed.slice(0, 5).map(p => `${p.date} 出金${yen(p.amount)} 入金${yen(p.deposit)} ${esc(p.description)} → ${esc(p.label || "未分類")}`).join("<br>") : "";
   };
@@ -56,7 +56,7 @@ export function openCsv(){
     <div id="csvOpts"></div>
     <div id="csvPrev"></div>
     <div class="row" style="justify-content:flex-end;margin-top:8px"><button class="b" value="cancel">キャンセル</button><button class="b p" id="csvGo" value="ok" disabled>取り込む</button></div>`;
-  let buf = null, enc = "auto", detected = "", rows = [], map = null, tx = [];
+  let buf = null, enc = "auto", detected = "", rows = [], map = null, tx = [], adj = 0, turn = 0;
   const ROLES = [["date", "日付"], ["out", "出金"], ["in", "入金"], ["signed", "金額（−は出金・＋は入金）"], ["dir", "入金・出金の区分"], ["desc", "内容"], ["desc2", "内容（2つ目）"], ["balance", "残高"]];
   // 年・月・日が別の列の銀行（PayPay銀行など）だけ、それぞれの列を選べるようにする
   const SPLIT_ROLES = [["dateY", "日付（年）"], ["dateM", "日付（月）"], ["dateD", "日付（日）"]];
@@ -69,9 +69,12 @@ export function openCsv(){
   };
   const load = async file => {
     if (!file) return;
-    $("#csvName").textContent = file.name;
-    try { buf = await file.arrayBuffer(); read(); }
-    catch (e) { $("#csvPrev").innerHTML = `<p class="hint" style="color:var(--neg)">読み込めませんでした: ${esc(e.message)}</p>`; }
+    const mine = ++turn;
+    // 前のファイルの内容は消しておく（読めなかったときに、前のファイルを取り込んでしまわないように）
+    const clear = () => { buf = null; rows = []; map = null; tx = []; adj = 0; $("#csvOpts").innerHTML = $("#csvPrev").innerHTML = ""; $("#csvGo").disabled = true; };
+    clear(); $("#csvName").textContent = file.name;
+    try { const b = await file.arrayBuffer(); if (mine !== turn) return; buf = b; read(); }
+    catch (e) { if (mine !== turn) return; clear(); $("#csvPrev").innerHTML = `<p class="hint" style="color:var(--neg)">読み込めませんでした: ${esc(e.message)}</p>`; }
   };
   const colName = i => {
     const h = map.header ? rows[(map.skip || 1) - 1]?.[i] : "";
@@ -88,7 +91,6 @@ export function openCsv(){
       ${(map.dateY >= 0 ? [...SPLIT_ROLES, ...ROLES.slice(1)] : ROLES).map(([r, l]) => sel(r, l)).join("")}</div>`;
     preview();
   };
-  let adj = 0;
   // 列の割り当てから明細を作り直す（前後の重複を除き、過去の明細からラベルを自動で付ける）
   const preview = () => {
     const d = S.dropAdjacentDuplicates(S.withGuessedLabels(X.toTransactions(rows, map)));
@@ -96,7 +98,7 @@ export function openCsv(){
     renderPreview();
   };
   const renderPreview = () => {
-    const dup = tx.filter(S.isDuplicate).length, dates = tx.map(t => t.date).sort();
+    const dups = S.importDuplicates(tx), dup = dups.size, dates = tx.map(t => t.date).sort();
     const plain = tx.filter(t => !isTransfer(t)), auto = plain.filter(t => t.label).length, own = pickedAsset(); // 資産を選んだときだけ「どこから」「どこへ」を出す
     const warn = map.date < 0 && !(map.dateY >= 0 && map.dateM >= 0 && map.dateD >= 0) ? "日付の列を選んでください" : (map.out < 0 && map.in < 0 && map.signed < 0) ? "出金・入金・金額のどれかの列を選んでください" : "";
     const notes = [
@@ -107,9 +109,9 @@ export function openCsv(){
       `<p class="hint">${tx.length + adj} 件を認識${dates.length ? `（${dates[0]} 〜 ${dates.at(-1)}）` : ""}${notes ? `。${notes}` : ""}</p>` +
       (tx.length ? `<p class="hint">🏷️ 過去の明細から <b>${auto} 件</b>にラベルを自動で付けました（未分類 ${plain.length - auto} 件）。ラベルを選び直すと、同じ内容で未分類の行にも付きます。${own ? "「支出」「収入」を相手の資産に選び直すと、振替になります。" : ""}</p>` +
       `<div class="scroll" style="max-height:40vh"><table><thead><tr><th class="t">日付</th><th>出金</th><th>入金</th><th class="t">内容</th>${own ? `<th class="t">どこから</th><th class="t">どこへ</th>` : ""}<th class="t">ラベル</th></tr></thead><tbody>${
-        tx.map((t, i) => `<tr class="${S.isDuplicate(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td>${own ? routeCells(t, i) : ""}<td class="t">${isTransfer(t) ? `<span class="fixed">⇄ 振替</span>` : `<select class="f" data-i="${i}" aria-label="${esc(t.description)} のラベル">${labelOpts(t.label)}</select>`}</td></tr>`).join("")
+        tx.map((t, i) => `<tr class="${dups.has(t) ? "dup" : ""}"><td class="t">${t.date}</td><td>${t.amount ? yen(t.amount) : ""}</td><td>${t.deposit ? yen(t.deposit) : ""}</td><td class="t">${esc(t.description)}</td>${own ? routeCells(t, i) : ""}<td class="t">${isTransfer(t) ? `<span class="fixed">⇄ 振替</span>` : `<select class="f" data-i="${i}" aria-label="${esc(t.description)} のラベル">${labelOpts(t.label)}</select>`}</td></tr>`).join("")
       }</tbody></table></div>` : "");
-    $("#csvGo").disabled = !tx.filter(t => !S.isDuplicate(t)).length;
+    $("#csvGo").disabled = tx.length === dup;
   };
 
   $("#impAsset") && ($("#impAsset").onchange = () => { tx = withAsset(tx); if (map) renderPreview(); }); // 選び直したラベルは残す

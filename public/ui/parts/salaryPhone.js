@@ -4,17 +4,6 @@ import { $, yen, esc, ymLabel } from "../format.js";
 import { ACTUAL, BONUS } from "../../domain/payroll/payslip.js";
 import { openPayslip, stateOf } from "../dialogs/payslipDialog.js";
 
-// スマホか（指で触る、小さい画面）。PC は、ウィンドウを細くしても PC の画面のまま
-const media = () => matchMedia("(pointer:coarse) and (max-width:600px), (pointer:coarse) and (max-height:500px)");
-export const isPhone = () => media().matches;
-// 端末の向きなどでスマホの画面かどうかが変わったら、描き直す
-let watching = false;
-export function watchPhone() {
-  if (watching) return;
-  watching = true;
-  media().addEventListener("change", () => { if (V.tab === "salary") app.whenIdle(() => app.render()); });
-}
-
 // 年の切り替え・合計・表・棒グラフ。rows は見ている年の明細、cs はその計算結果、tot は項目の合計、max は棒の長さの基準
 export function salaryPhoneHtml({ years, rows, cs, tot, max }) {
   const now = new Date(), thisYm = `${now.getFullYear()}-${String(now.getMonth() + 1).padStart(2, "0")}`, yi = years.indexOf(V.salYear);

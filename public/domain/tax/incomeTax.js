@@ -2,6 +2,7 @@
 // 令和2年分〜。令和7年分（基礎控除の特例・給与所得控除65万円）、
 // 令和8・9年分（基礎控除 104万/67万/62万、給与所得控除の最低保障 74万円）を反映。
 import { floor, f100 } from "../shared/rounding.js";
+import { allValues, valueAt } from "../shared/fetchedValues.js";
 
 // 国税庁から取った値（server.py の deduction_rates.json の items）。それぞれ from の年分から使い、前の年分は組み込みの値のまま
 let F = {};
@@ -15,16 +16,26 @@ const ok = {
 // null なら組み込みの値に戻す
 export function setFetchedIncomeTax(items) {
   F = {};
-  for (const k of Object.keys(ok)) if (items?.[k]?.from >= 2000 && ok[k](items[k])) F[k] = items[k];
+  for (const k of Object.keys(ok)) { const list = allValues(items?.[k]).filter(v => v.from >= 2000 && ok[k](v)); if (list.length) F[k] = list; }
 }
-const fetched = (k, year) => F[k] && year >= F[k].from ? F[k] : null;
+const fetched = (k, year) => valueAt(F[k], year);
 
+// 最低保障額だけを引く範囲と、その上の、4,000円刻みの式どおりにならない所 [この額未満, 給与所得控除後の金額]
+//   65万・69万: 所得税法 別表第五（令和7年分・現行）、74万: 国税庁タックスアンサー No.1410（注2）
+const LOW = {
+  650000: [[1900000]],
+  690000: [[2026000], [2028000, 1336000], [2032000, 1338000], [2036000, 1342000]],
+  740000: [[2191000], [2193000, 1451000], [2196000, 1453000], [2200000, 1456000]],
+};
 // 給与所得控除後の金額。resident = true なら住民税の最低保障額で計算する
 export function kyuyoShotoku(x, year, resident) {
   if (!x || x <= 0) return 0;
   let min = year <= 2024 ? 550000 : year === 2025 ? 650000 : (year <= 2027 && !resident) ? 740000 : 690000;
   // 所得税の最低保障額だけを取った値にする（住民税は組み込みの値）
   if (!resident) min = fetchedMin(year) ?? min;
+  if (x < min + 1000) return 0; // 別表第五: 最低保障額＋1,000円未満は 0
+  const low = LOW[min]?.find(([to]) => x < to);
+  if (low) return low[1] ?? floor(x - min);
   let tier;
   // 2024年分まで: 別表第五の 162.5万円前後は式どおりにならない（162.4万〜162.8万は 1,074,000 など）
   if (year <= 2024 && x >= 1619000 && x < 1628000)

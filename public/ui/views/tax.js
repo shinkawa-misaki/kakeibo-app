@@ -2,6 +2,7 @@
 import { app, viewState as V } from "../app.js";
 import { $, yen, sgn, esc } from "../format.js";
 import { cell, acell, rcell, fixedCell } from "../cells.js";
+import { isPhone } from "../parts/phone.js";
 import { fetchedMessage, placeSelects, bindPlace } from "../parts/municipality.js";
 import { openSlip } from "../dialogs/slipDialog.js";
 import { computeAll } from "../../domain/payroll/payrollYear.js";
@@ -26,7 +27,7 @@ export function renderTax(){
   // 給与タブか計算から出る額。出たら文字で見せ、出ない年だけ入力できる
   const arow = (label, k, how) => {
     const f = R.inputs[y]?.from[k], path = `tax|years|${y}|${k}`;
-    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}</td></tr>`;
+    return `<tr class=""><td class="t sticky">${label}</td><td>${f?.locked ? fixedCell(path, yen(f.auto), how) : acell(path, inp(y, k), f?.auto ?? "")}${f?.own ? `<div class="hint" style="white-space:normal">年額（自分で納めた額${f.auto ? ` ＋ 給与から引かれた ${yen(f.auto)}` : ""}）</div>` : ""}</td></tr>`;
   };
   // 住民税を過去の所得や明細から出せないときに、入力してほしいことと、自動で出す方法を添える
   const residentHint = () => {
@@ -37,16 +38,21 @@ export function renderTax(){
   };
   const srow = (label, k, opts) => `<tr class=""><td class="t sticky">${label}</td><td><select class="c" data-path="tax|years|${y}|${k}" aria-label="${y}年 ${label}">${opts.map(o => `<option value="${o}" ${(inp(y, k) ?? "") === o ? "selected" : ""}>${o || "なし"}</option>`).join("")}</select></td></tr>`;
   // 最初の枠の年の見出しにだけ、給与明細が 12 か月そろっていない注意を添える
-  const partial = R.auto[y] && R.auto[y].months < 12 && R.inputs[y].from.salary.locked
+  const partial = R.auto[y] && R.auto[y].months < 12 && (inp(y, "salary") ?? "") === ""
     ? `<br><span class="neg" style="font-weight:400" title="給与タブにこの年の給与の明細が ${R.auto[y].months} か月分しかないので、年額として不完全">${R.auto[y].months}か月分のみ</span>` : "";
   // セクションごとに 1 つの表。枠の外に見出し、枠の一番上に年の行を置き、行を角丸の外枠で囲む
-  const section = (title, rows, full = false) => {
+  const section = (title, rows, full = false, sum = "") => {
     const body = rows.join("\n"), i = body.lastIndexOf('<tr class="');
-    return `<div class="tsec"><div class="ovlabel">${title}</div><table class="frames one"><tbody>
+    const table = `<table class="frames one"><tbody>
       <tr class="colhead start"><td class="t">項目</td><td>${y}年${full ? partial : ""}</td></tr>
       ${body.slice(0, i)}<tr class="end ${body.slice(i + 11)}
-    </tbody></table></div>`;
+    </tbody></table>`;
+    return phone ? `<details class="fold in tsec" data-fold="tax-${title.slice(0, 3)}"><summary><span class="ovlabel">${title}</span><b>${sum}</b></summary>${table}</details>`
+      : `<div class="tsec"><div class="ovlabel">${title}</div>${table}</div>`;
   };
+  // 家族・医療費などの控除で、入れてある項目の数
+  const DED = ["spouse", "spouseIncome", "depGeneral", "depSpecific", "depElderly", "depParent", "single", "student", "medical", "ideco", "relative", "disability", "otherDed"];
+  const dedN = DED.filter(k => inp(y, k)).length;
   const over = t && (Number(inp(t.year, "furusato")) || 0) > t.furusatoLimit;
   // 住民税の自治体設定は、表示中の年に払う年度（その年の 6月〜翌5月に天引きされる分）に使う 1 行だけを見せる。
   // その年の所得にかかる住民税（翌年度）は、次の年の画面の設定を使う
@@ -63,15 +69,8 @@ export function renderTax(){
     const err = (I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった項目は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : "";
     return `${head} <button class="b" id="ratesNow">今すぐ取得</button>${err}`;
   };
-  $("#view").innerHTML = `
-  <div class="period">
-    <button class="b ic" id="tyPrev" title="前の年" aria-label="前の年" ${yi <= 0 ? "disabled" : ""}>‹</button>
-    <select class="f" id="tyYear" aria-label="年">${yl.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年（R${v - 2018}）</option>`).join("")}</select>
-    <button class="b ic" id="tyNext" title="次の年" aria-label="次の年" ${yi >= yl.length - 1 ? "disabled" : ""}>›</button>
-    <span class="hint">${y}年の所得の税金。住民税は ${y + 1}年度（${y + 1}年6月〜翌5月）に引かれる分</span>
-    ${y === now || !yl.includes(now) ? "" : `<button class="b" id="tyNow">今年へ</button>`}
-  </div>
-  <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
+  const phone = isPhone(); // スマホは、合計を先に見せ、内訳はセクションごとに畳む（見出しに主な額を出す）
+  const place = `  <details class="fold" data-fold="tax-resident"><summary>🏙️ 住民税の自治体設定（${fy}年度）</summary><div class="body">
     <div class="row" style="margin-bottom:8px"><span class="hint">${fy}年度（${reiwa(fy)}）の住民税（${fy}年6月〜${fy + 1}年5月に天引き・${fy - 1}年の所得から計算）に使う設定。${y}年の所得の住民税（${y + 1}年度）は ${y + 1}年の画面の設定を使います${rs.from < fy ? `。${rs.from}年度（${reiwa(rs.from)}）からの設定を引き続き使っています` : ""}${rs.from > fy ? `。${fy}年度の設定が無いので ${rs.from}年度の設定を使っています` : ""}</span>
       <span class="sp"></span>${lock ? `<button class="b" id="rsManual" title="自治体独自の上乗せなどを直すとき。年 1 回の自動更新は止まります（自治体を選び直すと自動に戻ります）">税率を手で直す</button>` : ""}${rs.from === fy ? "" : `<button class="b" id="addRs" title="引っ越しや税率の変更があったときに">＋ ${fy}年度から設定を変える</button>`}</div>
     <div class="row rsplace" style="margin-bottom:8px">
@@ -87,7 +86,16 @@ export function renderTax(){
         <td data-l="均等割 市">${rate("flatCity")}</td><td data-l="均等割 県">${rate("flatPref")}</td></tr></tbody></table></div>
     <p class="note">政令指定都市は市 8%・県 2% で、ふるさと納税・調整控除の市県の割り振りも 8:2（調整控除は 4:1）。一般の市町村は 6:4（調整控除 3:2）。県が独自に上乗せしている税（超過課税）があれば、その分を県民税率に足してください。均等割には森林環境税を含めて入れてください。自動で取るのは標準税率で、自治体独自の上乗せは 2026年度の公表資料からアプリに組み込んだ値です。自治体から入れた値は「税率を手で直す」を押すと直せます。手で直した設定は自動で更新しません（自治体を選び直すと自動に戻ります）。</p>
   </div></details>
-  <div class="kpis center">
+`;
+  $("#view").innerHTML = `
+  <div class="period">
+    <button class="b ic" id="tyPrev" title="前の年" aria-label="前の年" ${yi <= 0 ? "disabled" : ""}>‹</button>
+    <select class="f" id="tyYear" aria-label="年">${yl.map(v => `<option value="${v}" ${v === y ? "selected" : ""}>${v}年（R${v - 2018}）</option>`).join("")}</select>
+    <button class="b ic" id="tyNext" title="次の年" aria-label="次の年" ${yi >= yl.length - 1 ? "disabled" : ""}>›</button>
+    <span class="hint">${y}年の所得の税金。住民税は ${y + 1}年度（${y + 1}年6月〜翌5月）に引かれる分</span>
+    ${y === now || !yl.includes(now) ? "" : `<button class="b" id="tyNow">今年へ</button>`}
+  </div>
+${phone ? "" : place}  <div class="kpis center">
     <div class="kpi"><div class="l">${ty}年分 所得税（年税額）</div><div class="v">${yen(t?.incomeTax)}</div></div>
     <div class="kpi"><div class="l">${ty}年分 年末調整の見込み</div><div class="v ${t ? sgn(t.yearEnd) : ""}">${t ? (t.yearEnd >= 0 ? "還付 " : "徴収 ") + yen(Math.abs(t.yearEnd)) : ""}</div></div>
     <div class="kpi"><div class="l">${t ? t.fiscal : ""}年度 住民税（6月〜翌5月）</div><div class="v">${yen(t?.resident)}</div><div class="hint">月 ${yen(t?.residentMonthly)}（6月 ${yen(t?.residentFirst)}）</div></div>
@@ -108,7 +116,7 @@ export function renderTax(){
         irow("地震保険料", "quake"),
         irow("ふるさと納税の寄附額", "furusato"),
         arow(`住民税（その年に払った額）${residentHint()}`, "residentPaid", "給与タブの住民税の合計。明細の無い月は、前の年の所得から計算した額")
-      ], true)}
+      ], true, t?.disposable == null ? `<span class="need">要入力</span>` : yen(R.inputs[y]?.from.salary?.locked ? R.inputs[y].from.salary.auto : inp(y, "salary") ?? R.inputs[y]?.from.salary?.auto))}
       ${section("家族・医療費などの控除（年齢は 12/31 時点）", [
         srow("配偶者（70歳以上は老人）", "spouse", SPOUSE_KINDS),
         irow("配偶者の合計所得", "spouseIncome"),
@@ -123,7 +131,7 @@ export function renderTax(){
         irow("特定親族特別控除（所得税の額。19〜22歳で所得が扶養の要件を超える親族）", "relative"),
         srow("障害者控除（本人）", "disability", DISABILITY_KINDS),
         irow("その他の所得控除", "otherDed")
-      ])}
+      ], false, dedN ? `${dedN} 件` : "なし")}
       <p class="hint" id="ratesInfo">${ratesInfo()}</p>
       </div>
       <div class="tcol">
@@ -138,10 +146,10 @@ export function renderTax(){
         row("課税所得", r => yen(r.taxableIT)),
         row("所得税（復興税込み）", r => `<b>${yen(r.incomeTax)}</b>`, "sum"),
         row("年末調整（＋還付／−徴収）", r => `<span class="${sgn(r.yearEnd)}">${yen(r.yearEnd)}</span>`)
-      ])}
+      ], false, yen(t?.incomeTax))}
       ${section("ふるさと納税", [
         row("控除上限の目安", r => `<span class="${(Number(inp(r.year, "furusato")) || 0) > r.furusatoLimit ? "neg" : ""}">${yen(r.furusatoLimit)}</span>`)
-      ])}
+      ], false, yen(t?.furusatoLimit))}
       </div>
       <div class="tcol">
       ${section("住民税（翌年度）", [
@@ -155,10 +163,11 @@ export function renderTax(){
         row("均等割 市／県", r => `${yen(r.flatCity)}<br><span class="muted">${yen(r.flatPref)}</span>`),
         row("住民税の合計", r => `<b>${yen(r.resident)}</b>${r.exempt ? `<br><span class="muted">${r.exempt === "all" ? "非課税" : "所得割は非課税"}</span>` : ""}`, "sum"),
         row("月額（6月／7月〜翌5月）", r => `${yen(r.residentFirst)}<br><span class="muted">${yen(r.residentMonthly)}</span>`)
-      ])}
+      ], false, yen(t?.resident))}
       </div>
     </div>
   </div>
+  ${phone ? place : ""}
   <details class="fold" data-fold="tax-basis"><summary>📖 計算の前提</summary><div class="body">
     <div class="note">
       <b>所得税</b>: 2025年分は基礎控除の特例（所得 489万以下 68万 など）と給与所得控除の最低 65万。2026・2027年分は基礎控除 104万（所得 489万以下）／67万（655万以下）／62万、給与所得控除の最低 74万。<br>

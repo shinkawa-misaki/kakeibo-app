@@ -2,11 +2,11 @@
 import { moveItem } from "../domain/shared/order.js";
 import { setPath } from "./editing.js";
 import { repairLedger } from "../domain/ledger/document.js";
-import { addResidentSettingFrom, syncResidentSetting } from "../domain/tax/residentTax.js";
+import { addResidentSettingFrom, residentSetting, syncResidentSetting } from "../domain/tax/residentTax.js";
 import { municipalityPreset } from "../domain/tax/municipalities.js";
 import { newId } from "./ids.js";
 import { newIncome, newExpense, moveGroupedExpense, moveExpenseGroup, setExpenseGroup, renameExpenseGroup, addGroupedExpense, incomeRowNamed, setDay, setAllDays, prevMonthCopies, copyPrevMonth } from "../domain/ledger/cashflow.js";
-import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, labelGuesser, applyLabel, autoLabel, findDuplicates, isDuplicate, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
+import { ALREADY_COUNTED, renameAlreadyCounted, labelChoices, guessLabel, labelGuesser, applyLabel, autoLabel, findDuplicates, isDuplicate, importDuplicates, dropAdjacentDuplicates, newTransaction } from "../domain/ledger/transaction.js";
 import { newAsset, assetUses, findOtherLeg, settledKind, isLastRequired, fixedKind } from "../domain/ledger/assets.js";
 import { fillAverageBudget, changeHousehold, dropCopiedAverages } from "../domain/ledger/nationalAverage.js";
 import { newBudgetItem, resetDerived } from "../domain/ledger/budget.js";
@@ -51,6 +51,8 @@ export function createServices(store) {
     /* ---------- 明細 ---------- */
     guessLabel(desc) { return guessLabel(D().transactions, desc, labelChoices(D().labels)); },
     isDuplicate(p) { return isDuplicate(D().transactions, p); },
+    // まとめて取り込む明細のうち、もう入っているもの（Set）。取り込み（importTransactions）と同じ数え方
+    importDuplicates(list) { return importDuplicates(D().transactions, list); },
     addTransaction(input) { D().transactions.push(newTransaction(newId("tx"), input)); commit(); },
     // 同じ日で前後がまったく同じ明細を除く（{ kept, dropped }）
     dropAdjacentDuplicates(list) { return dropAdjacentDuplicates(list); },
@@ -59,8 +61,8 @@ export function createServices(store) {
     // 重複を除いて取り込む。取り込んだ明細を返す
     // 振替として取り込む明細の相手側が、ふつうの出金・入金でもう入っていれば、足さずにそちらを振替にする（二重に数えないため）
     importTransactions(list) {
-      const add = []; let merged = 0;
-      for (const p of list.filter(p => !isDuplicate(D().transactions, p))) {
+      const add = [], dup = importDuplicates(D().transactions, list); let merged = 0;
+      for (const p of list.filter(p => !dup.has(p))) {
         const leg = p.asset && p.transfer && findOtherLeg(D().transactions.filter(t => !t.transfer), p, p.transfer);
         if (leg) { leg.transfer = p.asset; merged++; } else add.push(p);
       }
@@ -78,6 +80,7 @@ export function createServices(store) {
         if (!keep.label && drop.label) keep.label = drop.label;
         if (!keep.memo && drop.memo) keep.memo = drop.memo;
         if (!keep.asset && drop.asset) { keep.asset = drop.asset; if (drop.transfer) keep.transfer = drop.transfer; }
+        else if (!keep.transfer && drop.transfer && keep.asset === drop.asset) keep.transfer = drop.transfer; // 振替の印も引き継ぐ（無くすと、ただの支出に戻ってしまう）
         const i = D().transactions.indexOf(drop); if (i >= 0) D().transactions.splice(i, 1);
       }
       commit();
@@ -159,8 +162,10 @@ export function createServices(store) {
     unlockResident(i) { D().tax.resident[i].auto = false; commit(); },
     // 自治体を選ぶと、その自治体の税率・均等割を入れる（適用年度はそのまま）。
     // 都道府県だけのとき（市区町村をこれから選ぶ）は、税率は今のまま変えない
-    applyMunicipality(i, pref, city, fiscal) {
-      const rs = D().tax.resident[i], name = (city || "").trim(), v = name && municipalityPreset(pref, name, fiscal);
+    // move（引っ越したとき）は、前の年度から使っている設定なら fiscal 年度からの設定を足す（前の年度の税額は変えない）。選び間違いを直すときは、そのまま書き換える
+    applyMunicipality(i, pref, city, fiscal, move = false) {
+      const list = D().tax.resident, name = (city || "").trim(), old = list[i], moved = move && old.city && old.from < fiscal && residentSetting(list, fiscal) === old && (old.pref !== pref || old.city !== name);
+      const rs = moved ? list[addResidentSettingFrom(list, fiscal)] : old, v = name && municipalityPreset(pref, name, fiscal);
       if (!v) { rs.pref = pref || ""; rs.city = name; rs.auto = false; commit(); return false; }
       Object.assign(rs, v, { auto: true }); commit(); return true;
     },

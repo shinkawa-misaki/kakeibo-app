@@ -7,7 +7,8 @@ import { computeAll } from "../../domain/payroll/payrollYear.js";
 import { hasActual, ACTUAL, PLAN } from "../../domain/payroll/payslip.js";
 import { ratesFor, dependentsFor, fetchedYears } from "../../domain/payroll/payrollTables.js";
 import { insuranceRows } from "../parts/insurance.js";
-import { isPhone, watchPhone, salaryPhoneHtml, bindSalaryPhone } from "../parts/salaryPhone.js";
+import { isPhone } from "../parts/phone.js";
+import { salaryPhoneHtml, bindSalaryPhone } from "../parts/salaryPhone.js";
 import { addMonths } from "../../domain/shared/calendar.js";
 import { currentValue } from "../../domain/payroll/netPayReflection.js";
 
@@ -36,7 +37,7 @@ export function renderSalary(){
     return `📄 ${head}。標準報酬月額の表・健康保険料率（協会けんぽ）: ${ys("insurance", "年度")} ／ 源泉徴収税額表（国税庁）: ${ys("withholding", "年分")} ／ 賞与の算出率（国税庁）: ${ys("bonus", "年分")} ／ 雇用保険料率（厚生労働省）: ${ys("employment", "年度")}<br>
       年に 1 回、自動で取ります（保険の表と料率は 4月、税額表は翌年分を 12月）。 <button class="b" id="payNow">今すぐ取得</button>${(I.errors || []).length ? `<br><span class="neg">⚠️ 読めなかった資料は前の値か組み込みの値のまま: ${I.errors.map(esc).join("／")}</span>` : ""}`;
   };
-  const phone = isPhone(); watchPhone();
+  const phone = isPhone();
   $("#view").innerHTML = `${phone ? salaryPhoneHtml({ years, rows, cs, tot, max }) : `
   <div class="kpis">
     <div class="kpi"><div class="l">${V.salYear}年 総支給（賞与込み）</div><div class="v">${yen(tot("gross"))}</div></div>
@@ -69,7 +70,7 @@ export function renderSalary(){
         <td>${yen(c.social)}</td>
         <td>${payCell(p("incomeTax"), r.incomeTax, c.incomeTax, ed)}${r.kind === "賞与" ? `<div class="hint" title="前月の給与（社会保険料控除後）で算出率の表を引いた値">${c.bonusSpecial ? "月額表で計算" : c.bonusRate + "%"}${r.incomeTax != null && c.bonusTaxCalc !== c.incomeTax ? `・計算 ${yen(c.bonusTaxCalc)}` : ""}</div>` : ""}</td>
         <td>${c.residentInput ? acell(p("residentTax"), r.residentTax, c.residentUnknown ? "入力" : c.residentTax) : payCell(p("residentTax"), r.residentTax, c.residentTax, ed)}</td>
-        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
+        <td>${r.kind === "給与" && r.ym.endsWith("-12") ? payCell(p("yearEnd"), r.yearEnd, c.yearEnd, ed) + (c.yearEndUnknown ? `<div class="hint" title="給与の明細が 12 か月分そろっていないので、自動では精算しません。給与明細の年末調整の額を ✎ で入れてください">要入力</div>` : "") + (r.yearEnd != null && R.tax[V.salYear] && R.tax[V.salYear].yearEnd !== r.yearEnd ? `<div class="hint" title="税金タブの計算値">計算 ${yen(R.tax[V.salYear].yearEnd)}</div>` : "") : ""}</td>
         <td><b>${yen(c.net)}</b></td>
         <td class="t">${noteSelect(p("note"), r, c)}</td>
         <td><button class="x" data-edit="${i}" title="${ed ? "直すのを終える" : "給与明細を見て、控除の実績の額を直す"}" aria-pressed="${ed}">${ed ? "終了" : "✎"}</button>${hasActual(r, c) ? `<button class="x" data-auto="${i}" title="実績の額を消して、自動計算に戻す">↺</button>` : `<button class="x" data-fix="${i}" title="自動計算の値を確定（実績として固定）">✓</button>`}<button class="x" data-copy="${i}" title="この行をコピーして、翌月の行を作る">コピー</button><button class="x" data-del="${i}" title="削除">✕</button></td></tr>`; }).join("")}
@@ -101,7 +102,6 @@ export function renderSalary(){
   $("#addBonus").onclick = () => Svc.addBonus(V.salYear);
   $("#salt").onchange = e => {
     const k = e.target.closest("[data-kind]"); if (k) Svc.setPayslipKind(k.dataset.kind, k.value);
-    if (e.target.type === "month") { e.stopPropagation(); if (e.target.value) Svc.edit(e.target.dataset.path, e.target.value, true); else { app.render(); app.setStatus("年月は空にできません"); } } // 空の年月の行は、どの年にも出なくなる
   };
   $("#salt").onclick = e => {
     const f = e.target.closest("[data-fix]"), d = e.target.closest("[data-del]");

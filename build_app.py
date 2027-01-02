@@ -67,7 +67,7 @@ def build(out, fetch=True):
             shutil.copyfile(old, rates)
         if fetch:
             try:
-                deduction_fetch.update(rates, this_year=True)
+                deduction_fetch.update(rates, this_year=True, monthly=True)
             except Exception as e:  # noqa: BLE001  取れなくても組み込みの値で動く
                 print("税率・控除の金額を取れませんでした:", e, file=sys.stderr)
         if not os.path.exists(rates):

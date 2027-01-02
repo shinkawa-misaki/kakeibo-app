@@ -37,6 +37,8 @@ describe("所得税（incomeTax）", () => {
     it("給与所得 2026 5,000,000", () => eq(C.kyuyoShotoku(5000000, 2026), 3560000));
     it("給与所得 2025 6,000,000", () => eq(C.kyuyoShotoku(6000000, 2025), 4360000));
     it("給与が 0・空・マイナスなら 0", () => eq([C.kyuyoShotoku(0, 2026), C.kyuyoShotoku(null, 2026), C.kyuyoShotoku(-1, 2026)], [0, 0, 0]));
+    it("最低保障額だけを引く範囲は 4,000円刻みにしない（2025年 190万・2026年 219.1万・住民税 202.6万まで）", () => eq([C.kyuyoShotoku(1899999, 2025), C.kyuyoShotoku(2190999, 2026), C.kyuyoShotoku(2025999, 2026, true)], [1249999, 1450999, 1335999]));
+    it("その上の、式どおりにならない所（国税庁 No.1410・別表第五）", () => eq([2191000, 2193000, 2199999].map(x => C.kyuyoShotoku(x, 2026)).concat([2026000, 2031999, 2032000, 2036000].map(x => C.kyuyoShotoku(x, 2026, true))), [1451000, 1453000, 1456000, 1336000, 1338000, 1342000, 1345200]));
     it("最低保障額より少ない給与は 0", () => eq(C.kyuyoShotoku(700000, 2026), 0));
     it("住民税の最低保障額は 2026年分から 69万", () => eq([C.kyuyoShotoku(1000000, 2026, true), C.kyuyoShotoku(1000000, 2025, true)], [310000, 350000]));
   });
@@ -130,6 +132,7 @@ describe("住民税と年の税額（residentTax・annualTax）", () => {
   });
   describe("所得税と年末調整", () => {
     it("給与収入が分からなければ計算しない（null）", () => eq([taxYear(2026, {}, null, rs), taxYear(2026, { salary: "" }, null, rs)], [null, null]));
+    it("自治体の税率・均等割の欄が空なら、標準の率・額で計算する（NaN にしない）", () => { const i = { salary: 5000000, social: 700000, withheld: 0 }; eq([taxYear(2026, i, null, {}).resident, taxYear(2026, i, null, { designated: true, cityRate: "" }).resident], [taxYear(2026, i, null, M.standardResidentSetting(2027)).resident, taxYear(2026, i, null, M.standardResidentSetting(2027, true)).resident]); });
     it("手入力が無ければ給与タブの年額を使う", () => { const r = taxYear(2026, {}, { salary: 5000000, social: 700000, withheld: 100000 }, rs); eq([r.salary, r.social, r.withheld], [5000000, 700000, 100000]); });
     it("年末調整は源泉徴収税額 − 年税額（プラスなら還付）", () => { const r = taxYear(2026, { salary: 5000000, social: 700000, withheld: 100000 }, null, rs); eq([r.incomeTax, r.yearEnd], [92900, 100000 - 92900]); });
     it("地震保険料控除は所得税 5万・住民税 2.5万が上限", () => { const r = taxYear(2026, { salary: 5000000, social: 0, quake: 80000 }, null, rs); eq([r.quakeIT, r.quakeRT], [50000, 25000]); });
@@ -191,6 +194,8 @@ describe("障害者控除（本人・disability）", () => {
   it("調整控除 障害者控除ありは人的控除差 6万", () => eq(dis2("一般"), 3000));
   it("調整控除 障害者控除なし", () => eq(dis2(""), 2500));
   it("取った障害者控除（住民税は変えない）", () => using(setFetchedDisability, { from: 2027, general: 300000, special: 450000 }, () => eq(J([C.disabilityDeduction("一般", 2026).it, C.disabilityDeduction("一般", 2027), C.disabilityDeduction("特別", 2027).it]), J([270000, { it: 300000, rt: 260000, diff: 10000 }, 450000]))));
+  it("値が変わる前に取ったもの（past）は、その間の年に使い続ける", () => using(setFetchedDisability, { from: 2029, general: 320000, special: 480000, past: [{ from: 2027, general: 300000, special: 450000 }] },
+    () => eq(J([2026, 2027, 2028, 2029].map(y => C.disabilityDeduction("一般", y).it)), J([270000, 300000, 300000, 320000]))));
   it("形のおかしい障害者控除の値は使わない", () => using(setFetchedDisability, { from: 2027, general: 0, special: 450000 }, () => eq(C.disabilityDeduction("特別", 2027).it, 400000)));
 });
 

@@ -185,6 +185,34 @@ class Update(unittest.TestCase):
         r = d.update(self.path, changed, today=datetime.datetime(2028, 2, 5))
         self.assertEqual((r["items"]["resident"]["from"], r["items"]["resident"]["forest"]), (2028, 1500))
 
+    def test_changed_value_keeps_the_earlier_one(self):
+        """値が変わっても、前の年分に使う値は past に残す（同じ年に取り直した分は増えない）"""
+        at = lambda y, tax: d.update(self.path, lambda no: RESIDENT.replace("税（国税）が1,000円", f"税（国税）が{tax}円") if no == "resident" else PAGES[no],  # noqa: E731
+                                     force=True, today=datetime.datetime(y, 2, 1))["items"]["resident"]
+        at(2026, "1,000")
+        at(2027, "1,500")
+        at(2027, "1,600")
+        r = at(2028, "2,000")
+        self.assertEqual([(p["from"], p["forest"]) for p in [*r["past"], r]], [(2026, 1000), (2027, 1600), (2028, 2000)])
+        self.assertTrue(all("past" not in p for p in r["past"]))
+
+    def test_pages_build_checks_again_after_a_month(self):
+        """GitHub Pages に置くときは、年の途中で載った税率も取る。確かめ直しで読めなかっただけなら、前のものを残す"""
+        t = datetime.datetime(2026, 1, 3)
+        up = lambda get, days: d.update(self.path, get, today=t + datetime.timedelta(days=days), this_year=True, monthly=True)  # noqa: E731
+        up(self.get, 0)
+        n = self.calls
+        up(self.get, 20)
+        self.assertEqual(self.calls, n)
+        r = up(self.fail, 40)
+        self.assertEqual((r["errors"], r["fetchedAt"][:10]), ([], "2026-01-03"))
+        self.assertEqual(up(self.get, 47)["fetchedAt"][:10], "2026-02-19")
+        # 年の途中で変わった住民税の標準の率は来年度の分なので、今年の分は入れ替えない。年が変われば取り直す
+        new = lambda no: RESIDENT.replace("税（国税）が1,000円", "税（国税）が1,500円") if no == "resident" else PAGES[no]  # noqa: E731
+        self.assertEqual(up(new, 300)["items"]["resident"]["forest"], 1000)
+        r = up(new, 370)["items"]["resident"]
+        self.assertEqual([(p["from"], p["forest"]) for p in [*r["past"], r]], [(2026, 1000), (2027, 1500)])
+
     def test_older_file_is_fetched_again(self):
         t = datetime.datetime(2026, 1, 10)
         r = d.update(self.path, self.get, today=t)

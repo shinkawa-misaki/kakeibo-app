@@ -58,13 +58,14 @@ export const stdTable = (ref, ym) => latest(F.insurance, fiscal(ym, 4))?.std || 
 const half = v => Math.round(v / 2 * 1e6) / 1e6; // 折半。小数の誤差（9.85 ÷ 2 など）を残さない
 
 // 支給月 ym の料率（本人負担、%）。auto は自動で決まった項目
-export function ratesFor(S, ym) {
-  const ins = insuranceFor(fiscal(ym, 4)), kid = insuranceFor(fiscal(ym, 5)), emp = latest({...EMPLOYMENT, ...F.employment}, fiscal(ym, 4));
+//   賞与（bonus）は支給した月の率なので、給与より 1 か月早く変わる（保険料は 3月、支援金は 4月に支給した賞与から）
+export function ratesFor(S, ym, bonus = false) {
+  const at = fiscal(ym, bonus ? 3 : 4), ins = insuranceFor(at), kid = insuranceFor(fiscal(ym, bonus ? 4 : 5)), emp = latest({...EMPLOYMENT, ...F.employment}, fiscal(ym, 4));
   const kind = healthKindOf(S), auto = {}, nhi = kind === NHI;
   const pick = (k, v) => { if (v !== undefined) auto[k] = true; return v ?? nz(S[k]) ?? 0; };
   // 健康保険料率（本人負担）。協会けんぽは都道府県の料率の半分。船員保険・組み込みの健保組合は、公表されている本人負担の率
   const pref = kind === KYOKAI ? ins?.health[S.healthPref] : undefined;
-  const own = kind === SEAMEN ? latest(SEAMEN_RATES, fiscal(ym, 4)) : kind === UNION ? latest(HEALTH_UNIONS[S.healthUnion] || {}, fiscal(ym, 4)) : undefined;
+  const own = kind === SEAMEN ? latest(SEAMEN_RATES, at) : kind === UNION ? latest(HEALTH_UNIONS[S.healthUnion] || {}, at) : undefined;
   const health = nhi ? 0 : pref !== undefined ? half(pref + (S.care ? ins.care : 0)) : own ? Math.round((own.health + (S.care ? own.care : 0)) * 1e6) / 1e6 : undefined;
   return {
     healthRate: pick("healthRate", health),

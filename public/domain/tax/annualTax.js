@@ -5,6 +5,7 @@ import { kyuyoShotoku, basicIT, lifeIT, lifeMaxIT, quakeMaxIT, bracket, incomeTa
 import { basicRT, lifeRT } from "./residentTax.js";
 import { disabilityDeduction } from "./disability.js";
 import { personalDeductions } from "./personalDeductions.js";
+import { standardResidentSetting } from "./municipalities.js";
 
 // inp: 税金タブの入力、auto: 給与タブから集計した年額（無ければ null）、rs: 翌年度の自治体の設定
 export function taxYear(y, inp, auto, rs) {
@@ -35,7 +36,9 @@ export function taxYear(y, inp, auto, rs) {
   r.disabRT = dis.rt;
   r.dedRT = r.social + r.lifeRT + r.quakeRT + r.basicRT + r.disabRT + pd.rt.total + other;
   r.taxableRT = f1000(Math.max(0, r.gRT - r.dedRT));
-  const cr = rs.cityRate / 100, pr = rs.prefRate / 100;
+  // 税率・均等割の欄が空なら、標準の率・額で計算する
+  const normal = standardResidentSetting(y + 1, !!rs.designated), set = k => pick(rs[k], normal[k]);
+  const cr = set("cityRate") / 100, pr = set("prefRate") / 100;
   r.preCity = floor(r.taxableRT * cr);
   r.prePref = floor(r.taxableRT * pr);
   // 調整控除（人的控除差: 基礎控除の差 5万円 ＋ 障害者・配偶者・扶養・ひとり親などの差）。合計所得 2,500万円を超えると無い
@@ -59,7 +62,7 @@ export function taxYear(y, inp, auto, rs) {
   r.furuPref = floor(base * 0.1 * (1 - cShare)) + tP + floor(tP * ratio);
   r.wariCity = f100(Math.max(0, aftC - r.furuCity));
   r.wariPref = f100(Math.max(0, aftP - r.furuPref));
-  r.flatCity = ex.flat ? 0 : rs.flatCity; r.flatPref = ex.flat ? 0 : rs.flatPref;
+  r.flatCity = ex.flat ? 0 : set("flatCity"); r.flatPref = ex.flat ? 0 : set("flatPref");
   r.resident = r.wariCity + r.wariPref + r.flatCity + r.flatPref;
   r.residentMonthly = f100(r.resident / 12);
   r.residentFirst = r.resident - r.residentMonthly * 11;

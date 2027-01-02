@@ -48,17 +48,17 @@ async function home() {
   });
   const chosen = async () => { const [kind, key] = $("#bkSel").value.split("|"); return { kind, key, doc: await R.readBackup(kind, key) }; };
   on("bkOut", async () => { const b = await chosen(); await saveFile(b.doc, b.kind === "yearly" ? `-year${b.key}` : "-backup"); });
-  on("bkBack", async () => { const b = await chosen(); await swap(b.doc, b.kind === "yearly" ? `${b.key}年の 1 年分だけの内容に戻` : "このバックアップの内容に戻"); });
+  on("bkBack", async () => { const b = await chosen(); await swap(b.doc, b.kind === "yearly" ? `${b.key}年の 1 年分だけの内容に戻` : "このバックアップの内容に戻", b.kind === "yearly"); });
 }
 
 // 今の家計簿を、読み込んだ内容に入れ替える
-async function swap(doc, what) {
+async function swap(doc, what, keepYear = false) {
   if (!isLedger(doc)) throw new Error("家計簿のデータではありません");
   const n = doc.transactions.length;
   if (!confirm(`${what}します（明細 ${n} 件）。今の家計簿は入れ替わります。よろしいですか？\n今の内容は自動バックアップに残ります。`)) return;
   await app.store.flush();
   await app.device.replace(doc);
-  app.store.replace(structuredClone(doc));
+  app.store.replace(structuredClone(doc)); app.prepare(keepYear);
   await home(); say("入れ替えました", true);
 }
 
